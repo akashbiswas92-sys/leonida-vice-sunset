@@ -1,0 +1,242 @@
+LVS.Main = (function () {
+  var rigStudio = null, mocapStudio = null, booted = false, stepT = 0;
+
+  function ensureRigStudio() {
+    if (!rigStudio) rigStudio = LVS.RigStudio.create(installRig);
+    return rigStudio;
+  }
+  function ensureMoCapStudio() {
+    if (!mocapStudio) mocapStudio = LVS.MoCapStudio.create();
+    return mocapStudio;
+  }
+
+  function installRig(data) {
+    var st = LVS.State.state, p = st.player;
+    if (p.root) { st.scene.remove(p.root); LVS.Character.disposeObject(p.root); }
+    p.rig = data.rig; p.root = data.rig.root;
+    p.joints = data.joints; p.extraBones = data.extraBones || [];
+    p.coreImpact = data.coreImpact || {}; p.coreEdits = data.coreEdits || {};
+    p.restPose = data.restPose || {}; p.flipped = !!data.flipped;
+    p.root.position.set(p.x, p.y, p.z);
+    p.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.castShadow = true; });
+    st.scene.add(p.root);
+    var isCustom = !p.rig.isProcedural;
+    ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
+      var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
+    });
+  }
+
+  function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
+  function openMoCap(rm) { ensureMoCapStudio().open(rm || "game"); }
+
+  function releaseBeforeLoad() {
+    if (rigStudio && typeof rigStudio.release === "function") rigStudio.release();
+    if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
+  }
+
+  function loadCharFile(payload) {
+    releaseBeforeLoad();
+    LVS.Character.loadFile(payload).then(function (src) {
+      window.showToast("Opening Rig Studio…", 1800);
+      var prev = LVS.State.state.player.customSrc;
+      LVS.State.state.player.customSrc = src;
+      if (prev && prev !== src) LVS.Character.disposeObject(prev);
+      ensureRigStudio().open(src, null, 1);
+    }).catch(function (err) {
+      var msg = (err && (err.message || String(err))) || "Unknown error";
+      window.showError("Failed to load " + payload.file.name + ": " + msg, false);
+    }).finally(function () {
+      try { if (payload.blobUrl) URL.revokeObjectURL(payload.blobUrl); } catch (e) {}
+      try { if (payload.inputEl) payload.inputEl.value = ""; } catch (e) {}
+    });
+  }
+
+  function loadCharFromUrl(url) {
+    releaseBeforeLoad();
+    LVS.Character.loadFromUrl(url).then(function (src) {
+      window.showToast("Opening Rig Studio…", 1800);
+      var prev = LVS.State.state.player.customSrc;
+      LVS.State.state.player.customSrc = src;
+      if (prev && prev !== src) LVS.Character.disposeObject(prev);
+      ensureRigStudio().open(src, null, 1);
+    }).catch(function (err) {
+      window.showError("Failed to load URL: " + ((err && (err.message || String(err))) || "Unknown error"), false);
+    });
+  }
+
+  function updatePlayer(dt) {
+    var st = LVS.State.state, p = st.player;
+    if (p.inVehicle) return;
+    var ix = (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) + st.joyX;
+    var iz = (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) + st.joyY;
+    var mag = Math.min(1, Math.hypot(ix, iz));
+    var sprint = st.sprinting || st.keys["ShiftLeft"] || st.keys["ShiftRight"];
+    var spd = mag > 0.08 ? (sprint ? 8.8 : 4.4) * mag : 0;
+
+    if (mag > 0.08) {
+      var moveYaw = Math.atan2(ix, iz) + st.camYaw;
+      p.yaw = moveYaw;
+      p.x += Math.sin(moveYaw) * spd * dt;
+      p.z += Math.cos(moveYaw) * spd * dt;
+      p.x = Math.max(-16, Math.min(28, p.x));
+      p.z = Math.max(-195, Math.min(195, p.z));
+      stepT += dt * (sprint ? 3.2 : 2.1);
+      if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
+    }
+
+    if (!p.onGround || p.vy > 0) {
+      p.vy -= 18 * dt; p.y += p.vy * dt;
+      if (p.y <= 0) { p.y = 0; p.vy = 0; p.onGround = true; }
+    }
+    if (st.emoteTimer > 0) st.emoteTimer -= dt;
+
+    var mode = !p.onGround ? "jump" : (st.emoteTimer > 0 ? "emote" : (spd > 6 ? "sprint" : (spd > 0.3 ? "walk" : "idle")));
+    if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.rotation.y = p.yaw; }
+    if (p.rig) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+  }
+
+  function updateCamera() {
+    var st = LVS.State.state, p = st.player;
+    var tx = p.inVehicle ? p.inVehicle.mesh.position.x : p.x;
+    var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
+    var ty = (p.inVehicle ? 1.4 : p.y + 1.45);
+    var dist = st.camMode === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6);
+    var ang = st.camMode === 2 ? p.yaw : (st.camYaw + Math.PI);
+    st.camera.position.set(tx - Math.sin(ang) * dist, ty + (st.camMode === 1 ? 2.4 : 1.3), tz - Math.cos(ang) * dist);
+    st.camera.lookAt(tx, ty, tz);
+  }
+
+  function renderToStage(renderer, stageEl, scene, cam) {
+    if (!renderer || !stageEl || !scene || !cam) return;
+    var rc = stageEl.getBoundingClientRect();
+    var left = Math.max(0, Math.floor(rc.left));
+    var bottom = Math.max(0, Math.floor(window.innerHeight - rc.bottom));
+    var width = Math.max(1, Math.floor(rc.width));
+    var height = Math.max(1, Math.floor(rc.height));
+    renderer.setScissorTest(true);
+    renderer.setViewport(left, bottom, width, height);
+    renderer.setScissor(left, bottom, width, height);
+    renderer.render(scene, cam);
+  }
+
+  function boot() {
+    if (booted) return;
+    window._lvsBootStarted = true;
+    var req = ["State","Audio","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
+    var miss = req.filter(function (k) { return !LVS[k]; });
+    if (miss.length) { window.showError("Missing module(s): " + miss.join(", "), true); return; }
+
+    var st = LVS.State.state;
+    var cv = LVS.State.$("webgl-canvas");
+    try {
+      st.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: true, powerPreference: "high-performance" });
+      st.renderer.setPixelRatio(Math.min(1.5, window.devicePixelRatio || 1));
+    } catch (err) {
+      st.renderer = new THREE.WebGLRenderer({ canvas: cv, antialias: false });
+      st.renderer.setPixelRatio(1);
+    }
+    st.renderer.setSize(window.innerWidth, window.innerHeight);
+    st.renderer.outputEncoding = THREE.sRGBEncoding;
+    st.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    st.renderer.toneMappingExposure = 1.05;
+    st.renderer.shadowMap.enabled = true;
+    st.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+
+    st.scene = new THREE.Scene();
+    st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+
+    LVS.World.build(st.scene, st);
+    LVS.Vehicles.build(st.scene, st);
+    LVS.Pedestrians.build(st.scene, st);
+    installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
+
+    LVS.Controls.init({
+      onOpenUrl: function () { window.openUrlModal(); },
+      onReRig: function (step) { if (st.player.customSrc) ensureRigStudio().open(st.player.customSrc, st.player, step); },
+      onFlip: function () {
+        if (!st.player.customSrc) return;
+        st.player.flipped = !st.player.flipped;
+        var rig = LVS.AutoRigger.buildRiggedCharacter(st.player.customSrc, st.player.joints, st.player.extraBones, st.player.coreImpact, st.player.flipped, st.player.coreEdits);
+        installRig({ rig: rig, joints: st.player.joints, extraBones: st.player.extraBones, coreImpact: st.player.coreImpact, coreEdits: st.player.coreEdits, restPose: st.player.restPose, flipped: st.player.flipped });
+      },
+      onMoCap: function () { openMoCap("game"); }
+    });
+
+    LVS.State.on("url-cancel", "click", function () { LVS.State.$("url-modal").style.display = "none"; });
+    LVS.State.on("url-go", "click", function () {
+      var u = (LVS.State.$("url-input").value || "").trim();
+      LVS.State.$("url-modal").style.display = "none";
+      if (u) loadCharFromUrl(u);
+    });
+
+    var onResize = function () {
+      st.renderer.setSize(window.innerWidth, window.innerHeight);
+      st.camera.aspect = window.innerWidth / window.innerHeight;
+      st.camera.updateProjectionMatrix();
+      if (st.appMode === "rig" && rigStudio) rigStudio.updateFrustum();
+      if (st.appMode === "mocap" && mocapStudio) mocapStudio.updateMcCamera();
+    };
+    window.addEventListener("resize", onResize);
+    if (typeof ResizeObserver !== "undefined") {
+      var ro = new ResizeObserver(onResize);
+      ["rig-stage", "mocap-stage"].forEach(function (id) { var el = LVS.State.$(id); if (el) ro.observe(el); });
+    }
+    window.addEventListener("pagehide", function () {
+      releaseBeforeLoad();
+      if (st.player.customSrc) { LVS.Character.disposeObject(st.player.customSrc); st.player.customSrc = null; }
+      if (st.renderer && typeof st.renderer.dispose === "function") { try { st.renderer.dispose(); } catch (e) {} }
+    });
+
+    booted = true;
+    window._engineReady = true;
+    var pill = LVS.State.$("engine-status");
+    if (pill) { pill.className = "status-pill ready"; pill.textContent = "✅ Engine Ready"; }
+
+    if (window._pendingAction) {
+      var act = window._pendingAction; window._pendingAction = null;
+      if (act.type === "game") enterGame();
+      else if (act.type === "mocap") openMoCap("title");
+      else if (act.type === "file" && act.payload) loadCharFile(act.payload);
+    }
+
+    var lastT = performance.now();
+    function animate(now) {
+      requestAnimationFrame(animate);
+      var dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000));
+      lastT = now;
+      st.elapsed += dt;
+
+      if (st.appMode === "rig" && rigStudio) {
+        renderToStage(st.renderer, LVS.State.$("rig-stage"), rigStudio.scene, rigStudio.camera);
+      } else if (st.appMode === "mocap" && mocapStudio) {
+        mocapStudio.update(dt);
+        renderToStage(st.renderer, LVS.State.$("mocap-stage"), mocapStudio.scene, mocapStudio.camera);
+      } else {
+        st.renderer.setScissorTest(false);
+        st.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
+        if (st.appMode === "game") {
+          updatePlayer(dt);
+          LVS.Vehicles.update(dt, st);
+          LVS.Pedestrians.update(dt, st);
+          LVS.World.update(dt, st);
+          updateCamera();
+          LVS.Controls.renderMinimap();
+        } else {
+          st.camera.position.set(Math.sin(st.elapsed * 0.15) * 14, 7, Math.cos(st.elapsed * 0.15) * 22);
+          st.camera.lookAt(0, 3, 0);
+        }
+        st.renderer.render(st.scene, st.camera);
+      }
+    }
+    requestAnimationFrame(animate);
+  }
+
+  return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap };
+})();
+
+if (document.readyState === "loading") {
+  window.addEventListener("DOMContentLoaded", function () { window._bootThree(); });
+} else {
+  window._bootThree();
+}
+  

@@ -1,0 +1,123 @@
+# Leonida: Vice Sunset — Mobile Realism Edition (Modular)
+
+A GTA-style open-world mini game built on Three.js r128, refactored from a single
+3,336-line HTML file into a modular project, with bugs fixed and a graphics
+realism pass.
+
+## Running it
+
+Serve the folder over HTTP (needed for the separate JS files and the CDN loaders):
+
+```powershell
+python -m http.server 8123
+```
+
+Then open <http://localhost:8123/>. Opening `index.html` directly from disk also
+works in most browsers because all modules are classic scripts, but a local
+server is the reliable path.
+
+Three.js r128, GLTFLoader and MediaPipe Pose are loaded from CDNs at runtime
+(with multi-mirror fallback), so the game needs internet access on first load.
+
+## Project structure
+
+```
+index.html            page shell: HUD, title screen, studios, script tags
+css/styles.css        all styling (extracted from the original <style> block)
+js/00-boot.js         zero-dependency bootstrap, error banner/toast, resilient
+                      multi-CDN Three.js + GLTFLoader loader
+js/01-state.js        shared state container + null-safe DOM helpers + mode switch
+js/02-audio.js        procedural Web Audio SFX (steps, engine, siren, rings)
+js/03-world.js        sunset world: sky, lighting/shadows, road, beach, ocean,
+                      buildings, palms, street lamps, collectible rings
+js/04-vehicles.js     drivable cars, AI traffic, police chase, helicopter
+js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
+js/06-pedestrians.js  ambient pedestrians with walk cycles
+js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
+js/08-animator.js     hierarchical animator, rest pose, clip sampling
+js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
+js/10-mocapstudio.js  video motion-capture studio (MediaPipe pose)
+js/11-controls.js     keyboard, touch joystick, HUD buttons, minimap
+js/12-main.js         engine boot, render loop, camera, player update
+```
+
+Module order matters: every file attaches one namespace to the global `LVS`
+object and later modules call earlier ones. `12-main.js` boots once Three.js
+arrives.
+
+## Bugs fixed during the refactor
+
+1. **Shared-geometry double transform** (`05-character.js`, `normalizeModel`):
+   the first mesh using a shared geometry mutated it in place with its world
+   matrix; every other mesh sharing it then cloned the *already transformed*
+   geometry and transformed it again. Imported models with instanced parts came
+   in scrambled. Geometries are now always cloned before baking.
+2. **MoCap capture could hang forever** (`10-mocapstudio.js`): the `seeked`
+   listener was attached *after* setting `video.currentTime` (losing fast
+   seeks), and "Capture Pose" seeked to the current time — an event that never
+   fires — deadlocking the async loop. Now: listener attached first, no-op seeks
+   skipped, 1.5 s timeout fallback, and single-pose capture doesn't seek at all.
+3. **Video preview broke after capture**: capture overwrote `video.onseeked`,
+   killing the thumbnail-update handler. Capture now uses scoped
+   `addEventListener` and leaves the preview handler alone.
+4. **Rig studio mutated the live rig even on Cancel** (`09-rigstudio.js`):
+   `extraBones` and `coreEdits` were shared by reference with the running
+   player config, so painting weights and then cancelling still corrupted the
+   in-game character. The studio now deep-copies everything (including the
+   painted/erased key Sets) on open.
+5. **Three.js was loaded twice**: a deferred `<script>` in `<head>` raced the
+   boot loader's own 4-mirror loader. The head tag is gone; the resilient
+   loader is the single source.
+6. **Wanted level could never decrease** (`04-vehicles.js`): the star timer
+   only incremented. Stars now cool down after ~12 s of driving legally.
+7. **Exiting a car could strand the player outside world bounds**: exit
+   position is now clamped to the same bounds the on-foot movement uses.
+8. **Spurious error banners**: opaque cross-origin `"Script error."` reports
+   (CDN scripts) no longer trigger the fatal error banner.
+9. **Sky gradient wasted below the horizon**: the sunset band of the original
+   gradient mapped to the bottom half of the sky sphere, which sits below
+   ground — the visible sky was flat purple. The gradient is now compressed
+   into the visible hemisphere with the sun disc just above the horizon.
+10. **Rig weights misdistributed for non-T-pose bodies**
+    (`07-autorigger.js`, `computeCoreWeights`): bone membership was gated by
+    hard-coded X-position "walls" that assumed a wide T-pose, ignoring where
+    the user actually dragged the joint pins. Arms held close to the body
+    (arms-down / A-pose models) were vetoed from the arm bones and welded to
+    Spine/Hips; outer thighs/glutes beyond `|x| = 0.168` fell off the leg
+    bones; and when every bone was vetoed (a hand below the hip line) the
+    vertex was hard-bound to Hips. Membership now also accepts a
+    pose-independent relative test (clearly closer to that limb's capsule than
+    to the torso and other limbs — driven by the actual joint positions), and
+    the empty-weight fallback binds to the globally nearest bone. The
+    auto-detector also stops inventing T-pose elbows/wrists when a model has
+    no side geometry, placing them along the body instead.
+    Regression-tested in `tests/weights.test.js` (`node tests/weights.test.js`).
+
+## Graphics realism pass
+
+- **Real-time shadows**: PCF soft shadow maps; a warm directional "sun" whose
+  2048² shadow frustum follows the player; cars, palms, buildings, pedestrians
+  and the hero all cast; road/sidewalk/beach receive.
+- **Environment reflections**: a PMREM environment map is generated from the
+  sky dome at boot and applied scene-wide, so car paint, chrome and gold rings
+  pick up real sunset reflections.
+- **Sky**: 1024×512 canvas sky with graded dusk colors, sun disc + halo + glow,
+  backlit cloud banks, and stars at the zenith.
+- **Materials & textures**: procedural asphalt, concrete-slab sidewalk and
+  rippled sand textures; building facades generated per-tint with window grids
+  and randomly lit warm windows (emissive at dusk); neon crowns now actually
+  glow (emissive); metallic car paint, tinted glass cabins, chrome bumpers,
+  rims, emissive head/taillights.
+- **Ocean**: vertex-animated swell (two crossing waves) with Phong specular
+  sun glint, plus a drifting foam line along the surf.
+- **Palms**: curved trunks, eight arched/tapered fronds per crown, coconut
+  cluster, and per-tree wind sway.
+- **Pedestrians**: rounded torsos, heads with hair, articulated swinging
+  arms/legs with a proper walk bob.
+- **Hero**: rounded anatomy (cylinders + sphere joints), hair cap, hands and
+  sneakers instead of plain boxes.
+- **Scene dressing**: distant skyline silhouette row, rooftop blocks, street
+  lamps with glowing heads, ACES tone mapping with tuned exposure.
+
+All of it stays inside the original low-RAM budget rules: shared geometries,
+canvas textures, no per-frame allocations in hot loops, pixel ratio capped.

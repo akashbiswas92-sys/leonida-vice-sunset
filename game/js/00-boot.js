@@ -1,0 +1,176 @@
+window.LVS = window.LVS || {};
+window._engineReady = false;
+window._lvsBootStarted = false;
+window._pendingAction = null;
+window._lastScriptErr = "";
+window._errRetryMode = false;
+
+window.showToast = function (msg, ms) {
+  var el = document.getElementById("toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.style.display = "block";
+  clearTimeout(window._toastTimer);
+  window._toastTimer = setTimeout(function () { el.style.display = "none"; }, ms || 2600);
+};
+
+window.showError = function (msg, allowRetry) {
+  var b = document.getElementById("error-banner");
+  var t = document.getElementById("error-text");
+  var btn = document.getElementById("error-btn");
+  var st = document.getElementById("engine-status");
+  if (t) t.textContent = msg;
+  window._errRetryMode = !!allowRetry;
+  if (btn) btn.textContent = allowRetry ? "Retry" : "OK";
+  if (b) b.style.display = "flex";
+  if (st && allowRetry) { st.className = "status-pill err"; st.textContent = "⚠ Engine Error"; }
+};
+
+window._dismissError = function () {
+  var b = document.getElementById("error-banner");
+  if (b) b.style.display = "none";
+  if (window._errRetryMode) {
+    var st = document.getElementById("engine-status");
+    if (st) { st.className = "status-pill"; st.textContent = "⏳ Retrying 3D Engine..."; }
+    window._bootThree(true);
+  }
+};
+
+window.onerror = function (msg, src, line) {
+  // Cross-origin scripts (CDN three.js, MediaPipe) report the opaque "Script
+  // error." with no detail — surfacing that as a banner only confuses players.
+  if (String(msg).indexOf("Script error") === 0 && !line) return;
+  window._lastScriptErr = msg + (line ? " (line " + line + ")" : "");
+  window.showError("Error: " + window._lastScriptErr, false);
+};
+window.addEventListener("unhandledrejection", function (e) {
+  var m = (e && e.reason && (e.reason.message || String(e.reason))) || "Unhandled Promise error";
+  window._lastScriptErr = m;
+  window.showError("Async Error: " + m, false);
+});
+
+window.enterViceCity = function () {
+  if (!window._engineReady) { window._pendingAction = { type: "game" }; window.showToast("Entering Vice City once 3D engine loads…"); return; }
+  LVS.Main.enterGame();
+};
+window.openMoCapTitle = function () {
+  if (!window._engineReady) { window._pendingAction = { type: "mocap" }; window.showToast("Opening MoCap once 3D engine loads…"); return; }
+  LVS.Main.openMoCap("title");
+};
+window.openUrlModal = function () {
+  var m = document.getElementById("url-modal");
+  if (m) { m.style.display = "flex"; var i = document.getElementById("url-input"); if (i) i.focus(); }
+};
+window.handleCharFileSelect = function (inp) {
+  var f = inp && inp.files && inp.files[0];
+  if (!f) return;
+  var ext = (f.name || "").toLowerCase().split(".").pop();
+  if (["glb", "gltf", "obj"].indexOf(ext) < 0) {
+    inp.value = "";
+    window.showToast("Please pick a .glb, .gltf, or .obj 3D file.", 3200);
+    return;
+  }
+  // Create blobUrl synchronously inside onchange before Android revokes content:// permission
+  var blobUrl = URL.createObjectURL(f);
+  var payload = { file: f, blobUrl: blobUrl, inputEl: inp };
+  if (!window._engineReady) {
+    window._pendingAction = { type: "file", payload: payload };
+    window.showToast("Loading character once 3D engine is ready…");
+    return;
+  }
+  LVS.Main.loadCharFile(payload);
+};
+
+function loadScriptWithTimeout(url, timeoutMs) {
+  return new Promise(function (resolve, reject) {
+    var s = document.createElement("script");
+    var done = false;
+    var tid = setTimeout(function () {
+      if (done) return; done = true;
+      try { s.remove(); } catch (e) {}
+      reject(new Error("Timeout: " + url));
+    }, timeoutMs || 15000);
+    s.src = url;
+    s.async = true;
+    s.crossOrigin = "anonymous";
+    s.onload = function () { if (done) return; done = true; clearTimeout(tid); resolve(); };
+    s.onerror = function () {
+      if (done) return; done = true; clearTimeout(tid);
+      try { s.remove(); } catch (e) {}
+      reject(new Error("Failed: " + url));
+    };
+    document.head.appendChild(s);
+  });
+}
+
+function raceThreeMirrors(cacheBust) {
+  var qs = cacheBust ? ("?cb=" + Date.now()) : "";
+  var urls = [
+    "https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js" + qs,
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/build/three.min.js" + qs,
+    "https://unpkg.com/three@0.128.0/build/three.min.js" + qs,
+    "https://fastly.jsdelivr.net/npm/three@0.128.0/build/three.min.js" + qs
+  ];
+  return new Promise(function (resolve, reject) {
+    if (window.THREE) { resolve(); return; }
+    var finished = false, fails = 0;
+    urls.forEach(function (u, idx) {
+      setTimeout(function () {
+        if (finished || window.THREE) { if (!finished) { finished = true; resolve(); } return; }
+        loadScriptWithTimeout(u, 15000).then(function () {
+          if (!finished && window.THREE) { finished = true; resolve(); }
+        }).catch(function () {
+          fails++;
+          if (!finished && fails >= urls.length) { finished = true; reject(new Error("All Three.js CDN mirrors failed")); }
+        });
+      }, idx * 750);
+    });
+  });
+}
+
+LVS.ensureGLTFLoader = function () {
+  if (window.THREE && THREE.GLTFLoader) return Promise.resolve();
+  if (LVS._gltfPromise) return LVS._gltfPromise;
+  var urls = [
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js",
+    "https://unpkg.com/three@0.128.0/examples/js/loaders/GLTFLoader.js",
+    "https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"
+  ];
+  LVS._gltfPromise = loadScriptWithTimeout(urls[0], 12000)
+    .catch(function () { return loadScriptWithTimeout(urls[1], 12000); })
+    .catch(function () { return loadScriptWithTimeout(urls[2], 12000); })
+    .catch(function (err) { LVS._gltfPromise = null; throw err; });
+  return LVS._gltfPromise;
+};
+
+window._bootThree = function (forceRetry) {
+  if (window._engineReady && !forceRetry) return;
+  raceThreeMirrors(!!forceRetry).then(
+    function onThreeLoaded() {
+      if (LVS.Main && typeof LVS.Main.boot === "function") {
+        try {
+          LVS.Main.boot();
+        } catch (bootErr) {
+          window.showError("Engine Boot Error: " + (bootErr.message || bootErr), true);
+          return;
+        }
+        LVS.ensureGLTFLoader().catch(function () {});
+      } else {
+        window.showError("Engine Boot Error: LVS.Main did not register." + (window._lastScriptErr ? " (" + window._lastScriptErr + ")" : ""), true);
+      }
+    },
+    function onCdnFailed() {
+      window.showError("Failed to load Three.js CDN. Check internet connection & tap Retry.", true);
+    }
+  );
+};
+
+setTimeout(function () {
+  if (window._lvsBootStarted) return;
+  var req = ["State","Audio","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
+  var miss = req.filter(function (k) { return !LVS[k]; });
+  if (miss.length) {
+    window.showError("Missing module(s): " + miss.join(", ") + (window._lastScriptErr ? " (" + window._lastScriptErr + ")" : ""), true);
+  }
+}, 2500);
+  

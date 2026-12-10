@@ -1,0 +1,319 @@
+LVS.Character = (function () {
+  function disposeObject(obj) {
+    if (!obj) return;
+    var geos = new Set(), mats = new Set(), texs = new Set();
+    obj.traverse(function (o) {
+      if (o.geometry) geos.add(o.geometry);
+      if (o.material) {
+        (Array.isArray(o.material) ? o.material : [o.material]).forEach(function (m) {
+          if (!m) return;
+          mats.add(m);
+          ["map","normalMap","roughnessMap","metalnessMap","emissiveMap","bumpMap"].forEach(function (k) {
+            if (m[k]) texs.add(m[k]);
+          });
+        });
+      }
+    });
+    texs.forEach(function (t) { try { t.dispose(); } catch (e) {} });
+    mats.forEach(function (m) { try { m.dispose(); } catch (e) {} });
+    geos.forEach(function (g) { try { g.dispose(); } catch (e) {} });
+  }
+
+  function downscaleTexture(tex, maxDim, isColorMap) {
+    if (!tex || !tex.image) return;
+    var img = tex.image;
+    var w = img.width || img.naturalWidth || 0;
+    var h = img.height || img.naturalHeight || 0;
+    if (w && h && (w > maxDim || h > maxDim)) {
+      var sc = maxDim / Math.max(w, h);
+      var nw = Math.max(16, Math.round(w * sc)), nh = Math.max(16, Math.round(h * sc));
+      var c = document.createElement("canvas");
+      c.width = nw; c.height = nh;
+      c.getContext("2d").drawImage(img, 0, 0, nw, nh);
+      tex.image = c;
+    }
+    if (isColorMap) tex.encoding = THREE.sRGBEncoding;
+    tex.needsUpdate = true;
+  }
+
+  function createDefaultHero() {
+    // Realism pass: rounded anatomy (cylinders + sphere joints), hair, hands,
+    // sneakers, skin/fabric roughness tuned for the sunset env-map, shadows on.
+    var root = new THREE.Group();
+    var skin = new THREE.MeshStandardMaterial({ color: 0xd99a71, roughness: 0.55, metalness: 0.02 });
+    var shirt = new THREE.MeshStandardMaterial({ color: 0x18b6d8, roughness: 0.6, metalness: 0.05 });
+    var pants = new THREE.MeshStandardMaterial({ color: 0xe8e2d4, roughness: 0.75, metalness: 0.02 });
+    var hair = new THREE.MeshStandardMaterial({ color: 0x1b1426, roughness: 0.85, metalness: 0.0 });
+    var shoe = new THREE.MeshStandardMaterial({ color: 0xf4f2ee, roughness: 0.5, metalness: 0.05 });
+
+    function part(geo, mat, y) {
+      var m = new THREE.Mesh(geo, mat);
+      m.position.y = y;
+      m.castShadow = true;
+      return m;
+    }
+
+    var hips = new THREE.Group(); hips.position.y = 0.92; root.add(hips);
+    // pelvis
+    hips.add(part(new THREE.CylinderGeometry(0.15, 0.13, 0.16, 10), pants, 0.02));
+    // torso with chest taper + shoulders
+    var torso = part(new THREE.CylinderGeometry(0.17, 0.14, 0.46, 10), shirt, 0.32);
+    hips.add(torso);
+    var shoulders = part(new THREE.SphereGeometry(0.16, 10, 8), shirt, 0.55);
+    shoulders.scale.set(1.35, 0.6, 0.85);
+    hips.add(shoulders);
+
+    // head: neck + skull + jaw + hair cap
+    var head = new THREE.Group(); head.position.y = 0.62; hips.add(head);
+    head.add(part(new THREE.CylinderGeometry(0.05, 0.055, 0.08, 8), skin, 0.02));
+    var skull = part(new THREE.SphereGeometry(0.115, 12, 10), skin, 0.15);
+    skull.scale.set(0.92, 1.05, 0.98);
+    head.add(skull);
+    var hairCap = part(new THREE.SphereGeometry(0.118, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.6), hair, 0.165);
+    head.add(hairCap);
+
+    function limb(x, y, matU, matL, lenU, lenL, rad, endMat, endLen) {
+      var u = new THREE.Group(); u.position.set(x, y, 0);
+      u.add(part(new THREE.SphereGeometry(rad * 1.1, 8, 6), matU, 0));
+      u.add(part(new THREE.CylinderGeometry(rad, rad * 0.85, lenU, 8), matU, -lenU / 2));
+      var l = new THREE.Group(); l.position.y = -lenU; u.add(l);
+      l.add(part(new THREE.SphereGeometry(rad * 0.9, 8, 6), matL, 0));
+      l.add(part(new THREE.CylinderGeometry(rad * 0.82, rad * 0.68, lenL, 8), matL, -lenL / 2));
+      if (endMat) {
+        var end = part(new THREE.SphereGeometry(rad * 0.95, 8, 6), endMat, -lenL - endLen * 0.3);
+        end.scale.set(1, endLen, 1.6);
+        l.add(end);
+      }
+      return { u: u, l: l };
+    }
+    var armL = limb(0.29, 0.50, shirt, skin, 0.30, 0.28, 0.058, skin, 0.7); hips.add(armL.u);
+    var armR = limb(-0.29, 0.50, shirt, skin, 0.30, 0.28, 0.058, skin, 0.7); hips.add(armR.u);
+    var legL = limb(0.11, 0, pants, pants, 0.45, 0.45, 0.075, shoe, 0.55); hips.add(legL.u);
+    var legR = limb(-0.11, 0, pants, pants, 0.45, 0.45, 0.075, shoe, 0.55); hips.add(legR.u);
+
+    return {
+      root: root, isProcedural: true,
+      parts: { hips: hips, torso: torso, head: head, uArmL: armL.u, fArmL: armL.l, uArmR: armR.u, fArmR: armR.l, thighL: legL.u, shinL: legL.l, thighR: legR.u, shinR: legR.l }
+    };
+  }
+
+  function parseOBJ(text) {
+    var pos = [], uvs = [], nrm = [], outP = [], outU = [], outN = [];
+    var lines = text.split(/\r?\n/);
+    for (var i = 0; i < lines.length; i++) {
+      var l = lines[i].trim(); if (!l || l[0] === "#") continue;
+      var p = l.split(/\s+/);
+      if (p[0] === "v") pos.push([+p[1], +p[2], +p[3]]);
+      else if (p[0] === "vt") uvs.push([+p[1], +p[2]]);
+      else if (p[0] === "vn") nrm.push([+p[1], +p[2], +p[3]]);
+      else if (p[0] === "f" && p.length >= 4) {
+        var fv = [];
+        for (var k = 1; k < p.length; k++) {
+          var idx = p[k].split("/");
+          fv.push([parseInt(idx[0], 10) - 1, idx[1] ? parseInt(idx[1], 10) - 1 : -1, idx[2] ? parseInt(idx[2], 10) - 1 : -1]);
+        }
+        for (var t = 1; t < fv.length - 1; t++) {
+          [fv[0], fv[t], fv[t + 1]].forEach(function (v) {
+            var vp = pos[v[0]] || [0, 0, 0]; outP.push(vp[0], vp[1], vp[2]);
+            var vu = v[1] >= 0 && uvs[v[1]] ? uvs[v[1]] : [0, 0]; outU.push(vu[0], vu[1]);
+            var vn = v[2] >= 0 && nrm[v[2]] ? nrm[v[2]] : [0, 1, 0]; outN.push(vn[0], vn[1], vn[2]);
+          });
+        }
+      }
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(outP, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(outU, 2));
+    if (nrm.length) geo.setAttribute("normal", new THREE.Float32BufferAttribute(outN, 3));
+    else geo.computeVertexNormals();
+    var mesh = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ color: 0xe6c8b8, roughness: 0.65, metalness: 0.05 }));
+    var grp = new THREE.Group(); grp.add(mesh); return grp;
+  }
+
+  function sanitizeMaterial(m) {
+    var c = (m && typeof m.clone === "function")
+      ? m.clone()
+      : new THREE.MeshStandardMaterial({ color: 0xd4cce2, roughness: 0.72, metalness: 0.05 });
+    if (c.map) {
+      downscaleTexture(c.map, 1024, true);
+      if (c.color && (c.color.r + c.color.g + c.color.b) < 0.15) c.color.setHex(0xffffff);
+    }
+    if (c.emissiveMap) downscaleTexture(c.emissiveMap, 1024, true);
+    ["normalMap", "roughnessMap", "bumpMap"].forEach(function (k) {
+      if (c[k]) downscaleTexture(c[k], 512, false);
+    });
+    if ("metalness" in c) c.metalness = Math.min(c.metalness || 0, 0.15);
+    if ("metalnessMap" in c) c.metalnessMap = null;
+    if ("roughness" in c) c.roughness = Math.max(c.roughness !== undefined ? c.roughness : 0.70, 0.55);
+    c.side = THREE.DoubleSide;
+    c.skinning = false;
+    c.vertexColors = false;
+    c.needsUpdate = true;
+    return c;
+  }
+
+  function normalizeModel(loadedScene) {
+    window.showToast("Processing geometry…", 2000);
+    loadedScene.updateMatrixWorld(true);
+    var baked = [];
+    var minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9, minZ = 1e9, maxZ = -1e9;
+    var v = new THREE.Vector3();
+
+    loadedScene.traverse(function (child) {
+      if (!child.isMesh || !child.geometry || !child.geometry.attributes.position) return;
+      // Always clone before baking the world matrix: the previous code mutated the
+      // first user of a shared geometry in place, double-transforming later users.
+      var g = child.geometry.clone();
+      g.applyMatrix4(child.matrixWorld);
+      if (g.morphAttributes) g.morphAttributes = {};
+      ["skinIndex", "skinWeight", "tangent", "uv2", "uv1"].forEach(function (attr) {
+        if (g.attributes[attr]) g.deleteAttribute(attr);
+      });
+      var pos = g.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i);
+        if (v.x < minX) minX = v.x; if (v.x > maxX) maxX = v.x;
+        if (v.y < minY) minY = v.y; if (v.y > maxY) maxY = v.y;
+        if (v.z < minZ) minZ = v.z; if (v.z > maxZ) maxZ = v.z;
+      }
+      var cleanMat = Array.isArray(child.material)
+        ? child.material.map(sanitizeMaterial)
+        : sanitizeMaterial(child.material);
+      baked.push({ geo: g, mat: cleanMat });
+    });
+
+    if (!baked.length) throw new Error("No 3D meshes found in model.");
+    var rawH = Math.max(1e-4, maxY - minY);
+    var scale = 1.75 / rawH;
+    var tMinY = minY + 0.45 * rawH, tMaxY = minY + 0.80 * rawH;
+    var sx = 0, sz = 0, scnt = 0;
+    baked.forEach(function (item) {
+      var pos = item.geo.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        var py = pos.getY(i);
+        if (py >= tMinY && py <= tMaxY) { sx += pos.getX(i); sz += pos.getZ(i); scnt++; }
+      }
+    });
+    var cx = scnt > 0 ? sx / scnt : (minX + maxX) * 0.5;
+    var cz = scnt > 0 ? sz / scnt : (minZ + maxZ) * 0.5;
+
+    var rawGroup = new THREE.Group();
+    baked.forEach(function (item) {
+      var g = item.geo, pos = g.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        pos.setXYZ(
+          i,
+          (pos.getX(i) - cx) * scale,
+          (pos.getY(i) - minY) * scale,
+          (pos.getZ(i) - cz) * scale
+        );
+      }
+      pos.needsUpdate = true;
+      g.computeBoundingBox();
+      g.computeBoundingSphere();
+      g.computeVertexNormals();
+      rawGroup.add(new THREE.Mesh(g, item.mat));
+    });
+    rawGroup.userData.height = 1.75;
+    return rawGroup;
+  }
+
+  function withTimeout(promise, ms, label) {
+    return new Promise(function (resolve, reject) {
+      var done = false;
+      var tid = setTimeout(function () {
+        if (done) return; done = true;
+        reject(new Error((label || "Model load") + " timed out after " + Math.round(ms / 1000) + "s."));
+      }, ms);
+      promise.then(function (v) { if (!done) { done = true; clearTimeout(tid); resolve(v); } },
+        function (e) { if (!done) { done = true; clearTimeout(tid); reject(e); } });
+    });
+  }
+
+  function readBufferFallback(file) {
+    if (typeof file.arrayBuffer === "function") {
+      return file.arrayBuffer().catch(function () {
+        return new Promise(function (res, rej) {
+          var fr = new FileReader();
+          fr.onload = function () { res(fr.result); };
+          fr.onerror = function () { rej(fr.error || new Error("FileReader failed")); };
+          fr.readAsArrayBuffer(file);
+        });
+      });
+    }
+    return new Promise(function (res, rej) {
+      var fr = new FileReader();
+      fr.onload = function () { res(fr.result); };
+      fr.onerror = function () { rej(fr.error || new Error("FileReader failed")); };
+      fr.readAsArrayBuffer(file);
+    });
+  }
+
+  function loadFile(payload) {
+    var file = payload.file, blobUrl = payload.blobUrl;
+    var name = (file.name || "").toLowerCase();
+    if (name.endsWith(".obj")) {
+      window.showToast("Reading model…", 3000);
+      return withTimeout(
+        fetch(blobUrl).then(function (r) { if (!r.ok) throw new Error("OBJ read failed"); return r.text(); })
+          .catch(function () { return file.text(); })
+          .then(function (txt) { return normalizeModel(parseOBJ(txt)); }),
+        20000, "OBJ load"
+      );
+    }
+    window.showToast("Loading GLB loader…", 3000);
+    return withTimeout(
+      LVS.ensureGLTFLoader().then(function () {
+        window.showToast("Reading model…", 4000);
+        return new Promise(function (resolve, reject) {
+          var loader = new THREE.GLTFLoader();
+          loader.load(blobUrl, function (gltf) {
+            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0])); }
+            catch (e) { reject(e); }
+          }, undefined, function (err1) {
+            // Automatic fallback: ArrayBuffer -> loader.parse
+            readBufferFallback(file).then(function (buf) {
+              if (!buf || !buf.byteLength) { reject(err1 || new Error("Empty file")); return; }
+              loader.parse(buf, "", function (gltf2) {
+                buf = null;
+                try { resolve(normalizeModel(gltf2.scene || gltf2.scenes[0])); }
+                catch (e2) { reject(e2); }
+              }, function (err2) { buf = null; reject(err2 || err1); });
+            }).catch(function (err2) { reject(err2 || err1); });
+          });
+        });
+      }),
+      20000, "GLB load"
+    );
+  }
+
+  function loadFromUrl(url) {
+    var cleanUrl = String(url || "").trim();
+    if (!/^https?:\/\//i.test(cleanUrl)) return Promise.reject(new Error("URL must start with http:// or https://"));
+    var ext = cleanUrl.split("?")[0].toLowerCase().split(".").pop();
+    if (ext === "obj") {
+      window.showToast("Reading model…", 3000);
+      return withTimeout(
+        fetch(cleanUrl).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
+          .then(function (txt) { return normalizeModel(parseOBJ(txt)); }),
+        20000, "URL OBJ load"
+      );
+    }
+    window.showToast("Loading GLB loader…", 3000);
+    return withTimeout(
+      LVS.ensureGLTFLoader().then(function () {
+        window.showToast("Reading model…", 4000);
+        return new Promise(function (resolve, reject) {
+          new THREE.GLTFLoader().load(cleanUrl, function (gltf) {
+            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0])); }
+            catch (e) { reject(e); }
+          }, undefined, reject);
+        });
+      }),
+      20000, "URL GLB load"
+    );
+  }
+
+  return { createDefaultHero: createDefaultHero, loadFile: loadFile, loadFromUrl: loadFromUrl, disposeObject: disposeObject };
+})();
+  

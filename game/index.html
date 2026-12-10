@@ -1,0 +1,265 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>Leonida: Vice Sunset — Mobile Realism Edition</title>
+  <link rel="stylesheet" href="css/styles.css" />
+</head>
+<body>
+  <canvas id="webgl-canvas"></canvas>
+  <!-- Unrestricted file input so Android opens full DocumentsUI; validated in JS -->
+  <input type="file" id="char-file-input" class="vh" style="display:none;" onchange="window.handleCharFileSelect(this)" />
+  <input type="file" id="mocap-video-input" class="vh" style="display:none;" accept="video/*" />
+  <video id="mocap-video" playsinline muted crossorigin="anonymous" style="display:none;"></video>
+
+  <div id="error-banner" style="display:none;">
+    <span id="error-text"></span>
+    <button id="error-btn" type="button" onclick="window._dismissError()">OK</button>
+  </div>
+  <div id="toast" style="display:none;"></div>
+
+  <!-- Direct HTTPS URL Loader Modal -->
+  <div id="url-modal" style="display:none;">
+    <div class="url-card">
+      <h3>🔗 Load 3D from URL</h3>
+      <p>Paste a direct HTTPS link to a .glb, .gltf, or .obj character model.</p>
+      <input id="url-input" type="url" placeholder="https://example.com/character.glb" />
+      <div style="display:flex;gap:8px;">
+        <button id="url-cancel" class="btn-can" type="button" style="flex:1;">Cancel</button>
+        <button id="url-go" class="btn-go" type="button" style="flex:1.4;">Load Model</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- TITLE SCREEN -->
+  <div id="title-screen">
+    <div class="title-card">
+      <div class="badge">MOBILE REALISM EDITION</div>
+      <h1>LEONIDA:<br/>VICE SUNSET</h1>
+      <p class="subtitle">Ocean Drive Open World • 13+N Anatomical Rig • Rest Pose &amp; MoCap</p>
+      <div id="engine-status" class="status-pill">⏳ Loading 3D Engine...</div>
+      <button type="button" class="btn-pri" onclick="window.enterViceCity()">▶ ENTER VICE CITY</button>
+      <label for="char-file-input" class="btn-sec">👤 LOAD 3D CHARACTER (.GLB / .OBJ)</label>
+      <button type="button" class="btn-sec" onclick="window.openUrlModal()">🔗 LOAD 3D FROM URL (.GLB / .OBJ)</button>
+      <button type="button" class="btn-acc" onclick="window.openMoCapTitle()">🎬 MOTION CAPTURE FROM VIDEO</button>
+      <p class="foot-note">Load any .glb, .gltf, or .obj model, fix bones &amp; paint weights in 360°, pose your character's rest posture, or capture animations from video.</p>
+    </div>
+  </div>
+
+  <!-- IN-GAME HUD -->
+  <div id="hud-top" style="display:none;">
+    <div class="hud-left">
+      <div id="minimap-wrap"><canvas id="minimap" width="82" height="112"></canvas></div>
+    </div>
+    <div class="hud-right">
+      <div class="hud-row">
+        <div id="cash-pill" class="pill-stat">$1,250</div>
+        <div id="stars-pill" class="pill-stat pill-stars">☆☆☆☆☆</div>
+        <div id="speed-pill" class="pill-stat" style="display:none;">0 MPH</div>
+      </div>
+      <div class="hud-row">
+        <label for="char-file-input" class="hbtn">👤 Load 3D</label>
+        <button id="btn-hud-url" class="hbtn" type="button">🔗 URL</button>
+        <button id="btn-rerig" class="hbtn" type="button" style="display:none;">🦴 Re-Rig</button>
+        <button id="btn-restpose" class="hbtn" type="button" style="display:none;">🧍 Rest Pose</button>
+        <button id="btn-flip" class="hbtn" type="button" style="display:none;">↻ Flip</button>
+        <button id="btn-mocap-hud" class="hbtn acc" type="button">🎬 MoCap</button>
+      </div>
+      <div class="hud-row">
+        <button id="btn-cam" class="hbtn" type="button">📷 Chase</button>
+        <button id="btn-touch-toggle" class="hbtn" type="button">📱 Touch: ON</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- MOBILE TOUCH CONTROLS -->
+  <div id="touch-controls" style="display:none;">
+    <div id="joy-base"><div id="joy-knob"></div></div>
+    <div class="pad-right">
+      <div class="pad-row">
+        <button id="btn-sprint" class="act-btn" type="button"><span>⚡</span><span>SPRINT</span></button>
+        <button id="btn-jump" class="act-btn" type="button"><span>↑</span><span>JUMP</span></button>
+        <button id="btn-emote" class="act-btn" type="button"><span>🕺</span><span>EMOTE</span></button>
+      </div>
+      <button id="btn-car" type="button">🚗 ENTER CAR</button>
+    </div>
+  </div>
+  <div id="desktop-hint" style="display:none;">WASD Move • Shift Sprint • Space Jump • E Emote • F Enter/Exit Car • Drag Orbit</div>
+
+  <!-- 2-STEP 360° RIGGING & DEFAULT REST POSE STUDIO -->
+  <div id="rig-studio" class="studio-overlay" style="display:none;">
+    <div class="studio-hdr">
+      <div class="studio-top">
+        <div class="studio-title">🦴 360° Body-Part Rigging Studio</div>
+        <div class="studio-tip">Drag bg 360° • Tap parts</div>
+      </div>
+      <div class="step-tabs">
+        <button id="rig-tab-1" class="stab active" type="button">1️⃣ Fix Bones to Parts</button>
+        <button id="rig-tab-2" class="stab" type="button">2️⃣ Default Rest Pose</button>
+      </div>
+      <div id="rig-step1-tools" class="tool-row">
+        <button id="rig-flip" class="tbtn" type="button">↻ Flip 180°</button>
+        <button id="rig-auto" class="tbtn" type="button">✨ Auto-Detect</button>
+        <button id="rig-mirror" class="tbtn on" type="button">🪞 Mirror L/R: ON</button>
+        <button id="rig-show-parts" class="tbtn" type="button">🎨 Show Parts: OFF</button>
+        <button id="rig-add-extra" class="tbtn hot" type="button">➕ Add Extra Bone</button>
+      </div>
+    </div>
+
+    <div id="rig-stage" class="studio-stage">
+      <div class="stage-bar-l">
+        <button class="vbtn on" data-rv="0" type="button">Front</button>
+        <button class="vbtn" data-rv="90" type="button">Side</button>
+        <button class="vbtn" data-rv="180" type="button">Back</button>
+        <button class="vbtn" data-rv="35" type="button">3/4</button>
+        <span id="rig-deg" class="deg-lbl">0°</span>
+      </div>
+      <div class="stage-bar-r">
+        <button id="rig-zout" class="vbtn" type="button">−</button>
+        <button id="rig-zfit" class="vbtn" type="button">Fit</button>
+        <button id="rig-zin" class="vbtn" type="button">+</button>
+      </div>
+      <svg id="rig-svg"></svg>
+      <div id="rig-pins"></div>
+    </div>
+
+    <div class="studio-ftr">
+      <!-- Unified Collapsible Bone Weight & Impact Editor (Core 0–12 + Extra 13+) -->
+      <div id="bone-edit-drawer" class="collapsed">
+        <div id="bone-drawer-head">
+          <div id="bone-tabs"></div>
+          <span id="bone-vcount" class="bone-vbadge">0 v</span>
+          <span id="bone-tool-badge" class="bone-tool-badge">🖌 Paint</span>
+          <button id="bone-drawer-toggle" type="button">▲</button>
+        </div>
+        <div id="bone-drawer-body">
+          <div class="tool-row">
+            <button id="be-paint" class="tbtn" type="button">🖌 Paint: OFF</button>
+            <button id="be-erase" class="tbtn" type="button">🧹 Erase: OFF</button>
+            <button id="be-flood" class="tbtn" type="button">🪄 Flood</button>
+            <button id="be-shrink" class="tbtn" type="button">➖ Shrink</button>
+            <button id="be-grow" class="tbtn" type="button">➕ Grow</button>
+            <button id="be-clear" class="tbtn" type="button">Clear</button>
+            <button id="be-mirror" class="tbtn" type="button">🪞 Mirror</button>
+            <button id="be-del" class="tbtn del" type="button" style="display:none;">🗑 Del</button>
+          </div>
+          <div class="sl-row">
+            <span>Impact Area</span>
+            <button id="be-imp-minus" class="mini-sq" type="button">−</button>
+            <input id="be-imp" type="range" min="0.35" max="1.80" step="0.05" value="1.00" />
+            <button id="be-imp-plus" class="mini-sq" type="button">+</button>
+            <span id="be-imp-val" style="min-width:46px;text-align:right;">100%</span>
+          </div>
+          <div class="sl-grid">
+            <div class="sl-row"><span>Brush</span><input id="be-brush" type="range" min="0.012" max="0.120" step="0.004" value="0.036" /><span id="be-brush-val" style="min-width:36px;text-align:right;">0.04m</span></div>
+            <div id="be-sway-wrap" class="sl-row" style="display:none;"><span>Sway</span><input id="be-sway" type="range" min="0" max="1" step="0.05" value="0.35" /><span id="be-sway-val" style="min-width:34px;text-align:right;">35%</span></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Step 2 Rest Pose Panel -->
+      <div id="rp-panel">
+        <div id="rp-parts-bar"></div>
+        <div class="rp-sl-grid">
+          <div class="sl-row"><span style="width:42px;">Pitch</span><input id="rp-rx" type="range" min="-120" max="120" step="1" value="0" /><span id="rp-rx-val" style="width:36px;text-align:right;">0°</span></div>
+          <div class="sl-row"><span style="width:42px;">Yaw</span><input id="rp-ry" type="range" min="-120" max="120" step="1" value="0" /><span id="rp-ry-val" style="width:36px;text-align:right;">0°</span></div>
+          <div class="sl-row"><span style="width:42px;">Roll</span><input id="rp-rz" type="range" min="-120" max="120" step="1" value="0" /><span id="rp-rz-val" style="width:36px;text-align:right;">0°</span></div>
+        </div>
+        <div class="tool-row">
+          <button id="rp-mirror" class="tbtn on" type="button">🪞 Mirror L↔R: ON</button>
+          <button id="rp-reset-part" class="tbtn" type="button">↺ Reset Part</button>
+          <button id="rp-reset-all" class="tbtn del" type="button">🗑 Reset All</button>
+        </div>
+      </div>
+
+      <div class="ftr-btns">
+        <button id="rig-cancel" class="btn-can" type="button">Cancel</button>
+        <button id="rig-quick" class="btn-mid" type="button">✔ Quick Play</button>
+        <button id="rig-next" class="btn-go" type="button">🦴 FIX BONES → REST POSE</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- VIDEO MOTION CAPTURE STUDIO -->
+  <div id="mocap-studio" class="studio-overlay" style="display:none;">
+    <div class="studio-hdr">
+      <div class="studio-top">
+        <div class="studio-title">🎬 Video Motion Capture</div>
+        <button id="mc-close" class="tbtn" type="button">✕ Close</button>
+      </div>
+    </div>
+    <div id="mocap-stage" class="studio-stage">
+      <div class="stage-bar-l">
+        <button class="vbtn" data-mv="0" type="button">Front</button>
+        <button class="vbtn" data-mv="90" type="button">Side</button>
+        <button class="vbtn" data-mv="180" type="button">Back</button>
+        <button class="vbtn on" data-mv="30" type="button">3/4</button>
+        <span id="mc-deg" class="deg-lbl">30°</span>
+      </div>
+      <div class="stage-bar-r">
+        <button id="mc-zout" class="vbtn" type="button">−</button>
+        <button id="mc-zfit" class="vbtn" type="button">Fit</button>
+        <button id="mc-zin" class="vbtn" type="button">+</button>
+      </div>
+    </div>
+    <div id="mocap-panel">
+      <div class="mc-slots">
+        <button class="tbtn on" data-slot="walk" type="button">🚶 Walk</button>
+        <button class="tbtn" data-slot="sprint" type="button">🏃 Sprint</button>
+        <button class="tbtn" data-slot="idle" type="button">🧍 Idle</button>
+        <button class="tbtn" data-slot="jump" type="button">⬆ Jump</button>
+        <button class="tbtn" data-slot="emote" type="button">🕺 Emote</button>
+      </div>
+      <div class="mc-vid-row">
+        <canvas id="mc-vid-canvas" width="160" height="100"></canvas>
+        <div style="display:flex;flex-direction:column;gap:5px;">
+          <div class="tool-row">
+            <label for="mocap-video-input" class="tbtn hot">🎞 Pick Video</label>
+            <button id="mc-play-btn" class="tbtn" type="button">▶ Play</button>
+            <span id="mc-time-lbl" style="font-size:10px;color:#cfc4e6;">0.0s / 0.0s</span>
+          </div>
+          <input id="mc-scrub" type="range" min="0" max="1" step="0.01" value="0" style="width:100%;accent-color:#5ce1ff;" />
+          <div class="tool-row">
+            <button class="tbtn" data-preset="swagger" type="button">😎 Vice Swagger</button>
+            <button class="tbtn" data-preset="boxer" type="button">🥊 Boxer Stance</button>
+            <button class="tbtn" data-preset="victory" type="button">🎉 Victory Dance</button>
+            <button class="tbtn" data-preset="hero" type="button">🦸 Hero Pose</button>
+          </div>
+        </div>
+      </div>
+      <div class="sl-grid">
+        <div class="sl-row"><span>Trim S</span><input id="mc-trim-s" type="range" min="0" max="1" step="0.02" value="0" /><span id="mc-ts-val">0.0s</span></div>
+        <div class="sl-row"><span>Trim E</span><input id="mc-trim-e" type="range" min="0" max="1" step="0.02" value="1" /><span id="mc-te-val">0.0s</span></div>
+      </div>
+      <div class="tool-row">
+        <button id="mc-cam-btn" class="tbtn on" type="button">🎥 Cam: Auto</button>
+        <button id="mc-mirror-btn" class="tbtn" type="button">🪞 Mirror: OFF</button>
+        <button id="mc-loop-btn" class="tbtn on" type="button">🔁 Loop: ON</button>
+        <button id="mc-reset-btn" class="tbtn del" type="button">🗑 Reset</button>
+        <div class="sl-row" style="flex:1;min-width:110px;"><span>Spd</span><input id="mc-spd" type="range" min="0.4" max="1.8" step="0.1" value="1.0" /><span id="mc-spd-val">1.0x</span></div>
+      </div>
+      <div class="mc-act">
+        <button id="mc-cap-btn" class="btn-cap" type="button">🎬 Capture Motion</button>
+        <button id="mc-pose-btn" class="btn-pos" type="button">📸 Capture Pose</button>
+        <button id="mc-apply-btn" class="btn-go" type="button">✔ APPLY</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Game modules (classic scripts so the game also runs from file://) -->
+  <script src="js/00-boot.js"></script>
+  <script src="js/01-state.js"></script>
+  <script src="js/02-audio.js"></script>
+  <script src="js/03-world.js"></script>
+  <script src="js/04-vehicles.js"></script>
+  <script src="js/05-character.js"></script>
+  <script src="js/06-pedestrians.js"></script>
+  <script src="js/07-autorigger.js"></script>
+  <script src="js/08-animator.js"></script>
+  <script src="js/09-rigstudio.js"></script>
+  <script src="js/10-mocapstudio.js"></script>
+  <script src="js/11-controls.js"></script>
+  <script src="js/12-main.js"></script>
+</body>
+</html>

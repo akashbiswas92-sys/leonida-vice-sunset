@@ -1,0 +1,15 @@
+# local Claude app settings
+.claude/settings.local.json
+
+# editor/OS noise
+.vscode/
+Thumbs.db
+.DS_Store
+
+# dependencies (none today, but just in case)
+node_modules/
+
+# 3D model assets (large binaries; kept in OneDrive, not in git)
+*.glb
+*.gltf
+*.obj

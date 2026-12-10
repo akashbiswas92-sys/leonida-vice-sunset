@@ -1,0 +1,742 @@
+LVS.AutoRigger = (function () {
+  var BONE_NAMES = ["Hips","Spine","Head","L Clav","L Arm","L Forearm","R Clav","R Arm","R Forearm","L Thigh","L Shin","R Thigh","R Shin"];
+  var COMPAT_BONES = [
+    [0, 1, 9, 11], [1, 0, 2, 3, 6], [2, 1],
+    [3, 1, 4], [4, 3, 5], [5, 4],
+    [6, 1, 7], [7, 6, 8], [8, 7],
+    [9, 0, 10], [10, 9], [11, 0, 12], [12, 11]
+  ];
+  var CORE_MIRROR = { 3:6, 6:3, 4:7, 7:4, 5:8, 8:5, 9:11, 11:9, 10:12, 12:10 };
+  var PART_COLORS = [
+    [250,198,56],[42,226,252],[252,110,198],
+    [182,138,252],[252,100,130],[36,242,216],
+    [182,138,252],[252,158,64],[92,238,120],
+    [82,168,252],[252,92,92],[82,168,252],[252,92,92]
+  ];
+  // Module-level scratch to avoid per-vertex allocations
+  var _wScratch = new Float32Array(13);
+  var _dScratch = new Float32Array(13);
+
+  function defaultJoints() {
+    return {
+      hips: [0, 0.92, 0], neck: [0, 1.44, 0],
+      shL: [0.20, 1.39, 0], elbL: [0.36, 1.15, 0], wrsL: [0.46, 0.92, 0],
+      shR: [-0.20, 1.39, 0], elbR: [-0.36, 1.15, 0], wrsR: [-0.46, 0.92, 0],
+      knL: [0.11, 0.48, 0], ankL: [0.11, 0.08, 0],
+      knR: [-0.11, 0.48, 0], ankR: [-0.11, 0.08, 0]
+    };
+  }
+
+  function autoDetectJoints(srcGrp) {
+    var j = defaultJoints();
+    var verts = [], minY = 1e9, maxY = -1e9, v = new THREE.Vector3();
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      var pos = o.geometry.attributes.position;
+      var stride = Math.max(1, Math.floor(pos.count / 12000));
+      for (var i = 0; i < pos.count; i += stride) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        verts.push(v.x, v.y, v.z);
+        if (v.y < minY) minY = v.y;
+        if (v.y > maxY) maxY = v.y;
+      }
+    });
+    if (!verts.length) return j;
+    var H = Math.max(0.5, maxY - minY);
+    function clamp(val, lo, hi) { return Math.max(lo, Math.min(hi, val)); }
+
+    var neckY = minY + 0.82 * H, bestNeckW = 1e9;
+    for (var s = 0; s <= 9; s++) {
+      var sy = minY + (0.77 + s * 0.01) * H, band = 0.012 * H;
+      var lx = 1e9, rx = -1e9, cnt = 0;
+      for (var i = 0; i < verts.length; i += 3) {
+        if (Math.abs(verts[i + 1] - sy) <= band && Math.abs(verts[i]) < 0.22 * H) {
+          if (verts[i] < lx) lx = verts[i]; if (verts[i] > rx) rx = verts[i]; cnt++;
+        }
+      }
+      if (cnt > 4 && (rx - lx) < bestNeckW) { bestNeckW = rx - lx; neckY = sy; }
+    }
+    neckY = clamp(neckY, minY + 0.79 * H, minY + 0.85 * H);
+
+    var crotchY = minY + 0.455 * H;
+    for (var c = 0; c <= 14; c++) {
+      var cy = minY + (0.35 + c * 0.015) * H, bandC = 0.014 * H;
+      var hasMid = false, hasL = false, hasR = false;
+      for (var i2 = 0; i2 < verts.length; i2 += 3) {
+        if (Math.abs(verts[i2 + 1] - cy) <= bandC) {
+          var vx = verts[i2];
+          if (Math.abs(vx) < 0.016 * H) hasMid = true;
+          else if (vx > 0.02 * H) hasL = true;
+          else if (vx < -0.02 * H) hasR = true;
+        }
+      }
+      if (hasMid && hasL && hasR) { crotchY = cy; break; }
+    }
+    var hipsY = clamp(crotchY + 0.055 * H, minY + 0.46 * H, minY + 0.56 * H);
+    j.neck = [0, neckY, 0]; j.hips = [0, hipsY, 0];
+
+    var shScanY = neckY - 0.03 * H, shMaxX = 0;
+    for (var i3 = 0; i3 < verts.length; i3 += 3) {
+      if (Math.abs(verts[i3 + 1] - shScanY) <= 0.025 * H && Math.abs(verts[i3]) < 0.22 * H) {
+        if (Math.abs(verts[i3]) > shMaxX) shMaxX = Math.abs(verts[i3]);
+      }
+    }
+    var shX = clamp(shMaxX > 0 ? shMaxX * 0.85 : 0.115 * H, 0.095 * H, 0.145 * H);
+    var shY = neckY - 0.025 * H;
+    j.shL = [shX, shY, 0]; j.shR = [-shX, shY, 0];
+
+    function detectArm(sign) {
+      var cand = [];
+      for (var i4 = 0; i4 < verts.length; i4 += 3) {
+        var vx = verts[i4], vy = verts[i4 + 1], vz = verts[i4 + 2];
+        if (vy > minY + 0.30 * H && vx * sign > shX + 0.03 * H) cand.push([vx, vy, vz]);
+      }
+      if (cand.length < 8) {
+        // No geometry out to the side: the arms hang down along the body, so
+        // place elbow/wrist hugging the torso instead of inventing a T-pose.
+        return {
+          elb: [sign * (shX + 0.045), shY - 0.26, 0.015],
+          wrs: [sign * (shX + 0.060), shY - 0.50, 0.035]
+        };
+      }
+      cand.sort(function (a, b) { return (b[0] * sign) - (a[0] * sign); });
+      var take = Math.max(4, Math.floor(cand.length * 0.05)), tx = 0, ty = 0, tz = 0;
+      for (var k = 0; k < take; k++) { tx += cand[k][0]; ty += cand[k][1]; tz += cand[k][2]; }
+      tx /= take; ty /= take; tz /= take;
+      var sx0 = sign * shX, sy0 = shY;
+      var wx = sx0 + (tx - sx0) * 0.88, wy = sy0 + (ty - sy0) * 0.88, wz = tz * 0.88;
+      return { elb: [sx0 + (wx - sx0) * 0.48, sy0 + (wy - sy0) * 0.48, wz * 0.48], wrs: [wx, wy, wz] };
+    }
+    var armL = detectArm(1), armR = detectArm(-1);
+    j.elbL = armL.elb; j.wrsL = armL.wrs; j.elbR = armR.elb; j.wrsR = armR.wrs;
+
+    function legSlice(yFrac, sign, minCl, maxCl) {
+      var sy = minY + yFrac * H, band = 0.025 * H, sx = 0, sz = 0, cnt = 0;
+      for (var i5 = 0; i5 < verts.length; i5 += 3) {
+        if (Math.abs(verts[i5 + 1] - sy) <= band && verts[i5] * sign > 0.01 * H) {
+          sx += verts[i5]; sz += verts[i5 + 2]; cnt++;
+        }
+      }
+      var avgX = cnt > 0 ? Math.abs(sx / cnt) : 0.068 * H;
+      var avgZ = cnt > 0 ? sz / cnt : 0;
+      return [sign * clamp(avgX, minCl * H, maxCl * H), sy, avgZ];
+    }
+    j.knL = legSlice(0.27, 1, 0.045, 0.12); j.knR = legSlice(0.27, -1, 0.045, 0.12);
+    j.ankL = legSlice(0.06, 1, 0.045, 0.14); j.ankR = legSlice(0.06, -1, 0.045, 0.14);
+    return j;
+  }
+
+  function ptSegDist(px, py, pz, a, b) {
+    var vx = b[0] - a[0], vy = b[1] - a[1], vz = b[2] - a[2];
+    var l2 = vx * vx + vy * vy + vz * vz || 1e-6;
+    var t = Math.max(0, Math.min(1, ((px - a[0]) * vx + (py - a[1]) * vy + (pz - a[2]) * vz) / l2));
+    var dx = px - (a[0] + t * vx), dy = py - (a[1] + t * vy), dz = pz - (a[2] + t * vz);
+    return Math.sqrt(dx * dx + dy * dy + dz * dz);
+  }
+
+  function weldKey(x, y, z) {
+    return Math.round(x * 2000) + "," + Math.round(y * 2000) + "," + Math.round(z * 2000);
+  }
+
+  // Strict anatomical isolation: zero arm-to-hip/glute bleed
+  function computeCoreWeights(px, py, pz, j, coreImpact, outW) {
+    var ci = coreImpact || {};
+    var w = outW || _wScratch;
+    for (var z0 = 0; z0 < 13; z0++) w[z0] = 0;
+
+    var headTop = [j.neck[0], j.neck[1] + 0.24, j.neck[2]];
+    var hipL = [j.shL[0] * 0.52, j.hips[1], j.hips[2]];
+    var hipR = [j.shR[0] * 0.52, j.hips[1], j.hips[2]];
+    var footL = [j.ankL[0], j.ankL[1] - 0.08, j.ankL[2] + 0.08];
+    var footR = [j.ankR[0], j.ankR[1] - 0.08, j.ankR[2] + 0.08];
+    var handL = [j.wrsL[0] + (j.wrsL[0] - j.elbL[0]) * 0.42, j.wrsL[1] + (j.wrsL[1] - j.elbL[1]) * 0.42, j.wrsL[2] + (j.wrsL[2] - j.elbL[2]) * 0.42];
+    var handR = [j.wrsR[0] + (j.wrsR[0] - j.elbR[0]) * 0.42, j.wrsR[1] + (j.wrsR[1] - j.elbR[1]) * 0.42, j.wrsR[2] + (j.wrsR[2] - j.elbR[2]) * 0.42];
+
+    var segs = [
+      [j.hips, [j.hips[0], j.hips[1] + 0.08, j.hips[2]], 0.17],
+      [j.hips, j.neck, 0.17],
+      [j.neck, headTop, 0.13],
+      [j.neck, j.shL, 0.085],
+      [j.shL, j.elbL, 0.070],
+      [j.elbL, handL, 0.062],
+      [j.neck, j.shR, 0.085],
+      [j.shR, j.elbR, 0.070],
+      [j.elbR, handR, 0.062],
+      [hipL, j.knL, 0.105],
+      [j.knL, footL, 0.085],
+      [hipR, j.knR, 0.105],
+      [j.knR, footR, 0.085]
+    ];
+
+    var shX = Math.max(0.12, Math.abs(j.shL[0]), Math.abs(j.shR[0]));
+    var torsoWallX = Math.max(0.125, shX * 0.84);
+    var hipWallX = Math.max(0.168, shX * 0.94);
+
+    // Raw axis distance to every bone capsule, reused for gating and fallback
+    for (var b0 = 0; b0 < 13; b0++) _dScratch[b0] = ptSegDist(px, py, pz, segs[b0][0], segs[b0][1]);
+    var armDistL = Math.min(_dScratch[4], _dScratch[5]);
+    var armDistR = Math.min(_dScratch[7], _dScratch[8]);
+    var torsoDist = Math.min(_dScratch[0], _dScratch[1]);
+    var legDistL = Math.min(_dScratch[9], _dScratch[10]);
+    var legDistR = Math.min(_dScratch[11], _dScratch[12]);
+
+    // Arm membership: the original T-pose "X wall" test, OR a pose-independent
+    // relative test (clearly closer to the arm capsule than to torso and leg).
+    // The relative test is what makes arms-down / A-pose models — and joints
+    // the user dragged onto the mesh — weight correctly: the walls alone
+    // vetoed every arm vertex inside |x| < hipWallX, welding arms to the hips.
+    var wallArmL = (px >= torsoWallX && !(py < j.shL[1] - 0.08 && px < hipWallX) && py >= j.hips[1] - 0.26 && armDistL <= 0.125);
+    var wallArmR = (px <= -torsoWallX && !(py < j.shR[1] - 0.08 && px > -hipWallX) && py >= j.hips[1] - 0.26 && armDistR <= 0.125);
+    var relArmL = (armDistL <= 0.12 && armDistL * 1.25 < torsoDist && armDistL * 1.25 < legDistL && armDistL < armDistR);
+    var relArmR = (armDistR <= 0.12 && armDistR * 1.25 < torsoDist && armDistR * 1.25 < legDistR && armDistR < armDistL);
+    var onArmL = wallArmL || relArmL;
+    var onArmR = wallArmR || relArmR;
+
+    // Leg membership: original hip-wall test, OR clearly closest to that leg —
+    // fixes wide hips/stances where |x| > hipWallX dropped outer thighs to Hips.
+    var relLegL = (!onArmL && legDistL <= 0.15 && legDistL * 1.15 < torsoDist && legDistL * 1.15 < armDistL && legDistL <= legDistR && py <= j.hips[1] + 0.06);
+    var relLegR = (!onArmR && legDistR <= 0.15 && legDistR * 1.15 < torsoDist && legDistR * 1.15 < armDistR && legDistR <= legDistL && py <= j.hips[1] + 0.06);
+
+    var bestB = -1, bestD = 1e9;
+    for (var b = 0; b < 13; b++) {
+      if ((b === 4 || b === 5) && !onArmL) continue;
+      if ((b === 7 || b === 8) && !onArmR) continue;
+      if ((b === 9 || b === 10) && !relLegL && (px < -0.015 || py > j.hips[1] + 0.06 || Math.abs(px) > hipWallX || onArmL)) continue;
+      if ((b === 11 || b === 12) && !relLegR && (px > 0.015 || py > j.hips[1] + 0.06 || Math.abs(px) > hipWallX || onArmR)) continue;
+      if (b === 2 && py < j.neck[1] - 0.05) continue;
+      if ((b === 0 || b === 1 || b === 3 || b === 6) && (onArmL || onArmR)) continue;
+
+      var s = segs[b], scale = ci[b] || 1.0;
+      var d = _dScratch[b] / (s[2] * scale);
+      if (d < bestD) { bestD = d; bestB = b; }
+      w[b] = d <= 2.2 ? Math.exp(-d * d * 2.8) : 0;
+    }
+    // Every bone vetoed (e.g. a hand below the hip line): bind to the globally
+    // nearest bone instead of silently defaulting to Hips like before.
+    if (bestB < 0) {
+      for (var b1 = 0; b1 < 13; b1++) {
+        var d1 = _dScratch[b1] / (segs[b1][2] * (ci[b1] || 1.0));
+        if (d1 < bestD) { bestD = d1; bestB = b1; }
+      }
+      w[bestB] = 1;
+    }
+    var sum = 0, compat = COMPAT_BONES[bestB];
+    for (var k = 0; k < 13; k++) {
+      if (compat.indexOf(k) < 0) w[k] = 0;
+      sum += w[k];
+    }
+    if (sum < 1e-6) { w[bestB] = 1; sum = 1; }
+    for (var m = 0; m < 13; m++) w[m] /= sum;
+    return { w: w, owner: bestB };
+  }
+
+  // Extra bone: erasedKeys ? 0 : max(capsuleWeight, paintedKeys ? 1 : 0)
+  function extraBoneWeight(px, py, pz, eb) {
+    var k = weldKey(px, py, pz);
+    if (eb.erasedKeys && eb.erasedKeys.has(k)) return 0.0;
+    var painted = (eb.paintedKeys && eb.paintedKeys.has(k)) ? 1.0 : 0.0;
+    var r = eb.root, t = eb.tip;
+    var vx = t[0] - r[0], vy = t[1] - r[1], vz = t[2] - r[2];
+    var len = Math.sqrt(vx * vx + vy * vy + vz * vz) || 0.12;
+    var nx = vx / len, ny = vy / len, nz = vz / len;
+    var dx = px - r[0], dy = py - r[1], dz = pz - r[2];
+    var proj = dx * nx + dy * ny + dz * nz;
+    var rad = eb.impactRadius || 0.085;
+    var capW = 0.0;
+    if (proj >= -rad && proj <= len + rad) {
+      var cl = Math.max(0, Math.min(len, proj));
+      var dist = Math.hypot(px - (r[0] + nx * cl), py - (r[1] + ny * cl), pz - (r[2] + nz * cl));
+      if (dist <= rad) capW = Math.max(0, 1 - (dist / rad) * (dist / rad));
+    }
+    return Math.max(capW, painted);
+  }
+
+  function applyCoreEdits(px, py, pz, w, coreEdits) {
+    if (!coreEdits) return;
+    var k = weldKey(px, py, pz), changed = false;
+    for (var b = 0; b < 13; b++) {
+      var ed = coreEdits[b];
+      if (!ed) continue;
+      if (ed.erasedKeys && ed.erasedKeys.has(k)) { w[b] = 0; changed = true; }
+      else if (ed.paintedKeys && ed.paintedKeys.has(k)) { w[b] = Math.max(w[b], 0.96); changed = true; }
+    }
+    if (changed) {
+      var sum = 0;
+      for (var i = 0; i < 13; i++) sum += w[i];
+      if (sum > 1e-6) for (var j = 0; j < 13; j++) w[j] /= sum;
+      else w[0] = 1;
+    }
+  }
+
+  function buildAdjacency(geo, matWorld) {
+    var pos = geo.attributes.position, idx = geo.index;
+    var keyToVerts = new Map(), vKeys = new Array(pos.count), v = new THREE.Vector3();
+    for (var i = 0; i < pos.count; i++) {
+      v.fromBufferAttribute(pos, i).applyMatrix4(matWorld);
+      var k = weldKey(v.x, v.y, v.z);
+      vKeys[i] = k;
+      if (!keyToVerts.has(k)) keyToVerts.set(k, []);
+      keyToVerts.get(k).push(i);
+    }
+    var adj = new Map();
+    function link(a, b) {
+      if (a === b) return;
+      if (!adj.has(a)) adj.set(a, new Set());
+      if (!adj.has(b)) adj.set(b, new Set());
+      adj.get(a).add(b); adj.get(b).add(a);
+    }
+    var triCount = idx ? idx.count / 3 : pos.count / 3;
+    for (var t = 0; t < triCount; t++) {
+      var i0 = idx ? idx.getX(t * 3) : t * 3;
+      var i1 = idx ? idx.getX(t * 3 + 1) : t * 3 + 1;
+      var i2 = idx ? idx.getX(t * 3 + 2) : t * 3 + 2;
+      link(vKeys[i0], vKeys[i1]); link(vKeys[i1], vKeys[i2]); link(vKeys[i2], vKeys[i0]);
+    }
+    return { keyToVerts: keyToVerts, vKeys: vKeys, adj: adj };
+  }
+
+  function getBoneEditSet(boneIdx, extraBones, coreEdits) {
+    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
+      var eb = extraBones[boneIdx - 13];
+      if (!eb.paintedKeys) eb.paintedKeys = new Set();
+      if (!eb.erasedKeys) eb.erasedKeys = new Set();
+      return eb;
+    }
+    if (!coreEdits[boneIdx]) coreEdits[boneIdx] = { paintedKeys: new Set(), erasedKeys: new Set() };
+    return coreEdits[boneIdx];
+  }
+
+  function floodBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
+    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
+    var v = new THREE.Vector3();
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      var pos = o.geometry.attributes.position;
+      var topo = buildAdjacency(o.geometry, o.matrixWorld);
+      var seeds = [];
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        var wVal = 0;
+        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
+        else {
+          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+          wVal = cw.w[boneIdx];
+        }
+        if (wVal > 0.15) seeds.push(topo.vKeys[i]);
+      }
+      var vis = new Set(seeds), q = seeds.slice(), steps = 0;
+      while (q.length && steps < 4000) {
+        var cur = q.shift(); steps++;
+        ed.paintedKeys.add(cur); ed.erasedKeys.delete(cur);
+        var nbs = topo.adj.get(cur);
+        if (!nbs) continue;
+        nbs.forEach(function (nb) {
+          if (!vis.has(nb)) { vis.add(nb); q.push(nb); }
+        });
+      }
+    });
+  }
+
+  function growBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
+    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
+    var v = new THREE.Vector3(), toAdd = [];
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      var pos = o.geometry.attributes.position;
+      var topo = buildAdjacency(o.geometry, o.matrixWorld);
+      var activeKeys = new Set();
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        var wVal = 0;
+        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
+        else {
+          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+          wVal = cw.w[boneIdx];
+        }
+        if (wVal > 0.08) activeKeys.add(topo.vKeys[i]);
+      }
+      activeKeys.forEach(function (k) {
+        var nbs = topo.adj.get(k);
+        if (nbs) nbs.forEach(function (nb) { if (!activeKeys.has(nb)) toAdd.push(nb); });
+      });
+    });
+    toAdd.forEach(function (k) { ed.paintedKeys.add(k); ed.erasedKeys.delete(k); });
+  }
+
+  function shrinkBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
+    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
+    var v = new THREE.Vector3(), toRem = [];
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      var pos = o.geometry.attributes.position;
+      var topo = buildAdjacency(o.geometry, o.matrixWorld);
+      var activeKeys = new Set();
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        var wVal = 0;
+        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
+        else {
+          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+          wVal = cw.w[boneIdx];
+        }
+        if (wVal > 0.08) activeKeys.add(topo.vKeys[i]);
+      }
+      activeKeys.forEach(function (k) {
+        var nbs = topo.adj.get(k);
+        if (!nbs) return;
+        var border = false;
+        nbs.forEach(function (nb) { if (!activeKeys.has(nb)) border = true; });
+        if (border) toRem.push(k);
+      });
+    });
+    toRem.forEach(function (k) { ed.paintedKeys.delete(k); ed.erasedKeys.add(k); });
+  }
+
+  function clearBone(boneIdx, extraBones, coreEdits) {
+    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
+      extraBones[boneIdx - 13].paintedKeys.clear();
+      extraBones[boneIdx - 13].erasedKeys.clear();
+    } else {
+      delete coreEdits[boneIdx];
+    }
+  }
+
+  function mirrorBone(boneIdx, extraBones, coreImpact, coreEdits) {
+    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
+      var s = extraBones[boneIdx - 13];
+      extraBones.push({
+        root: [-s.root[0], s.root[1], s.root[2]],
+        tip: [-s.tip[0], s.tip[1], s.tip[2]],
+        parentBone: CORE_MIRROR[s.parentBone] !== undefined ? CORE_MIRROR[s.parentBone] : s.parentBone,
+        impactRadius: s.impactRadius, brushRadius: s.brushRadius, sway: s.sway,
+        paintedKeys: new Set(), erasedKeys: new Set()
+      });
+      return 13 + extraBones.length - 1;
+    }
+    var m = CORE_MIRROR[boneIdx];
+    if (m !== undefined) {
+      coreImpact[m] = coreImpact[boneIdx] || 1.0;
+      if (coreEdits[boneIdx]) {
+        coreEdits[m] = { paintedKeys: new Set(), erasedKeys: new Set() };
+        coreEdits[boneIdx].paintedKeys.forEach(function (k) {
+          var p = k.split(","); coreEdits[m].paintedKeys.add((-p[0]) + "," + p[1] + "," + p[2]);
+        });
+        coreEdits[boneIdx].erasedKeys.forEach(function (k) {
+          var p = k.split(","); coreEdits[m].erasedKeys.add((-p[0]) + "," + p[1] + "," + p[2]);
+        });
+      }
+    }
+    return boneIdx;
+  }
+
+  function buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits) {
+    var root = new THREE.Group();
+    var j = joints || defaultJoints();
+    var ebList = extraBones || [];
+    var bones = [];
+    function mkBone(name, p, parent) {
+      var b = new THREE.Bone(); b.name = name;
+      if (parent) {
+        parent.add(b);
+        var pw = new THREE.Vector3(); parent.updateMatrixWorld(true); parent.getWorldPosition(pw);
+        b.position.set(p[0] - pw.x, p[1] - pw.y, p[2] - pw.z);
+      } else { b.position.set(p[0], p[1], p[2]); }
+      bones.push(b); return b;
+    }
+    var bHips = mkBone("hips", j.hips, null);
+    var bSpine = mkBone("spine", [(j.hips[0] + j.neck[0]) * 0.5, (j.hips[1] + j.neck[1]) * 0.5, (j.hips[2] + j.neck[2]) * 0.5], bHips);
+    var bHead = mkBone("head", j.neck, bSpine);
+    var bClavL = mkBone("clavL", j.neck, bSpine);
+    var bUArmL = mkBone("uArmL", j.shL, bClavL);
+    var bFArmL = mkBone("fArmL", j.elbL, bUArmL);
+    var bClavR = mkBone("clavR", j.neck, bSpine);
+    var bUArmR = mkBone("uArmR", j.shR, bClavR);
+    var bFArmR = mkBone("fArmR", j.elbR, bUArmR);
+    var bThighL = mkBone("thighL", [j.shL[0] * 0.52, j.hips[1], j.hips[2]], bHips);
+    var bShinL = mkBone("shinL", j.knL, bThighL);
+    var bThighR = mkBone("thighR", [j.shR[0] * 0.52, j.hips[1], j.hips[2]], bHips);
+    var bShinR = mkBone("shinR", j.knR, bThighR);
+
+    ebList.forEach(function (eb, idx) {
+      var pIdx = (eb.parentBone >= 0 && eb.parentBone < 13) ? eb.parentBone : 0;
+      mkBone("extra_" + idx, eb.root, bones[pIdx]);
+    });
+
+    root.add(bHips);
+    root.updateMatrixWorld(true);
+    var skeleton = new THREE.Skeleton(bones);
+    var skinnedMeshes = [];
+    var v = new THREE.Vector3();
+
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      var geo = o.geometry.clone();
+      geo.applyMatrix4(o.matrixWorld);
+      if (flipped) geo.rotateY(Math.PI);
+
+      var pos = geo.attributes.position, nV = pos.count;
+      var sIdx = new Float32Array(nV * 4), sWgt = new Float32Array(nV * 4);
+      var flatW = new Float32Array(nV * 13);
+      var owners = new Int16Array(nV);
+
+      for (var i = 0; i < nV; i++) {
+        v.fromBufferAttribute(pos, i);
+        var cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
+        applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+        owners[i] = cw.owner;
+        for (var b = 0; b < 13; b++) flatW[i * 13 + b] = cw.w[b];
+      }
+
+      // Cap Laplacian smoothing to <= 35000 vertices to keep mobile RAM safe
+      if (nV <= 35000) {
+        var topo = buildAdjacency(geo, new THREE.Matrix4());
+        var nextW = new Float32Array(nV * 13);
+        for (var pass = 0; pass < 2; pass++) {
+          for (var i2 = 0; i2 < nV; i2++) {
+            var k = topo.vKeys[i2], nbs = topo.adj.get(k);
+            var compat = COMPAT_BONES[owners[i2]], base = i2 * 13;
+            for (var b1 = 0; b1 < 13; b1++) nextW[base + b1] = flatW[base + b1] * 0.6;
+            if (nbs && nbs.size) {
+              var inv = 0.4 / nbs.size;
+              nbs.forEach(function (nb) {
+                var vi = topo.keyToVerts.get(nb)[0] * 13;
+                for (var b2 = 0; b2 < 13; b2++) {
+                  if (compat.indexOf(b2) >= 0) nextW[base + b2] += flatW[vi + b2] * inv;
+                }
+              });
+            }
+            var sum = 0;
+            for (var b3 = 0; b3 < 13; b3++) sum += nextW[base + b3];
+            if (sum > 1e-6) for (var b4 = 0; b4 < 13; b4++) nextW[base + b4] /= sum;
+          }
+          flatW.set(nextW);
+        }
+      }
+
+      for (var i3 = 0; i3 < nV; i3++) {
+        v.fromBufferAttribute(pos, i3);
+        var pairs = [], exMax = 0, exBone = -1;
+        for (var e = 0; e < ebList.length; e++) {
+          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[e]);
+          if (ew > exMax) { exMax = ew; exBone = 13 + e; }
+        }
+        if (exMax > 0.01) pairs.push([exBone, exMax]);
+        var rem = Math.max(0, 1 - exMax), base3 = i3 * 13;
+        for (var b5 = 0; b5 < 13; b5++) if (flatW[base3 + b5] > 0.005) pairs.push([b5, flatW[base3 + b5] * rem]);
+        pairs.sort(function (a, b) { return b[1] - a[1]; });
+        var top = pairs.slice(0, 4), tot = 0;
+        for (var s = 0; s < top.length; s++) tot += top[s][1];
+        if (tot < 1e-6) { top = [[0, 1]]; tot = 1; }
+        for (var s2 = 0; s2 < 4; s2++) {
+          sIdx[i3 * 4 + s2] = s2 < top.length ? top[s2][0] : 0;
+          sWgt[i3 * 4 + s2] = s2 < top.length ? top[s2][1] / tot : 0;
+        }
+      }
+
+      geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(sIdx, 4));
+      geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sWgt, 4));
+
+      var mats = Array.isArray(o.material)
+        ? o.material.map(function (m) { var c = m.clone(); c.skinning = true; c.needsUpdate = true; return c; })
+        : (function () { var c = o.material.clone(); c.skinning = true; c.needsUpdate = true; return c; })();
+      var sm = new THREE.SkinnedMesh(geo, mats);
+      sm.frustumCulled = false;
+      sm.bind(skeleton);
+      root.add(sm);
+      skinnedMeshes.push(sm);
+    });
+
+    var restQuats = bones.map(function (b) { return b.quaternion.clone(); });
+    var armRestAngleL = Math.atan2(j.elbL[1] - j.shL[1], Math.abs(j.elbL[0] - j.shL[0]) || 0.01);
+    var armRestAngleR = Math.atan2(j.elbR[1] - j.shR[1], Math.abs(j.elbR[0] - j.shR[0]) || 0.01);
+
+    return {
+      root: root, bones: bones, skeleton: skeleton, skinnedMeshes: skinnedMeshes,
+      restQuats: restQuats, hipsRestY: j.hips[1],
+      armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
+      extraBones: ebList, isProcedural: false
+    };
+  }
+
+  // High-contrast self-illuminated weight heatmap shader (Three.js r128 safe)
+  function createWeightOverlayMaterial() {
+    return new THREE.ShaderMaterial({
+      transparent: true,
+      depthWrite: false,
+      polygonOffset: true,
+      polygonOffsetFactor: -1,
+      vertexShader: [
+        "attribute vec4 aWeightCol;",
+        "varying vec4 vCol;",
+        "void main(){",
+        "  vCol = aWeightCol;",
+        "  gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);",
+        "}"
+      ].join("\n"),
+      fragmentShader: [
+        "varying vec4 vCol;",
+        "void main(){",
+        "  if (vCol.a <= 0.02) discard;",
+        "  gl_FragColor = vCol;",
+        "}"
+      ].join("\n")
+    });
+  }
+
+  function coreHeatRGBA(t, out, off) {
+    // Electric Blue -> Neon Cyan -> Vivid Yellow -> Bright Coral-Red
+    var r, g, b;
+    if (t < 0.33) {
+      var u = t / 0.33;
+      r = 16 + u * 20; g = 110 + u * 135; b = 255;
+    } else if (t < 0.66) {
+      var u2 = (t - 0.33) / 0.33;
+      r = 36 + u2 * 219; g = 245; b = 255 - u2 * 215;
+    } else {
+      var u3 = (t - 0.66) / 0.34;
+      r = 255; g = 245 - u3 * 165; b = 40 + u3 * 24;
+    }
+    out[off] = r; out[off + 1] = g; out[off + 2] = b; out[off + 3] = Math.min(220, Math.round(90 + t * 130));
+  }
+
+  function extraHeatRGBA(t, out, off) {
+    // Electric Gold -> Bright Tangerine
+    out[off] = 255;
+    out[off + 1] = Math.round(235 - t * 95);
+    out[off + 2] = Math.round(35 - t * 20);
+    out[off + 3] = Math.min(230, Math.round(105 + t * 125));
+  }
+
+  function updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showAll) {
+    var j = joints || defaultJoints(), ebList = extraBones || [], v = new THREE.Vector3(), count = 0;
+    var active = (selBone >= 0 || showAll);
+    cloneGrp.updateMatrixWorld(true);
+    cloneGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      var ov = o.userData.weightOverlay;
+      if (!ov) {
+        var colArr = new Uint8Array(o.geometry.attributes.position.count * 4);
+        var ovGeo = new THREE.BufferGeometry();
+        ovGeo.index = o.geometry.index;
+        ovGeo.setAttribute("position", o.geometry.attributes.position);
+        ovGeo.setAttribute("aWeightCol", new THREE.BufferAttribute(colArr, 4, true));
+        ov = new THREE.Mesh(ovGeo, createWeightOverlayMaterial());
+        ov.frustumCulled = false;
+        ov.raycast = function () {};
+        ov.userData.isWeightOverlay = true;
+        o.userData.weightOverlay = ov;
+        o.add(ov);
+      }
+      ov.visible = active;
+      if (!active) return;
+
+      var pos = o.geometry.attributes.position;
+      var attr = ov.geometry.attributes.aWeightCol;
+      var arr = attr.array;
+      for (var i = 0; i < pos.count; i++) {
+        var off = i * 4;
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        var cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
+        applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+
+        if (selBone >= 13 && ebList[selBone - 13]) {
+          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - 13]);
+          if (ew > 0.04) { count++; extraHeatRGBA(ew, arr, off); }
+          else { arr[off + 3] = 0; }
+        } else if (selBone >= 0 && selBone < 13) {
+          var wVal = cw.w[selBone];
+          if (wVal > 0.04) { count++; coreHeatRGBA(wVal, arr, off); }
+          else { arr[off + 3] = 0; }
+        } else if (showAll) {
+          var pc = PART_COLORS[cw.owner] || [180, 180, 200];
+          arr[off] = pc[0]; arr[off + 1] = pc[1]; arr[off + 2] = pc[2]; arr[off + 3] = 155;
+        } else {
+          arr[off + 3] = 0;
+        }
+      }
+      attr.needsUpdate = true;
+    });
+    return count;
+  }
+
+  // Step 2 Rest Pose companion additive highlight SkinnedMesh
+  function applySkinnedHighlight(rig, hlBone) {
+    if (!rig || !rig.skinnedMeshes) return;
+    rig.skinnedMeshes.forEach(function (sm) {
+      var hlMesh = sm.userData.hlMesh;
+      if (!hlMesh && rig.skeleton) {
+        var nV = sm.geometry.attributes.position.count;
+        var hlGeo = new THREE.BufferGeometry();
+        hlGeo.index = sm.geometry.index;
+        hlGeo.setAttribute("position", sm.geometry.attributes.position);
+        hlGeo.setAttribute("skinIndex", sm.geometry.attributes.skinIndex);
+        hlGeo.setAttribute("skinWeight", sm.geometry.attributes.skinWeight);
+        hlGeo.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(nV * 3), 3, true));
+        var hlMat = new THREE.MeshBasicMaterial({
+          vertexColors: true,
+          skinning: true,
+          transparent: true,
+          opacity: 0.65,
+          blending: THREE.AdditiveBlending,
+          depthWrite: false
+        });
+        hlMesh = new THREE.SkinnedMesh(hlGeo, hlMat);
+        hlMesh.frustumCulled = false;
+        hlMesh.raycast = function () {};
+        hlMesh.bind(rig.skeleton);
+        sm.userData.hlMesh = hlMesh;
+        sm.parent.add(hlMesh);
+      }
+      if (!hlMesh) return;
+      hlMesh.visible = (hlBone >= 0);
+      if (hlBone < 0) return;
+
+      var isEx = hlBone >= 13;
+      var r = isEx ? 255 : 32, g = isEx ? 215 : 235, b = isEx ? 24 : 255;
+      var sIdx = sm.geometry.attributes.skinIndex.array;
+      var sWgt = sm.geometry.attributes.skinWeight.array;
+      var cAttr = hlMesh.geometry.attributes.color;
+      var cArr = cAttr.array;
+      var count = sm.geometry.attributes.position.count;
+      for (var i = 0; i < count; i++) {
+        var w = 0;
+        for (var s = 0; s < 4; s++) if (Math.round(sIdx[i * 4 + s]) === hlBone) w += sWgt[i * 4 + s];
+        var off = i * 3;
+        if (w > 0.08) { cArr[off] = Math.round(r * w); cArr[off + 1] = Math.round(g * w); cArr[off + 2] = Math.round(b * w); }
+        else { cArr[off] = 0; cArr[off + 1] = 0; cArr[off + 2] = 0; }
+      }
+      cAttr.needsUpdate = true;
+    });
+  }
+
+  function pickSkinnedBone(hit) {
+    if (!hit || !hit.object || !hit.object.geometry || !hit.face) return -1;
+    var geo = hit.object.geometry;
+    if (!geo.attributes.skinIndex || !geo.attributes.skinWeight) return -1;
+    var vi = hit.face.a;
+    var sIdx = geo.attributes.skinIndex.array, sWgt = geo.attributes.skinWeight.array;
+    var bestB = sIdx[vi * 4], bestW = sWgt[vi * 4];
+    for (var s = 1; s < 4; s++) {
+      if (sWgt[vi * 4 + s] > bestW) { bestW = sWgt[vi * 4 + s]; bestB = sIdx[vi * 4 + s]; }
+    }
+    return Math.round(bestB);
+  }
+
+  return {
+    BONE_NAMES: BONE_NAMES, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
+    computeCoreWeights: computeCoreWeights, extraBoneWeight: extraBoneWeight, applyCoreEdits: applyCoreEdits,
+    buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,
+    applySkinnedHighlight: applySkinnedHighlight, pickSkinnedBone: pickSkinnedBone,
+    floodBone: floodBone, growBone: growBone, shrinkBone: shrinkBone, clearBone: clearBone, mirrorBone: mirrorBone,
+    weldKey: weldKey
+  };
+})();
+  
