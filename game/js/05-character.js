@@ -173,6 +173,24 @@ LVS.Character = (function () {
     nrm.needsUpdate = true;
   }
 
+  /* Packed ("interleaved") vertex buffers hold position, normal and uv
+     side by side, and quantised ones store them as scaled integers. The rigger, weight painter and Rig Studio's pose view
+     read attr.array as plain x,y,z triples, so a packed model came out
+     scrambled. Unpack every attribute into its own plain array. */
+  function deinterleave(g) {
+    Object.keys(g.attributes).forEach(function (nm) {
+      var a = g.attributes[nm];
+      // quantised (normalised integer) positions/normals/uvs need the same
+      var quant = a.normalized && /^(position|normal|uv)$/.test(nm);
+      if (!a.isInterleavedBufferAttribute && !quant) return;
+      var n = a.count, k = a.itemSize, out = new Float32Array(n * k);
+      var get = ["getX", "getY", "getZ", "getW"];
+      for (var i = 0; i < n; i++) for (var c = 0; c < k; c++) out[i * k + c] = a[get[c]](i);
+      g.setAttribute(nm, new THREE.BufferAttribute(out, k, false));
+    });
+    return g;
+  }
+
   function normalizeModel(loadedScene) {
     window.showToast("Processing geometry…", 2000);
     loadedScene.updateMatrixWorld(true);
@@ -184,7 +202,7 @@ LVS.Character = (function () {
       if (!child.isMesh || !child.geometry || !child.geometry.attributes.position) return;
       // Always clone before baking the world matrix: the previous code mutated the
       // first user of a shared geometry in place, double-transforming later users.
-      var g = child.geometry.clone();
+      var g = deinterleave(child.geometry.clone());
       g.applyMatrix4(child.matrixWorld);
       if (g.morphAttributes) g.morphAttributes = {};
       ["skinIndex", "skinWeight", "tangent", "uv2", "uv1"].forEach(function (attr) {

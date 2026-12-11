@@ -2,7 +2,10 @@ LVS.Main = (function () {
   var rigStudio = null, mocapStudio = null, booted = false, stepT = 0;
 
   function ensureRigStudio() {
-    if (!rigStudio) rigStudio = LVS.RigStudio.create(installRig);
+    if (!rigStudio) rigStudio = LVS.RigStudio.create(function (data) {
+      installRig(data);
+      saveRig(LVS.State.state.player.customSrc, data);
+    });
     return rigStudio;
   }
   function ensureMoCapStudio() {
@@ -30,6 +33,63 @@ LVS.Main = (function () {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
     updateOutfitButton();
+  }
+
+  /* Rig Studio results (joints, rest pose, painted weights, extra bones)
+     are saved per character, so the hero, Zia, Ria and added characters
+     keep them across visits. A model loaded with "Load 3D" isn't stored,
+     so neither is its rig. */
+  function rigKey(src) {
+    if (!src) return null;
+    if (src.userData.charId) return "lvs-rig-" + src.userData.charId;
+    return src.userData.baseBody ? "lvs-rig-hero" : null;
+  }
+  function packEdit(ed) {
+    return { p: ed && ed.paintedKeys ? Array.from(ed.paintedKeys) : [], e: ed && ed.erasedKeys ? Array.from(ed.erasedKeys) : [],
+      a: ed && ed.amt ? Array.from(ed.amt.entries()) : [] };
+  }
+  function unpackEdit(o, into) {
+    into = into || {};
+    into.paintedKeys = new Set(o.p || []); into.erasedKeys = new Set(o.e || []); into.amt = new Map(o.a || []);
+    return into;
+  }
+  function saveRig(src, d) {
+    var key = rigKey(src); if (!key) return;
+    var ce = {};
+    Object.keys(d.coreEdits || {}).forEach(function (k) { if (d.coreEdits[k]) ce[k] = packEdit(d.coreEdits[k]); });
+    var out = { v: 1, joints: d.joints, restPose: d.restPose || {}, coreImpact: d.coreImpact || {}, flipped: !!d.flipped, coreEdits: ce,
+      extraBones: (d.extraBones || []).map(function (eb) {
+        var o = packEdit(eb);
+        o.root = eb.root; o.tip = eb.tip; o.parentBone = eb.parentBone; o.impactRadius = eb.impactRadius; o.brushRadius = eb.brushRadius; o.sway = eb.sway;
+        return o;
+      }) };
+    try { localStorage.setItem(key, JSON.stringify(out)); }
+    catch (e) { window.showToast("Rig too big to save for next time", 2200); }
+  }
+  function loadRig(src) {
+    var key = rigKey(src); if (!key) return null;
+    try {
+      var o = JSON.parse(localStorage.getItem(key) || "null");
+      if (!o || !o.joints) return null;
+      var ce = {};
+      Object.keys(o.coreEdits || {}).forEach(function (k) { ce[k] = unpackEdit(o.coreEdits[k], LVS.AutoRigger.copyEdit(null)); });
+      return { joints: o.joints, restPose: o.restPose || {}, coreImpact: o.coreImpact || {}, flipped: !!o.flipped, coreEdits: ce,
+        extraBones: (o.extraBones || []).map(function (eb) {
+          return unpackEdit(eb, { root: eb.root, tip: eb.tip, parentBone: eb.parentBone, impactRadius: eb.impactRadius, brushRadius: eb.brushRadius, sway: eb.sway });
+        }) };
+    } catch (e) { return null; }
+  }
+  // build a character's rig: from its saved Rig Studio settings if any
+  function buildSavedRig(src) {
+    var d = loadRig(src);
+    if (!d) d = { joints: LVS.AutoRigger.autoDetectJoints(src), extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false };
+    try { d.rig = LVS.AutoRigger.buildRiggedCharacter(src, d.joints, d.extraBones, d.coreImpact, d.flipped, d.coreEdits); }
+    catch (e) {
+      if (window.console) console.warn("Saved rig failed, auto-rigging:", e.message);
+      d = { joints: LVS.AutoRigger.autoDetectJoints(src), extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false };
+      d.rig = LVS.AutoRigger.buildRiggedCharacter(src, d.joints, [], {}, false, {});
+    }
+    return d;
   }
 
   /* Shared by the player and the playable cast (js/06c-cast.js). */
@@ -93,6 +153,15 @@ LVS.Main = (function () {
   }
   function saveCustomOutfits(list) { localStorage.setItem("lvs-custom-outfits", JSON.stringify(list.slice(-12))); }
   function allOutfits() { return LVS.Wardrobe.OUTFITS.concat(customOutfits()); }
+  /* Zia and Ria have their own wardrobes (outfits tagged who: "zia"/"ria");
+     the hero and characters you add share the original set. Outfits made
+     from photos are open to everyone. */
+  function outfitsFor(src) {
+    src = playerSrc(src);
+    var id = src && src.userData.charId;
+    var own = LVS.Wardrobe.OUTFITS.filter(function (o) { return o.who && o.who === id; });
+    return own.length ? own : LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.who; });
+  }
 
   /* The bundled hero is a bare base body: she starts dressed, and "None"
      is part of her wardrobe. A model the player loads keeps its own
@@ -114,14 +183,17 @@ LVS.Main = (function () {
     return null;
   }
   function defaultOutfit(src) {
-    return (src && src.userData.defaultOutfit && outfitByName(src.userData.defaultOutfit)) || LVS.Wardrobe.OUTFITS[0];
+    return (src && src.userData.defaultOutfit && outfitByName(src.userData.defaultOutfit)) || outfitsFor(src)[0];
   }
   function currentOutfit(src) {
     src = playerSrc(src);
     var base = isBaseBody(src), raw = localStorage.getItem(outfitKey(src));
     if (raw === null) return base ? defaultOutfit(src) : null;
     if (raw === "") return null;
-    return outfitByName(raw) || (base ? defaultOutfit(src) : null);
+    var o = outfitByName(raw);
+    // an outfit from someone else's wardrobe (saved before the split) → her default
+    if (o && o.pieces && LVS.Wardrobe.OUTFITS.indexOf(o) >= 0 && outfitsFor(src).indexOf(o) < 0) o = null;
+    return o || (base ? defaultOutfit(src) : null);
   }
   function removeCloth(rig) { LVS.Wardrobe.removeCloth(rig); }
   function dressHero(rig, j, outfit) { LVS.Wardrobe.dress(rig, j, outfit); }
@@ -185,7 +257,7 @@ LVS.Main = (function () {
     var cur = currentOutfit(), h = "";
     h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b style="font-size:15px;">👗 Wardrobe</b>' +
       '<button type="button" data-w="close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button></div>';
-    LVS.Wardrobe.OUTFITS.forEach(function (o, i) { h += chip(swatch(o) + " " + esc(o.name), "o" + i, cur === o); });
+    LVS.Wardrobe.OUTFITS.forEach(function (o, i) { if (outfitsFor().indexOf(o) >= 0) h += chip(swatch(o) + " " + esc(o.name), "o" + i, cur === o); });
     h += chip(isBaseBody() ? "None" : "Original", "none", !cur);
     var cs = customOutfits();
     if (cs.length) {
@@ -295,12 +367,10 @@ LVS.Main = (function () {
       var p = st.player;
       if (p.customSrc) { LVS.Character.disposeObject(src); return; } // user already loaded their own
       p.customSrc = src;
-      var joints = LVS.AutoRigger.autoDetectJoints(src);
       src.userData.baseBody = true;   // unclothed base body: the wardrobe dresses her
       src.userData.heroScale = 0.943; // normalised 1.75 (with hair) → ~1.65 m, like the women in the crowd
-      var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
       // installRig fixes leg weights, dresses and scales every rig it gets
-      installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
+      installRig(buildSavedRig(src));
     }).catch(function (err) {
       if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
     });
@@ -538,7 +608,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    prepCustomRig: prepCustomRig, playerChanged: playerChanged };
+    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, playerChanged: playerChanged };
 })();
 
 if (document.readyState === "loading") {

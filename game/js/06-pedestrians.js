@@ -216,10 +216,19 @@ LVS.Pedestrians = (function () {
       // spins the whole model and flattens it to the ground otherwise).
       if (o.isBone && /^Bip\d+/.test(o.name)) o.name = o.name.replace(/^Bip\d+/, "Bip01");
       if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
-      var mats = Array.isArray(o.material) ? o.material : [o.material];
+      // FBX gives Phong materials, which ignore the sky's image-based light;
+      // once the sky loads the fill light drops to 0.25 and the crowd went
+      // dark. Standard materials are lit by the sky like the hero.
+      var arr = Array.isArray(o.material);
+      var mats = (arr ? o.material : [o.material]).map(function (pm) {
+        var sm = new THREE.MeshStandardMaterial({ name: pm.name, color: 0xffffff, roughness: 0.78, metalness: 0,
+          skinning: !!(pm.skinning || o.isSkinnedMesh), envMapIntensity: 0.9 });
+        pm.dispose();
+        return sm;
+      });
+      o.material = arr ? mats : mats[0];
       mats.forEach(function (m) {
-        if (m.color) m.color.setHex(0xffffff); // FBX diffuse is black; the map carries the colour
-        if (m.shininess !== undefined) { m.shininess = 8; if (m.specular) m.specular.setHex(0x161616); }
+        if (/head/i.test(m.name)) m.roughness = 0.62; // a little sheen on skin
         if (/pistol|shotgun|machinegun|rifle|weapon/i.test(m.name)) {
           m.visible = false; // police carry no drawn weapons in the city
         } else if (/opacity/i.test(m.name)) {

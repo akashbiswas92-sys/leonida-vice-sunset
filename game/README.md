@@ -321,8 +321,17 @@ just like the hero:
 
 | | Height | Starts in | Model |
 |---|---|---|---|
-| **Zia** | 1.57 m | Street denim | `assets/zia.glb` (the petite scan) |
-| **Ria** | 1.66 m | Office chic | `assets/ria.glb` (the taller scan) |
+| **Zia** | 1.57 m | Campus | `assets/zia.glb` (the petite scan) |
+| **Ria** | 1.66 m | Linen day | `assets/ria.glb` (the taller scan) |
+
+Each has her own wardrobe (outfits tagged `who: "zia"` / `who: "ria"` in
+`js/05b-wardrobe.js`):
+
+- **Zia:** Campus, Sunny skirt, Gym crop, Sundress, Mom jeans, Swim (teal).
+- **Ria:** Linen day, Power suit, Evening black, Weekend, Wrap midi, Swim (black).
+
+The hero and characters you add use the original nine. Outfits made from
+photos are available to everyone.
 
 (The hero is 1.65 m.) They load after the hero is ready, are auto-rigged
 like **Load 3D**, and walk the promenades as NPCs with their own minds:
@@ -341,6 +350,13 @@ swapped in for the nearest adult in the crowd. It takes over that person's
 place and mind (memories, trust), but uses your name. You can play as it
 from the Cast list. Added characters are saved in the browser (IndexedDB)
 and come back on your next visit. 🗑 removes one.
+
+**Rig settings are saved per character.** Whatever you set in the Rig
+Studio (joints, rest pose, painted weights, extra bones) is saved for the
+character you're playing: `lvs-rig-hero`, `lvs-rig-zia`, `lvs-rig-ria` and
+`lvs-rig-<id>` for added characters. It's used every time she loads, as a
+player or as an NPC. A model opened with **Load 3D** isn't stored, so
+neither is its rig.
 
 To change who is who, edit `DEFS` at the top of `js/06c-cast.js` (file,
 name, height and starting outfit).

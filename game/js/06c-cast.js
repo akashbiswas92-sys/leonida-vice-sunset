@@ -11,8 +11,8 @@
 LVS.Cast = (function () {
   var DEFS = [
     // heights in metres, including the hair bun (models are normalised to 1.75)
-    { id: "zia", name: "Zia", file: "assets/zia.glb", height: 1.57, outfit: "Street denim", at: [-12.2, 34], dir: -1 },
-    { id: "ria", name: "Ria", file: "assets/ria.glb", height: 1.66, outfit: "Office chic", at: [12.0, 18], dir: 1 }
+    { id: "zia", name: "Zia", file: "assets/zia.glb", height: 1.57, outfit: "Campus", at: [-12.2, 34], dir: -1 },
+    { id: "ria", name: "Ria", file: "assets/ria.glb", height: 1.66, outfit: "Linen day", at: [12.0, 18], dir: 1 }
   ];
   var HERO = { id: "hero", name: "Hero" };
   var st = null, recs = {}, order = [], active = "hero", btn = null, panel = null, started = false;
@@ -48,10 +48,11 @@ LVS.Cast = (function () {
       src.userData.charId = def.id;
       if (def.outfit) src.userData.defaultOutfit = def.outfit;
       src.userData.heroScale = def.height / 1.75;
-      var joints = LVS.AutoRigger.autoDetectJoints(src);
-      var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
-      LVS.Main.prepCustomRig(rig, joints, src);
-      var snap = { customSrc: src, rig: rig, root: rig.root, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false };
+      // the character's saved Rig Studio settings, or a fresh auto-rig
+      var d = LVS.Main.buildSavedRig(src), rig = d.rig;
+      LVS.Main.prepCustomRig(rig, d.joints, src);
+      var snap = { customSrc: src, rig: rig, root: rig.root, joints: d.joints, extraBones: d.extraBones, coreImpact: d.coreImpact,
+        coreEdits: d.coreEdits, restPose: d.restPose, flipped: d.flipped };
       var rec = recs[def.id] = { id: def.id, name: def.name, def: def, added: !!def.added };
       order.push(def.id);
       st.scene.add(rig.root);
@@ -126,7 +127,7 @@ LVS.Cast = (function () {
     if (!r || !r.added || id === active) return;
     if (r.ped) { if (r.ped.mesh && r.ped.mesh.parent) r.ped.mesh.parent.remove(r.ped.mesh); r.ped.off = true; r.ped.cust = null; r.ped.mesh = null; }
     delete recs[id]; order = order.filter(function (o) { return o !== id; });
-    localStorage.removeItem("lvs-outfit-name-" + id); localStorage.removeItem("lvs-outfit-name-custom-" + id);
+    localStorage.removeItem("lvs-outfit-name-" + id); localStorage.removeItem("lvs-rig-" + id); localStorage.removeItem("lvs-outfit-name-custom-" + id);
     dbDo("readwrite", function (os) { return os.delete(id); }).catch(function () {});
     renderPanel();
   }

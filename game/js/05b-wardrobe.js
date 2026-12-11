@@ -53,7 +53,58 @@ LVS.Wardrobe = (function () {
       { kind: "top", style: "tee", neck: "crew", sleeve: 0.25, hem: 0.3, fit: 0.009, color: 0xf2f0ec, fabric: "cotton", print: 2, color2: 0x1d2a44 },
       { kind: "bottom", style: "jeans", waist: 0.75, leg: 1.0, fit: 0.009, color: 0x2f3e5c, color2: 0xb88a3a, fabric: "denim" },
       { kind: "top", style: "jacket", neck: "v", vDepth: 0.16, sleeve: 1.0, hem: 0.12, fit: 0.03, color: 0x161616, color2: 0xb9bcc2, fabric: "leather" },
-      { kind: "shoes", style: "boot", color: 0x161616, color2: 0x0b0b0b }] }
+      { kind: "shoes", style: "boot", color: 0x161616, color2: 0x0b0b0b }] },
+
+    /* Zia's own wardrobe (who: "zia"): young, bright, casual */
+    { name: "Campus", who: "zia", pieces: [
+      { kind: "top", style: "tee", neck: "crew", sleeve: 0.22, hem: 0.7, fit: 0.008, color: 0xc9b6e4, color2: 0xffffff, fabric: "rib", print: 1 },
+      { kind: "bottom", style: "joggers", waist: 0.7, leg: 0.96, fit: 0.02, cuff: true, color: 0x8fa58a, fabric: "fleece" },
+      { kind: "shoes", style: "sneaker", color: 0xffffff, color2: 0xd9d4ec, chunky: true }] },
+    { name: "Sunny skirt", who: "zia", pieces: [
+      { kind: "top", style: "plain", neck: "scoop", sleeve: -1, hem: 0.62, straps: 0.42, fit: 0.007, color: 0xf6d24a, fabric: "rib" },
+      { kind: "skirt", hem: 0.3, flare: 1.16, color: 0x6f8fbf, fabric: "denim" },
+      { kind: "shoes", style: "sandal", color: 0xd8b48a, color2: 0xd8b48a }] },
+    { name: "Gym crop", who: "zia", pieces: [
+      { kind: "top", style: "hoodie", neck: "crew", sleeve: 1.0, hem: 0.55, fit: 0.03, color: 0xf2a2bd, fabric: "fleece" },
+      { kind: "bottom", style: "plain", waist: 1.0, leg: 0.9, fit: 0.006, color: 0x232329, fabric: "lycra" },
+      { kind: "shoes", style: "sneaker", color: 0xf4f4f2, color2: 0xf2a2bd }] },
+    { name: "Sundress", who: "zia", pieces: [
+      { kind: "top", style: "plain", neck: "square", sleeve: -1, hem: 0.0, straps: 0.3, fit: 0.008, color: 0xf3a65a, fabric: "cotton" },
+      { kind: "skirt", hem: -0.45, flare: 1.24, color: 0xf3a65a, fabric: "cotton" },
+      { kind: "shoes", style: "sandal", color: 0xa8703f, color2: 0xa8703f }] },
+    { name: "Mom jeans", who: "zia", pieces: [
+      { kind: "top", style: "tee", neck: "crew", sleeve: 0.26, hem: 0.5, fit: 0.012, color: 0x2e4a7d, color2: 0xf6d24a, fabric: "cotton", print: 2 },
+      { kind: "bottom", style: "jeans", waist: 1.0, leg: 0.93, fit: 0.02, flare: 0.04, color: 0xa9c1dd, color2: 0xc9973f, fabric: "denim" },
+      { kind: "shoes", style: "sneaker", color: 0xe94e3c, color2: 0xffffff }] },
+    { name: "Swim (teal)", who: "zia", pieces: [
+      { kind: "bikiniTop", color: 0x1fa6a0, fabric: "lycra" },
+      { kind: "bikiniBottom", color: 0x1fa6a0, fabric: "lycra" }] },
+
+    /* Ria's own wardrobe (who: "ria"): taller, polished, grown-up */
+    { name: "Linen day", who: "ria", pieces: [
+      { kind: "top", style: "tee", neck: "v", vDepth: 0.18, sleeve: 0.95, hem: 0.12, fit: 0.024, color: 0xf1ebdf, fabric: "cotton" },
+      { kind: "bottom", style: "trousers", waist: 0.95, leg: 1.0, fit: 0.026, flare: 0.08, color: 0xc4ae8c, fabric: "canvas" },
+      { kind: "shoes", style: "sandal", color: 0x5a3b26, color2: 0x5a3b26 }] },
+    { name: "Power suit", who: "ria", pieces: [
+      { kind: "top", style: "plain", neck: "scoop", sleeve: -1, hem: 0.3, straps: 0.5, fit: 0.007, color: 0xf7f5f0, fabric: "satin" },
+      { kind: "bottom", style: "trousers", waist: 0.9, leg: 1.0, fit: 0.02, flare: 0.05, color: 0x1d2a44, fabric: "suit" },
+      { kind: "top", style: "blazer", neck: "v", vDepth: 0.32, sleeve: 0.98, hem: -0.08, fit: 0.034, color: 0x1d2a44, color2: 0x0f1626, fabric: "suit" },
+      { kind: "shoes", style: "loafer", color: 0x3b1f1a, color2: 0x3b1f1a }] },
+    { name: "Evening black", who: "ria", pieces: [
+      { kind: "top", style: "plain", neck: "v", vDepth: 0.22, sleeve: -1, hem: 0.0, straps: 0.14, fit: 0.006, color: 0x101012, fabric: "satin" },
+      { kind: "skirt", hem: -0.92, flare: 1.08, color: 0x101012, fabric: "satin" },
+      { kind: "shoes", style: "sandal", color: 0x101012, color2: 0x101012 }] },
+    { name: "Weekend", who: "ria", pieces: [
+      { kind: "top", style: "tee", neck: "scoop", sleeve: 0.3, hem: 0.4, fit: 0.01, color: 0x8a2433, fabric: "rib" },
+      { kind: "bottom", style: "jeans", waist: 0.85, leg: 1.0, fit: 0.01, color: 0x3d4a63, color2: 0xb88a3a, fabric: "denim" },
+      { kind: "shoes", style: "boot", color: 0x5a3824, color2: 0x2a1a10 }] },
+    { name: "Wrap midi", who: "ria", pieces: [
+      { kind: "top", style: "plain", neck: "v", vDepth: 0.26, sleeve: 0.55, hem: 0.0, fit: 0.012, color: 0x2f6b4f, fabric: "satin" },
+      { kind: "skirt", hem: -0.6, flare: 1.14, color: 0x2f6b4f, fabric: "satin" },
+      { kind: "shoes", style: "sandal", color: 0xc9a877, color2: 0xc9a877 }] },
+    { name: "Swim (black)", who: "ria", pieces: [
+      { kind: "bikiniTop", color: 0x141416, fabric: "lycra" },
+      { kind: "bikiniBottom", color: 0x141416, fabric: "lycra" }] }
   ];
 
   /* ------------------------------------------------------------ body map */
@@ -122,12 +173,31 @@ LVS.Wardrobe = (function () {
     }
     // breast apex per side, crotch, hip half-width
     var apex = { 1: null, "-1": null }, crotchY = j.hips[1], hipHalf = 0.15, waistHalf = 0.12;
+    // search the chest band only (56–82% of the way from hips to neck, off
+    // the midline): on slim scans the stomach sticks out as far as the bust,
+    // and the bikini top / necklines were placed at the stomach
+    var tH = j.neck[1] - j.hips[1], bLo = j.hips[1] + Math.max(0.22, 0.56 * tH), bHi = Math.min(j.neck[1] - 0.08, j.hips[1] + 0.82 * tH);
+    // the breastbone line (front of the midline) per 1 cm band: the bust is
+    // the point standing furthest out from it, which also copes with scans
+    // that lean forward
+    var NB = 64, mid = new Float32Array(NB).fill(-1e9), bW = (bHi - bLo) / NB;
+    for (var q0 = 0; q0 < n; q0++) {
+      if (reg[q0] !== 0) continue;
+      var y0 = pos.getY(q0);
+      if (y0 <= bLo || y0 >= bHi || Math.abs(pos.getX(q0)) > 0.025) continue;
+      var bi = Math.min(NB - 1, Math.floor((y0 - bLo) / bW));
+      mid[bi] = Math.max(mid[bi], pos.getZ(q0));
+    }
+    for (var b0 = 1; b0 < NB; b0++) if (mid[b0] < -1e8) mid[b0] = mid[b0 - 1];
+    for (var b1 = NB - 2; b1 >= 0; b1--) if (mid[b1] < -1e8) mid[b1] = mid[b1 + 1];
+    var score = { 1: -1e9, "-1": -1e9 };
     for (var q = 0; q < n; q++) {
       if (reg[q] !== 0) continue;
       var x = pos.getX(q), y = pos.getY(q), z = pos.getZ(q);
-      if (y > j.hips[1] + 0.22 && y < j.neck[1] - 0.08 && Math.abs(x) > 0.035 && Math.abs(x) < 0.2) {
-        var key = x > 0 ? 1 : "-1";
-        if (!apex[key] || z > apex[key][2]) apex[key] = [x, y, z];
+      if (y > bLo && y < bHi && Math.abs(x) > 0.05 && Math.abs(x) < 0.17) {
+        var key = x > 0 ? 1 : "-1", mz = mid[Math.min(NB - 1, Math.floor((y - bLo) / bW))];
+        var sc = (mz > -1e8 ? z - mz : 0) + z * 0.25;
+        if (!apex[key] || sc > score[key]) { apex[key] = [x, y, z]; score[key] = sc; }
       }
       if (Math.abs(x) < 0.03 && y < crotchY && z > j.hips[2] - 0.08) crotchY = y;
     }
