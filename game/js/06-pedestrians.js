@@ -203,9 +203,14 @@ LVS.Pedestrians = (function () {
       }, undefined, function () {});
     }
     group.traverse(function (o) {
+      // Children ship with a "Bip02" skeleton; unify to "Bip01" so the
+      // shared clips bind (r128 binds unmatched tracks to the ROOT, which
+      // spins the whole model and flattens it to the ground otherwise).
+      if (o.isBone && /^Bip\d+/.test(o.name)) o.name = o.name.replace(/^Bip\d+/, "Bip01");
       if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
       var mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach(function (m) {
+        if (m.color) m.color.setHex(0xffffff); // FBX diffuse is black; the map carries the colour
         if (m.shininess !== undefined) { m.shininess = 8; if (m.specular) m.specular.setHex(0x161616); }
         if (/opacity/i.test(m.name)) {
           m.transparent = true; m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.depthWrite = false;
