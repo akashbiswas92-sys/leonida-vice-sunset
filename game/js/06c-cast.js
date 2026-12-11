@@ -3,7 +3,11 @@
    the user's own scans), auto-rigged at load like "Load 3D", dressed by the
    wardrobe, and walking the city with a mind (js/06b-minds.js) like everyone
    else. "👥 Cast" swaps who you play: the character you leave keeps walking
-   as an NPC where you left her, in her own clothes. */
+   as an NPC where you left her, in her own clothes.
+   "➕ Put your character in the city" takes any .glb/.gltf/.obj, auto-rigs it
+   and swaps it in for the nearest crowd NPC (it takes over that person's
+   place and mind). Added characters are kept in IndexedDB and come back on
+   the next visit. */
 LVS.Cast = (function () {
   var DEFS = [
     // heights in metres, including the hair bun (models are normalised to 1.75)
@@ -26,6 +30,8 @@ LVS.Cast = (function () {
         cast: rec.id, castName: rec.name, animT: Math.random() * 3 };
       st.peds.push(p);
     }
+    p.cast = rec.id; p.castName = rec.name;
+    if (p.mind) p.mind.name = rec.name;
     p.mesh = snap.root; p.cust = snap; p.off = false;
     p.x = x; p.z = z; p.vx = 0; p.vz = 0;
     p.dir = Math.cos(yaw) >= 0 ? 1 : -1;
@@ -37,21 +43,102 @@ LVS.Cast = (function () {
   }
 
   function load(def) {
-    return LVS.Character.loadFromUrl(base() + def.file).then(function (src) {
-      src.userData.baseBody = true;
+    return (def.src ? Promise.resolve(def.src) : def.buf ? loadBuf(def) : LVS.Character.loadFromUrl(base() + def.file)).then(function (src) {
+      if (def.bare !== false) src.userData.baseBody = true;
       src.userData.charId = def.id;
-      src.userData.defaultOutfit = def.outfit;
+      if (def.outfit) src.userData.defaultOutfit = def.outfit;
       src.userData.heroScale = def.height / 1.75;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
       LVS.Main.prepCustomRig(rig, joints, src);
       var snap = { customSrc: src, rig: rig, root: rig.root, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false };
-      var rec = recs[def.id] = { id: def.id, name: def.name, def: def };
+      var rec = recs[def.id] = { id: def.id, name: def.name, def: def, added: !!def.added };
       order.push(def.id);
       st.scene.add(rig.root);
-      makePed(rec, snap, def.at[0], def.at[1], def.dir > 0 ? 0 : Math.PI);
+      var into = def.added && takeOverNearest(def);
+      if (into) { rec.ped = into; snap.root.rotation.y = into.mesh ? into.mesh.rotation.y : 0; retire(into); makePed(rec, snap, into.x, into.z, snap.root.rotation.y); }
+      else makePed(rec, snap, def.at[0], def.at[1], def.dir > 0 ? 0 : Math.PI);
       renderPanel();
+      return rec;
     });
+  }
+
+  /* ---- your own characters in the crowd ---- */
+  function loadBuf(def) {
+    var file = new File([def.buf], def.fileName || (def.id + ".glb"));
+    var url = URL.createObjectURL(file);
+    return LVS.Character.loadFile({ file: file, blobUrl: url }).finally(function () { URL.revokeObjectURL(url); });
+  }
+  // the crowd NPC nearest to (x,z) whose body is a ready-made avatar
+  function takeOverNearest(def) {
+    var best = null, bd = 1e9, x = def.at[0], z = def.at[1];
+    st.peds.forEach(function (q) {
+      if (q.cast || q.off || q.kind !== "walk" || q.role === "kid" || q.role === "police") return;
+      var d = Math.hypot(q.x - x, q.z - z);
+      if (d < bd) { bd = d; best = q; }
+    });
+    return best;
+  }
+  // remove a crowd NPC's own body; its mind (memories, trust) stays
+  function retire(q) {
+    var was = q.mind && q.mind.name;
+    if (q.mesh && q.mesh.parent) q.mesh.parent.remove(q.mesh);
+    q.human = null; q.rig = null;
+    q.cast = q.cast || "x"; q.animT = 0; q.entryG = "f";
+    return was;
+  }
+  function makeId() { return "c" + Date.now().toString(36); }
+  function dbOpen() {
+    return new Promise(function (res, rej) {
+      if (!window.indexedDB) return rej(new Error("no IndexedDB"));
+      var r = indexedDB.open("lvs-cast", 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore("chars", { keyPath: "id" }); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function dbDo(mode, fn) {
+    return dbOpen().then(function (db) {
+      return new Promise(function (res, rej) {
+        var tx = db.transaction("chars", mode), os = tx.objectStore("chars"), out = fn(os);
+        tx.oncomplete = function () { res(out && out.result); };
+        tx.onerror = function () { rej(tx.error); };
+      });
+    });
+  }
+  function addCharacter(file, name, height, bare) {
+    if (!file) return Promise.reject(new Error("no file"));
+    var p = st.player, a = p.yaw || 0;
+    // nearest NPC to a spot just ahead of you
+    var at = [p.x - Math.sin(a) * 3, p.z - Math.cos(a) * 3];
+    return file.arrayBuffer().then(function (buf) {
+      var def = { id: makeId(), name: name || "Guest", height: height || 1.65, bare: bare, outfit: bare ? "Street denim" : null,
+        at: at, dir: 1, added: true, buf: buf, fileName: file.name };
+      return load(def).then(function (rec) {
+        dbDo("readwrite", function (os) { return os.put({ id: def.id, name: def.name, height: def.height, bare: bare, fileName: file.name, buf: buf }); })
+          .catch(function () { if (window.showToast) window.showToast("Couldn't save " + def.name + " for next time", 2200); });
+        return rec;
+      });
+    });
+  }
+  function removeCharacter(id) {
+    var r = recs[id];
+    if (!r || !r.added || id === active) return;
+    if (r.ped) { if (r.ped.mesh && r.ped.mesh.parent) r.ped.mesh.parent.remove(r.ped.mesh); r.ped.off = true; r.ped.cust = null; r.ped.mesh = null; }
+    delete recs[id]; order = order.filter(function (o) { return o !== id; });
+    localStorage.removeItem("lvs-outfit-name-" + id); localStorage.removeItem("lvs-outfit-name-custom-" + id);
+    dbDo("readwrite", function (os) { return os.delete(id); }).catch(function () {});
+    renderPanel();
+  }
+  function loadSaved() {
+    return dbDo("readonly", function (os) { return os.getAll(); }).then(function (list) {
+      return (list || []).reduce(function (chain, c) {
+        return chain.then(function () {
+          return load({ id: c.id, name: c.name, height: c.height, bare: c.bare, outfit: c.bare ? "Street denim" : null,
+            at: [0, 0], dir: 1, added: true, buf: c.buf, fileName: c.fileName });
+        }).catch(function (e) { if (window.console) console.warn("Cast: saved " + c.name + " failed:", e && e.message ? e.message : e); });
+      }, Promise.resolve());
+    }).catch(function () {});
   }
 
   /* Starts once the hero is rigged, so the cast never slows her down. */
@@ -69,7 +156,7 @@ LVS.Cast = (function () {
         return chain.then(function () { return load(def); }).catch(function (e) {
           if (window.console) console.warn("Cast: " + def.name + " failed to load:", e && e.message ? e.message : e);
         });
-      }, Promise.resolve()).then(function () {
+      }, Promise.resolve()).then(loadSaved).then(function () {
         var want = localStorage.getItem("lvs-active-char");
         if (want && want !== "hero" && recs[want] && recs[want].ped) playAs(want, true);
       });
@@ -111,6 +198,21 @@ LVS.Cast = (function () {
     LVS.Animator.update(c.rig, moving ? "walk" : "idle", p.animT, c.restPose, null);
   }
 
+  var busy = false;
+  function addFromPanel() {
+    var f = panel.querySelector("#cast-file"), file = f && f.files && f.files[0];
+    if (!file) { window.showToast("Pick a .glb, .gltf or .obj first", 1800); return; }
+    var name = (panel.querySelector("#cast-name").value || "").trim() || file.name.replace(/\.[^.]+$/, "").slice(0, 20);
+    var h = Math.max(1.2, Math.min(2.1, parseFloat(panel.querySelector("#cast-h").value) || 1.65));
+    var bare = panel.querySelector("#cast-bare").checked;
+    busy = true; renderPanel();
+    addCharacter(file, name, h, bare).then(function (rec) {
+      window.showToast(rec.name + " is in the city now", 2200);
+    }).catch(function (e) {
+      window.showError ? window.showError("Couldn't add " + name + ": " + (e && e.message ? e.message : e), false) : 0;
+    }).finally(function () { busy = false; renderPanel(); });
+  }
+
   /* ---- UI: floating "👥 Cast" button and panel (game screen only) ---- */
   function makeButton() {
     if (btn) return;
@@ -128,6 +230,8 @@ LVS.Cast = (function () {
         panel.addEventListener("click", function (e) {
           var b = e.target.closest("[data-c]"); if (!b) return;
           if (b.dataset.c === "close") { panel.style.display = "none"; return; }
+          if (b.dataset.c === "add") { addFromPanel(); return; }
+          if (b.dataset.rm) { if (confirm("Remove " + recs[b.dataset.rm].name + " from the city?")) removeCharacter(b.dataset.rm); return; }
           if (playAs(b.dataset.c)) panel.style.display = "none";
         });
       }
@@ -148,12 +252,25 @@ LVS.Cast = (function () {
       h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">' +
         '<span><b>' + r.name + '</b> <span style="opacity:.6">' + where + '</span></span>' +
         (me ? '<span style="color:#5ce1ff;font-weight:700">Playing</span>'
-          : '<button type="button" data-c="' + id + '" style="padding:6px 12px;border-radius:14px;border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d);color:#fff;font:600 12px system-ui;cursor:pointer">Play</button>') +
+          : '<span>' + (r.added ? '<button type="button" data-rm="' + id + '" data-c="rm" title="Remove" style="margin-right:6px;padding:6px 9px;border-radius:14px;border:1px solid rgba(255,255,255,.25);background:none;color:#fff;font:12px system-ui;cursor:pointer">🗑</button>' : '') +
+            '<button type="button" data-c="' + id + '" style="padding:6px 12px;border-radius:14px;border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d);color:#fff;font:600 12px system-ui;cursor:pointer">Play</button></span>') +
         '</div>';
     });
     if (order.length < DEFS.length + 1) h += '<div style="opacity:.6;font-size:11px;margin-top:6px">Loading the rest of the cast…</div>';
+    var list = panel.querySelector("#cast-list");
+    if (list) { list.innerHTML = h; var ab = panel.querySelector("[data-c=add]"); ab.disabled = busy; ab.textContent = busy ? "Rigging…" : "Swap in for the nearest NPC"; return; }
+    h = '<div id="cast-list">' + h + '</div>';
+    var inp = 'style="width:100%;box-sizing:border-box;margin:3px 0;padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:12px system-ui"';
+    h += '<div style="border-top:1px solid rgba(255,255,255,.15);margin-top:8px;padding-top:8px">' +
+      '<b>➕ Put your character in the city</b>' +
+      '<div style="opacity:.7;font-size:11px;margin:3px 0 5px">Your model takes the place (and the mind) of the nearest person in the crowd. You can then play as them.</div>' +
+      '<input id="cast-file" type="file" accept=".glb,.gltf,.obj" ' + inp + '>' +
+      '<input id="cast-name" placeholder="Name" maxlength="20" ' + inp + '>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0">Height <input id="cast-h" type="number" min="1.2" max="2.1" step="0.01" value="1.65" style="width:70px;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff"> m</label>' +
+      '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0"><input id="cast-bare" type="checkbox" checked> Bare body: the wardrobe dresses them</label>' +
+      '<button type="button" data-c="add" ' + (busy ? "disabled" : "") + ' style="margin-top:4px;width:100%;padding:8px;border-radius:14px;border:none;background:#5ce1ff;color:#111;font:700 12px system-ui;cursor:pointer">' + (busy ? "Rigging…" : "Swap in for the nearest NPC") + '</button></div>';
     panel.innerHTML = h;
   }
 
-  return { start: start, playAs: playAs, animate: animate, active: function () { return active; }, recs: recs };
+  return { start: start, playAs: playAs, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, active: function () { return active; }, recs: recs };
 })();

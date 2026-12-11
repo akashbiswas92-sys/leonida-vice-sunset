@@ -334,6 +334,14 @@ Each character remembers her own outfit (`lvs-outfit-name-zia` and so on),
 and the choice of character is remembered too (`lvs-active-char`). You can't
 switch while you're in a car.
 
+**➕ Put your character in the city** (bottom of the Cast panel): pick a
+.glb, .gltf or .obj, give it a name and a height, and choose whether it is
+a bare body that the wardrobe dresses (on by default). It is auto-rigged and
+swapped in for the nearest adult in the crowd. It takes over that person's
+place and mind (memories, trust), but uses your name. You can play as it
+from the Cast list. Added characters are saved in the browser (IndexedDB)
+and come back on your next visit. 🗑 removes one.
+
 To change who is who, edit `DEFS` at the top of `js/06c-cast.js` (file,
 name, height and starting outfit).
 

@@ -105,7 +105,7 @@ LVS.Main = (function () {
   // each bare-bodied character (hero, Zia, Ria) keeps her own outfit
   function outfitKey(src) {
     src = playerSrc(src);
-    if (!isBaseBody(src)) return "lvs-outfit-name-custom";
+    if (!isBaseBody(src)) return "lvs-outfit-name-custom" + (src && src.userData.charId ? "-" + src.userData.charId : "");
     return "lvs-outfit-name" + (src.userData.charId ? "-" + src.userData.charId : "");
   }
   function outfitByName(n) {
