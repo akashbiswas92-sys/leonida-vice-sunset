@@ -250,7 +250,7 @@ LVS.Pedestrians = (function () {
         "https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@master/2.0/CesiumMan/glTF-Binary/CesiumMan.glb"] }
     ];
     var fbxDefs = [
-      { key: "steve", dir: "Steve", kid: true, tex: [[/_1/, "T_Steve_1_D.png"], [/_2/, "T_Steve_2_D.png"]] },
+      // note: the library's "Steve" is a WWII soldier — deliberately excluded
       { key: "kachujin", dir: "Kachujin", tex: [[/fringe/i, "T_Kachujin_D.png"], [/./, "T_Kachujin_Body_D.png"]] },
       { key: "kaya", dir: "Kaya", kid: true, tex: [[/./, "T_Kaya_D.jpg"]] },
       { key: "abe", dir: "Abe", tex: [[/./, "T_Abe_D.png"]] },
@@ -350,7 +350,7 @@ LVS.Pedestrians = (function () {
   function cloneHero() {
     var pool = LVS._pool || [];
     var pick = null;
-    ["steve", "abe", "michelle"].some(function (k) {
+    ["abe", "michelle"].some(function (k) {
       pool.some(function (e) { if (e.key === k) pick = e; return !!pick; });
       return !!pick;
     });
