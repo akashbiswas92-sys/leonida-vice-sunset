@@ -254,6 +254,13 @@ Rigging fixes that help any imported model:
   the forward/back swing is rebuilt on the measured rhythm and stride length
   while sideways detail stays measured. From the side it is the other way
   round.
+- Leg clearance: catwalk footage puts each foot on, or past, the centre
+  line. Copied straight onto a body with real thighs and calves, the
+  swinging shin would pass through the standing one. The rigger measures
+  the model's inner leg thickness at the knee, calf and ankle. Each frame,
+  where the legs pass each other, the animator turns the thighs outward
+  just enough to keep that clearance, mostly the swinging leg. Feet still
+  land near one line.
 
 ## Fast loading on phones
 

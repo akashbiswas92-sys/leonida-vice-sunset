@@ -733,9 +733,37 @@ LVS.AutoRigger = (function () {
     }
     var armRestPitchL = pitch(j.shL, j.wrsL), armRestPitchR = pitch(j.shR, j.wrsR);
 
+    // leg thickness on the inner side at the knee, calf and ankle: the
+    // animator keeps the legs this far apart where they pass each other
+    function innerR(L, frac, lift) {
+      var kn = L ? j.knL : j.knR, an = L ? j.ankL : j.ankR, oth = L ? j.knR : j.knL;
+      var y = kn[1] + (an[1] - kn[1]) * frac + lift, x0 = kn[0] + (an[0] - kn[0]) * frac;
+      var mid = (kn[0] + oth[0]) * 0.5, r = 0;
+      skinnedMeshes.forEach(function (sm) {
+        if (sm.userData && sm.userData.isCloth) return;
+        var ps = sm.geometry.attributes.position;
+        for (var q = 0; q < ps.count; q++) {
+          if (Math.abs(ps.getY(q) - y) > 0.012) continue;
+          var x = ps.getX(q);
+          if ((L ? x < mid || x > x0 : x > mid || x < x0)) continue;
+          if (Math.abs(x - x0) > r) r = Math.abs(x - x0);
+        }
+      });
+      return Math.min(0.09, r || 0.05);
+    }
+    var legRadii = {
+      knee: [innerR(true, 0, 0), innerR(false, 0, 0)],
+      shin: [innerR(true, 0.33, 0), innerR(false, 0.33, 0)],
+      ankle: [innerR(true, 1, 0.03), innerR(false, 1, 0.03)]
+    };
+
     return {
+      legRadii: legRadii,
       root: root, bones: bones, skeleton: skeleton, skinnedMeshes: skinnedMeshes,
       restQuats: restQuats, hipsRestY: j.hips[1], hipsRestX: j.hips[0],
+      ankOffL: [j.ankL[0] - j.knL[0], j.ankL[1] - j.knL[1], j.ankL[2] - j.knL[2]],
+      kneeRestGap: j.knL[0] - j.knR[0], ankleRestGap: j.ankL[0] - j.ankR[0],
+      ankOffR: [j.ankR[0] - j.knR[0], j.ankR[1] - j.knR[1], j.ankR[2] - j.knR[2]],
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false

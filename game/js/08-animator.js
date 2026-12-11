@@ -32,6 +32,74 @@ LVS.Animator = (function () {
     if (rig.skeleton) rig.skeleton.update();
   }
 
+  /* Leg clearance. Captured catwalks put each foot on (or past) the centre
+     line; copied straight onto a body with real thighs and calves, the
+     swinging shin passes through the standing one. Measure the knee,
+     mid-shin and ankle gaps where the legs pass each other, and turn the
+     thighs outwards just enough, mostly the swinging leg. */
+  function legPoints(rig, out) {
+    var s = sc(), b = rig.bones;
+    b[0].updateMatrixWorld(true);
+    if (!s.lp) s.lp = { v: [0, 1, 2, 3, 4, 5, 6, 7].map(function () { return new THREE.Vector3(); }) };
+    var V = s.lp.v;
+    var kL = V[0].setFromMatrixPosition(b[10].matrixWorld), kR = V[1].setFromMatrixPosition(b[12].matrixWorld);
+    var aL = V[2].set(rig.ankOffL[0], rig.ankOffL[1], rig.ankOffL[2]).applyMatrix4(b[10].matrixWorld);
+    var aR = V[3].set(rig.ankOffR[0], rig.ankOffR[1], rig.ankOffR[2]).applyMatrix4(b[12].matrixWorld);
+    // pelvis frame: lateral = right hip socket -> left hip socket, forward = lateral x up
+    var lat = V[4].setFromMatrixPosition(b[9].matrixWorld).sub(V[5].setFromMatrixPosition(b[11].matrixWorld));
+    var sc0 = lat.length() || 1; lat.multiplyScalar(1 / sc0);
+    var fwd = V[6].set(0, 1, 0).cross(lat).normalize(), up = V[7].copy(lat).cross(fwd).normalize();
+    // the knee/ankle centres are ~a limb's thickness apart when the legs just touch
+    if (!rig._legGap) {
+      var R = rig.legRadii || { knee: [0.05, 0.05], shin: [0.05, 0.05], ankle: [0.035, 0.035] };
+      var kg = Math.abs(rig.kneeRestGap || 0.2), ag = Math.abs(rig.ankleRestGap || 0.2);
+      // touching surfaces plus a hair of air, but never wider than the model's own stance
+      rig._legGap = {
+        knee: Math.min(R.knee[0] + R.knee[1] + 0.008, kg * 0.97),
+        shin: Math.min(R.shin[0] + R.shin[1] + 0.008, (kg * 0.67 + ag * 0.33) * 0.97),
+        ankle: Math.min(R.ankle[0] + R.ankle[1] + 0.008, ag * 0.97)
+      };
+    }
+    var wsc = V[5].setFromMatrixScale(b[0].matrixWorld).x || 1;
+    var G = rig._legGap, worst = -1;
+    function deficit(p, q, min) {
+      min *= wsc;
+      var sep = min + 0.02;
+      var dx = p.x - q.x, dy = p.y - q.y, dz = p.z - q.z;
+      var gx = dx * lat.x + dy * lat.y + dz * lat.z;
+      var gz = Math.abs(dx * fwd.x + dy * fwd.y + dz * fwd.z), gy = Math.abs(dx * up.x + dy * up.y + dz * up.z);
+      var near = Math.max(0, Math.min(1, (sep + 0.06 - Math.max(gz, gy * 0.7)) / 0.06));
+      return (min - gx) * near;
+    }
+    var mLx = kL.x + (aL.x - kL.x) / 3, mLy = kL.y + (aL.y - kL.y) / 3, mLz = kL.z + (aL.z - kL.z) / 3;
+    var mRx = kR.x + (aR.x - kR.x) / 3, mRy = kR.y + (aR.y - kR.y) / 3, mRz = kR.z + (aR.z - kR.z) / 3;
+    worst = Math.max(deficit(kL, kR, G.knee), deficit(aL, aR, G.ankle),
+      deficit({ x: mLx, y: mLy, z: mLz }, { x: mRx, y: mRy, z: mRz }, G.shin));
+    out.d = worst;
+    return out;
+  }
+  function legClearance(rig, f, restPose) {
+    var o = {};
+    if (legPoints(rig, o).d <= 0.002) return;
+    // which way spreads the legs (depends on the bind frame): probe once
+    if (!rig._spread) {
+      var d0 = o.d;
+      applyRestAndDelta(rig, 9, f.thLX || 0, 0, (f.thLZ || 0) + 0.05, restPose);
+      applyRestAndDelta(rig, 11, f.thRX || 0, 0, (f.thRZ || 0) - 0.05, restPose);
+      rig._spread = legPoints(rig, {}).d < d0 ? 1 : -1;
+    }
+    var sL = f.shLX || 0, sR = f.shRX || 0;
+    var wL = 0.5 + 0.35 * Math.tanh((sL - sR) * 3);   // the more bent knee is the swinging leg
+    var c = 0;
+    for (var it = 0; it < 3 && o.d > 0.002; it++) {
+      var hip = 0.75;   // ~leg length: radians per metre of gap, roughly
+      c = Math.min(0.4, c + o.d / hip);
+      applyRestAndDelta(rig, 9, f.thLX || 0, 0, (f.thLZ || 0) + rig._spread * c * wL * 2, restPose);
+      applyRestAndDelta(rig, 11, f.thRX || 0, 0, (f.thRZ || 0) - rig._spread * c * (1 - wL) * 2, restPose);
+      legPoints(rig, o);
+    }
+  }
+
   function sampleClip(clip, t) {
     if (!clip || !clip.frames || !clip.frames.length) return null;
     var dur = Math.max(0.05, clip.duration || 1);
@@ -71,6 +139,7 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 10, Math.max(0, f.shLX || 0), 0, 0, restPose);
     applyRestAndDelta(rig, 11, f.thRX || 0, 0, f.thRZ || 0, restPose);
     applyRestAndDelta(rig, 12, Math.max(0, f.shRX || 0), 0, 0, restPose);
+    if (rig.ankOffL && !api.noLegGuard) legClearance(rig, f, restPose);
 
     var exList = rig.extraBones || [];
     var swayAmp = (mode === "sprint" ? 0.24 : (mode === "walk" ? 0.13 : 0.04));
@@ -126,6 +195,7 @@ LVS.Animator = (function () {
     applyClipFrame(rig, f, t, mode, restPose);
   }
 
-  return { update: update, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame };
+  var api = { update: update, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
+  return api;
 })();
   
