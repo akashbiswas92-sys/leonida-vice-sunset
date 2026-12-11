@@ -13,6 +13,7 @@ LVS.Main = (function () {
   function installRig(data) {
     var st = LVS.State.state, p = st.player;
     if (p.root) { st.scene.remove(p.root); LVS.Character.disposeObject(p.root); }
+    p.humanRig = null;
     p.rig = data.rig; p.root = data.rig.root;
     p.joints = data.joints; p.extraBones = data.extraBones || [];
     p.coreImpact = data.coreImpact || {}; p.coreEdits = data.coreEdits || {};
@@ -100,7 +101,19 @@ LVS.Main = (function () {
 
     var mode = !p.onGround ? "jump" : (st.emoteTimer > 0 ? "emote" : (spd > 6 ? "sprint" : (spd > 0.3 ? "walk" : "idle")));
     if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.rotation.y = p.yaw; }
-    if (p.rig) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+    if (p.humanRig) {
+      var hr = p.humanRig;
+      var tgt = mode === "sprint" ? "run" : (mode === "walk" ? "walk" : "idle");
+      if (!hr.actions[tgt]) tgt = "idle";
+      if (hr.current !== tgt) {
+        var prevA = hr.current && hr.actions[hr.current];
+        var nextA = hr.actions[tgt];
+        if (prevA) prevA.fadeOut(0.22);
+        if (nextA) { nextA.reset(); nextA.fadeIn(0.22); nextA.play(); }
+        hr.current = tgt;
+      }
+      hr.mixer.update(dt);
+    } else if (p.rig) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
   }
 
   function updateCamera() {
@@ -157,6 +170,23 @@ LVS.Main = (function () {
     LVS.Vehicles.build(st.scene, st);
     LVS.Pedestrians.build(st.scene, st);
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
+
+    // upgrade the default hero to a realistic skinned human once it loads
+    // (a custom character the player loaded always takes priority)
+    LVS.ensureHumanModel().then(function () {
+      var p = st.player;
+      if (!p.rig || !p.rig.isProcedural || p.humanRig || p.customSrc) return;
+      var h = LVS.Pedestrians.cloneHuman(0xffffff, 1.0);
+      if (p.root) st.scene.remove(p.root);
+      p.rig = null;
+      p.root = h.root;
+      p.humanRig = h;
+      if (h.actions.idle) { h.actions.idle.play(); h.current = "idle"; }
+      p.root.position.set(p.x, p.y, p.z);
+      p.root.rotation.y = p.yaw;
+      p.root.visible = !p.inVehicle;
+      st.scene.add(p.root);
+    }).catch(function () { /* offline: procedural hero remains */ });
 
     LVS.Controls.init({
       onOpenUrl: function () { window.openUrlModal(); },

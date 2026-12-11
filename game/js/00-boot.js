@@ -143,6 +143,41 @@ LVS.ensureGLTFLoader = function () {
   return LVS._gltfPromise;
 };
 
+/* Loads a realistic rigged + animated human (three.js Soldier sample,
+   a Mixamo-quality skinned character with Idle/Walk/Run clips) plus
+   SkeletonUtils for cloning skinned meshes. Resolves with the gltf. */
+LVS.ensureHumanModel = function () {
+  if (LVS._humanPromise) return LVS._humanPromise;
+  var skel = [
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js",
+    "https://unpkg.com/three@0.128.0/examples/js/utils/SkeletonUtils.js",
+    "https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+  ];
+  var models = [
+    "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r128/examples/models/gltf/Soldier.glb",
+    "https://threejs.org/examples/models/gltf/Soldier.glb"
+  ];
+  function loadModel(i) {
+    return new Promise(function (resolve, reject) {
+      if (i >= models.length) { reject(new Error("All human-model mirrors failed")); return; }
+      new THREE.GLTFLoader().load(models[i], resolve, undefined, function () {
+        loadModel(i + 1).then(resolve, reject);
+      });
+    });
+  }
+  LVS._humanPromise = LVS.ensureGLTFLoader()
+    .then(function () {
+      if (window.THREE && THREE.SkeletonUtils) return;
+      return loadScriptWithTimeout(skel[0], 12000)
+        .catch(function () { return loadScriptWithTimeout(skel[1], 12000); })
+        .catch(function () { return loadScriptWithTimeout(skel[2], 12000); });
+    })
+    .then(function () { return loadModel(0); })
+    .then(function (gltf) { LVS._humanGLTF = gltf; return gltf; })
+    .catch(function (err) { LVS._humanPromise = null; throw err; });
+  return LVS._humanPromise;
+};
+
 window._bootThree = function (forceRetry) {
   if (window._engineReady && !forceRetry) return;
   raceThreeMirrors(!!forceRetry).then(

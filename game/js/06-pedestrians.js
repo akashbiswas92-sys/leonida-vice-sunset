@@ -137,6 +137,58 @@ LVS.Pedestrians = (function () {
     return { group: g, legL: legL, legR: legR, armL: armL, armR: armR, female: !!opts.female };
   }
 
+  /* Clone the loaded realistic human (LVS._humanGLTF) with its skeleton,
+     normalised to ~1.72 m tall, facing the game's +Z forward, with an
+     optional clothing tint and its own AnimationMixer. */
+  function cloneHuman(tint, scaleMul) {
+    var gltf = LVS._humanGLTF;
+    var model = THREE.SkeletonUtils.clone(gltf.scene);
+    var wrapper = new THREE.Group();
+    model.rotation.y = Math.PI; // sample model faces -Z; game forward is +Z
+    var box = new THREE.Box3().setFromObject(model);
+    var hgt = Math.max(0.1, box.max.y - box.min.y);
+    var s = (1.72 / hgt) * (scaleMul || 1);
+    model.scale.setScalar(s);
+    model.position.y = -box.min.y * s;
+    wrapper.add(model);
+    model.traverse(function (o) {
+      if (o.isMesh || o.isSkinnedMesh) {
+        o.castShadow = true;
+        if (tint && tint !== 0xffffff && o.material) {
+          o.material = o.material.clone();
+          o.material.color = new THREE.Color(tint);
+        }
+      }
+    });
+    var mixer = new THREE.AnimationMixer(model);
+    var actions = {};
+    gltf.animations.forEach(function (clip) {
+      actions[clip.name.toLowerCase()] = mixer.clipAction(clip);
+    });
+    return { root: wrapper, mixer: mixer, actions: actions, current: null };
+  }
+
+  /* Swap every procedural ped for a realistic skinned human. */
+  function upgradeCrowd(scene, st) {
+    LVS.ensureHumanModel().then(function () {
+      var TINTS = [0xffffff, 0xe6d2bf, 0xc6d2e2, 0xd2dec2, 0xe2c6c6, 0xcdcdd6, 0xdfd6b8];
+      st.peds.forEach(function (p, i) {
+        var h = cloneHuman(TINTS[i % TINTS.length], 0.93 + (i % 5) * 0.035);
+        h.root.position.copy(p.mesh.position);
+        h.root.rotation.y = p.mesh.rotation.y;
+        scene.remove(p.mesh);
+        scene.add(h.root);
+        p.mesh = h.root; p.rig = null; p.human = h;
+        var act = p.kind === "walk" ? (h.actions.walk || h.actions.idle) : (h.actions.idle || h.actions.walk);
+        if (act) {
+          if (p.kind === "walk") act.timeScale = p.spd / 1.55;
+          act.play();
+          act.time = Math.random() * act.getClip().duration;
+        }
+      });
+    }).catch(function () { /* offline: procedural crowd remains */ });
+  }
+
   var SKINS = [0x6e4428, 0x7c4e2c, 0x95603a, 0xa86f42, 0xc08a5c];
   var SAREES = [
     { top: 0xb01228, bottom: 0xc01830 },  // red (image 5)
@@ -207,6 +259,9 @@ LVS.Pedestrians = (function () {
         x: -12.55, z: vz, dir: 0, spd: 0, phase: i * 2.3, r: 0.28
       });
     }
+
+    // replace the whole crowd with realistic skinned humans once loaded
+    upgradeCrowd(scene, st);
   }
 
   function update(dt, st) {
@@ -246,32 +301,37 @@ LVS.Pedestrians = (function () {
         p.mesh.position.z = p.z;
         p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
 
-        // walk cycle with knee/elbow articulation
-        t = st.elapsed * p.spd * 3.8 + p.phase;
-        s = Math.sin(t);
-        var amp = p.rig.female ? 0.38 : 0.52;
-        p.rig.legL.hip.rotation.x = -s * amp;
-        p.rig.legR.hip.rotation.x = s * amp;
-        p.rig.legL.knee.rotation.x = Math.max(0.1, s * amp * 1.4);
-        p.rig.legR.knee.rotation.x = Math.max(0.1, -s * amp * 1.4);
-        var armAmp = p.rig.female ? 0.2 : 0.4;
-        p.rig.armL.sh.rotation.x = s * armAmp;
-        p.rig.armR.sh.rotation.x = -s * armAmp;
-        p.rig.armL.el.rotation.x = -0.35;
-        p.rig.armR.el.rotation.x = -0.35;
-        p.mesh.position.y = Math.abs(Math.cos(t)) * 0.03;
+        if (p.rig) {
+          // fallback procedural walk cycle with knee/elbow articulation
+          t = st.elapsed * p.spd * 3.8 + p.phase;
+          s = Math.sin(t);
+          var amp = p.rig.female ? 0.38 : 0.52;
+          p.rig.legL.hip.rotation.x = -s * amp;
+          p.rig.legR.hip.rotation.x = s * amp;
+          p.rig.legL.knee.rotation.x = Math.max(0.1, s * amp * 1.4);
+          p.rig.legR.knee.rotation.x = Math.max(0.1, -s * amp * 1.4);
+          var armAmp = p.rig.female ? 0.2 : 0.4;
+          p.rig.armL.sh.rotation.x = s * armAmp;
+          p.rig.armR.sh.rotation.x = -s * armAmp;
+          p.rig.armL.el.rotation.x = -0.35;
+          p.rig.armR.el.rotation.x = -0.35;
+          p.mesh.position.y = Math.abs(Math.cos(t)) * 0.03;
+        }
       } else {
-        // vendor: stand, sway, gesture toward customers
+        // vendor: stand, sway toward customers
         t = st.elapsed * 1.1 + p.phase;
         p.mesh.rotation.y = Math.PI / 2 + Math.sin(t * 0.4) * 0.25;
-        p.rig.armL.sh.rotation.x = -0.5 + Math.sin(t) * 0.15;
-        p.rig.armL.el.rotation.x = -0.6;
-        p.rig.armR.sh.rotation.x = -0.25;
-        p.rig.armR.el.rotation.x = -0.5 + Math.cos(t * 0.8) * 0.1;
-        p.mesh.position.y = Math.sin(t * 0.7) * 0.008;
+        if (p.rig) {
+          p.rig.armL.sh.rotation.x = -0.5 + Math.sin(t) * 0.15;
+          p.rig.armL.el.rotation.x = -0.6;
+          p.rig.armR.sh.rotation.x = -0.25;
+          p.rig.armR.el.rotation.x = -0.5 + Math.cos(t * 0.8) * 0.1;
+          p.mesh.position.y = Math.sin(t * 0.7) * 0.008;
+        }
       }
+      if (p.human) p.human.mixer.update(dt);
     }
   }
 
-  return { build: build, update: update };
+  return { build: build, update: update, cloneHuman: cloneHuman };
 })();
