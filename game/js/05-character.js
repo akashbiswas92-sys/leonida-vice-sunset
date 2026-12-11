@@ -349,6 +349,6 @@ LVS.Character = (function () {
     );
   }
 
-  return { createDefaultHero: createDefaultHero, loadFile: loadFile, loadFromUrl: loadFromUrl, disposeObject: disposeObject };
+  return { createDefaultHero: createDefaultHero, loadFile: loadFile, loadFromUrl: loadFromUrl, disposeObject: disposeObject, normalizeModel: normalizeModel };
 })();
   

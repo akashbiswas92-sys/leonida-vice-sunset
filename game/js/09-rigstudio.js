@@ -67,6 +67,7 @@ LVS.RigStudio = (function () {
     var step = 1, mirror = true, rpMirror = true, showParts = false;
     var paintMode = null, selBone = -1, rpSel = 4, brushR = 0.036, brushStr = 0.5, xMirror = true;
     var undoStack = [], stroke = null, meshCache = [], visPending = false;
+    var poseView = true, poseGrp = null, poseSig = "", poseTimer = 0, editVer = 0;
     var srcGrp = null, cloneGrp = null, poseRig = null, charH = 1.75, charMidY = 0.88;
     var joints = LVS.AutoRigger.defaultJoints(), extraBones = [], coreImpact = {}, coreEdits = {}, restPose = {}, flipped = false;
     var ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
@@ -141,7 +142,7 @@ LVS.RigStudio = (function () {
     function projectPins() {
       var svg = $("rig-svg"), cont = $("rig-pins");
       if (!svg || !cont) return;
-      if (step !== 1) { svg.innerHTML = ""; cont.style.display = "none"; return; }
+      if (step !== 1 || posing()) { svg.innerHTML = ""; cont.style.display = "none"; return; }
       cont.style.display = "block";
       var lines = "";
       LINKS.forEach(function (lk) {
@@ -204,6 +205,7 @@ LVS.RigStudio = (function () {
           vb.className = "bone-vbadge" + (selBone >= 0 && cnt === 0 ? " empty" : "");
         }
         updateGizmo();
+        if (poseView) { applyPoseVisibility(); schedulePose(); }
       } else if (step === 2 && poseRig) {
         gizmo.visible = false;
         LVS.Animator.update(poseRig, "idle", 0, restPose, null);
@@ -287,6 +289,7 @@ LVS.RigStudio = (function () {
       $("rp-panel").style.display = s === 2 ? "flex" : "none";
       $("rig-next").textContent = s === 1 ? "🦴 FIX BONES → REST POSE" : "✔ SAVE & PLAY";
       if (cloneGrp) cloneGrp.visible = (s === 1);
+      if (s !== 1 && poseGrp) poseGrp.visible = false;
       if (poseRig) { scene.remove(poseRig.root); LVS.Character.disposeObject(poseRig.root); poseRig = null; }
       if (s === 2 && srcGrp) {
         poseRig = LVS.AutoRigger.buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits);
@@ -294,6 +297,187 @@ LVS.RigStudio = (function () {
         syncRestPoseUI();
       }
       syncDrawerUI(); updateVisuals(); requestAnimationFrame(updateFrustum);
+      if (s === 1) schedulePose(true);
+    }
+
+
+    /* ---- Rest Pose View: weights are painted on the model standing in the
+       rest pose from step 2 (arms down, legs as set), so underarms, the
+       crotch and the shoulders can be reached and the deformation is seen
+       while painting. The bind meshes (cloneGrp) still hold the weights and
+       the overlay colours; posed copies share those colours and are what
+       is shown, picked and painted on. Hits map back to the bind mesh. */
+    function srcMeshes() {
+      var list = [];
+      if (cloneGrp) cloneGrp.traverse(function (o) {
+        if (o.isMesh && o.geometry && o.geometry.attributes.position && !o.userData.isWeightOverlay) list.push(o);
+      });
+      return list;
+    }
+    function poseSignature() {
+      return editVer + "|" + JSON.stringify([joints, coreImpact, flipped, restPose,
+        extraBones.map(function (eb) { return [eb.root, eb.tip, eb.parentBone, eb.impactRadius]; })]);
+    }
+    function computePose() {
+      var list = srcMeshes();
+      if (!list.length || !srcGrp) return null;
+      var rig = LVS.AutoRigger.buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits);
+      if (rig.skinnedMeshes.length !== list.length) { LVS.Character.disposeObject(rig.root); return null; }
+      LVS.Animator.update(rig, "idle", 0, restPose, null);
+      rig.root.updateMatrixWorld(true);
+      var out = [], M = new THREE.Matrix4(), T = new THREE.Matrix4();
+      for (var k = 0; k < list.length; k++) {
+        var sm = rig.skinnedMeshes[k], g = sm.geometry, pos = g.attributes.position, nrm = g.attributes.normal;
+        if (pos.count !== list[k].geometry.attributes.position.count) { out = null; break; }
+        sm.skeleton.update();
+        var bm = sm.skeleton.boneMatrices, nb = sm.skeleton.bones.length, C = new Float32Array(nb * 16);
+        for (var b = 0; b < nb; b++) {
+          T.fromArray(bm, b * 16);
+          M.copy(sm.matrixWorld).multiply(sm.bindMatrixInverse).multiply(T).multiply(sm.bindMatrix);
+          C.set(M.elements, b * 16);
+        }
+        var si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, n = pos.count;
+        var P = new Float32Array(n * 3), N = new Float32Array(n * 3), pa = pos.array, na = nrm ? nrm.array : null;
+        var e = new Float32Array(12);
+        for (var i = 0; i < n; i++) {
+          e.fill(0);
+          for (var q = 0; q < 4; q++) {
+            var w = sw[i * 4 + q]; if (!w) continue;
+            var o16 = si[i * 4 + q] * 16;
+            e[0] += w * C[o16]; e[1] += w * C[o16 + 1]; e[2] += w * C[o16 + 2];
+            e[3] += w * C[o16 + 4]; e[4] += w * C[o16 + 5]; e[5] += w * C[o16 + 6];
+            e[6] += w * C[o16 + 8]; e[7] += w * C[o16 + 9]; e[8] += w * C[o16 + 10];
+            e[9] += w * C[o16 + 12]; e[10] += w * C[o16 + 13]; e[11] += w * C[o16 + 14];
+          }
+          var x = pa[i * 3], y = pa[i * 3 + 1], z = pa[i * 3 + 2];
+          P[i * 3] = e[0] * x + e[3] * y + e[6] * z + e[9];
+          P[i * 3 + 1] = e[1] * x + e[4] * y + e[7] * z + e[10];
+          P[i * 3 + 2] = e[2] * x + e[5] * y + e[8] * z + e[11];
+          if (na) {
+            var nx = na[i * 3], ny = na[i * 3 + 1], nz = na[i * 3 + 2];
+            var ax = e[0] * nx + e[3] * ny + e[6] * nz, ay = e[1] * nx + e[4] * ny + e[7] * nz, az = e[2] * nx + e[5] * ny + e[8] * nz;
+            var l = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+            N[i * 3] = ax / l; N[i * 3 + 1] = ay / l; N[i * 3 + 2] = az / l;
+          }
+        }
+        out.push({ P: P, N: na ? N : null });
+      }
+      LVS.Character.disposeObject(rig.root);
+      return out;
+    }
+    function clearPoseGrp() {
+      if (!poseGrp) return;
+      scene.remove(poseGrp);
+      poseGrp.traverse(function (o) { if (o.geometry) o.geometry.dispose(); });
+      poseGrp = null; poseSig = "";
+    }
+    function rebuildPose() {
+      poseTimer = 0;
+      if (!poseView || step !== 1 || !cloneGrp) return;
+      var sig = poseSignature();
+      if (poseGrp && sig === poseSig) return;
+      var t0 = performance.now();
+      var res = computePose(), list = srcMeshes();
+      if (!res) { clearPoseGrp(); applyPoseVisibility(); return; }
+      LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts);
+      if (!poseGrp || poseGrp.children.length !== list.length) {
+        clearPoseGrp();
+        poseGrp = new THREE.Group(); poseGrp.name = "rig-pose-view";
+        list.forEach(function (o, k) {
+          var g = new THREE.BufferGeometry();
+          g.index = o.geometry.index;
+          Object.keys(o.geometry.attributes).forEach(function (nm) {
+            if (nm === "position" || nm === "normal" || nm.charAt(0) === "_") return;
+            g.setAttribute(nm, o.geometry.attributes[nm]);
+          });
+          g.setAttribute("position", new THREE.BufferAttribute(res[k].P, 3));
+          if (res[k].N) g.setAttribute("normal", new THREE.BufferAttribute(res[k].N, 3));
+          var mesh = new THREE.Mesh(g, o.material);
+          mesh.userData.src = o;
+          var ov = o.userData.weightOverlay;
+          if (ov) {
+            var og = new THREE.BufferGeometry();
+            og.index = o.geometry.index;
+            og.setAttribute("position", g.attributes.position);
+            og.setAttribute("aWeightCol", ov.geometry.attributes.aWeightCol);
+            var om = new THREE.Mesh(og, ov.material);
+            om.frustumCulled = false; om.raycast = function () {};
+            om.userData.isWeightOverlay = true; om.userData.ovSrc = ov;
+            mesh.add(om);
+          }
+          poseGrp.add(mesh);
+        });
+        scene.add(poseGrp);
+      } else {
+        poseGrp.children.forEach(function (mesh, k) {
+          var g = mesh.geometry;
+          g.attributes.position.array.set(res[k].P); g.attributes.position.needsUpdate = true;
+          if (res[k].N && g.attributes.normal) { g.attributes.normal.array.set(res[k].N); g.attributes.normal.needsUpdate = true; }
+        });
+      }
+      poseGrp.children.forEach(function (mesh) { mesh.geometry.computeBoundingSphere(); mesh.geometry.computeBoundingBox(); });
+      poseSig = sig;
+      buildMeshCache();
+      applyPoseVisibility();
+      poseGrp.userData.ms = Math.round(performance.now() - t0);
+    }
+    function schedulePose(now) {
+      if (!poseView || step !== 1) return;
+      if (stroke) return;                       // the shape updates when the stroke ends
+      if (poseGrp && poseSignature() === poseSig) return;
+      if (poseTimer) clearTimeout(poseTimer);
+      if (now) rebuildPose(); else poseTimer = setTimeout(rebuildPose, 180);
+    }
+    function posing() { return !!(poseView && step === 1 && poseGrp); }
+    function applyPoseVisibility() {
+      var on = posing();
+      if (cloneGrp) cloneGrp.visible = step === 1 && !on;
+      if (poseGrp) {
+        poseGrp.visible = on;
+        poseGrp.children.forEach(function (mesh) {
+          mesh.children.forEach(function (om) { if (om.userData.ovSrc) om.visible = om.userData.ovSrc.visible; });
+        });
+      }
+      var pins = $("rig-pins"), svg = $("rig-svg");
+      if (on) gizmo.visible = false;
+      projectPins();
+    }
+    /* A hit on the posed copy, as the same spot on the bind mesh. */
+    function toBindHit(h) {
+      if (!h || !h.object || !h.object.userData.src || !h.face) return h;
+      var o = h.object.userData.src, pp = h.object.geometry.attributes.position, bp = o.geometry.attributes.position;
+      var a = new THREE.Vector3().fromBufferAttribute(pp, h.face.a), b = new THREE.Vector3().fromBufferAttribute(pp, h.face.b), c = new THREE.Vector3().fromBufferAttribute(pp, h.face.c);
+      var bc = new THREE.Vector3(); THREE.Triangle.getBarycoord(h.point, a, b, c, bc);
+      o.updateMatrixWorld(true);
+      var A = new THREE.Vector3().fromBufferAttribute(bp, h.face.a).applyMatrix4(o.matrixWorld);
+      var B = new THREE.Vector3().fromBufferAttribute(bp, h.face.b).applyMatrix4(o.matrixWorld);
+      var Cc = new THREE.Vector3().fromBufferAttribute(bp, h.face.c).applyMatrix4(o.matrixWorld);
+      var pt = A.multiplyScalar(bc.x).addScaledVector(B, bc.y).addScaledVector(Cc, bc.z);
+      return { object: o, face: h.face, faceIndex: h.faceIndex, point: pt, distance: h.distance };
+    }
+    /* Mirror a posed brush point through the bind pose (left arm <-> right arm). */
+    function mirrorPosed(p) {
+      var best = -1, bm = -1, bd = 1e9, i, m, wp, bw, d;
+      for (m = 0; m < meshCache.length; m++) {
+        wp = meshCache[m].wp;
+        for (i = 0; i < wp.length; i += 3) {
+          d = (wp[i] - p.x) * (wp[i] - p.x) + (wp[i + 1] - p.y) * (wp[i + 1] - p.y) + (wp[i + 2] - p.z) * (wp[i + 2] - p.z);
+          if (d < bd) { bd = d; best = i; bm = m; }
+        }
+      }
+      if (best < 0) return null;
+      bw = meshCache[bm].bw;
+      var tx = -bw[best], ty = bw[best + 1], tz = bw[best + 2], b2 = -1, m2 = -1;
+      bd = 1e9;
+      for (m = 0; m < meshCache.length; m++) {
+        bw = meshCache[m].bw;
+        for (i = 0; i < bw.length; i += 3) {
+          d = (bw[i] - tx) * (bw[i] - tx) + (bw[i + 1] - ty) * (bw[i + 1] - ty) + (bw[i + 2] - tz) * (bw[i + 2] - tz);
+          if (d < bd) { bd = d; b2 = i; m2 = m; }
+        }
+      }
+      wp = meshCache[m2].wp;
+      return { x: wp[b2], y: wp[b2 + 1], z: wp[b2 + 2], bindX: -tx };
     }
 
     /* World positions + weld keys of every body vertex, so a brush dab
@@ -302,16 +486,17 @@ LVS.RigStudio = (function () {
       meshCache = [];
       if (!cloneGrp) return;
       cloneGrp.updateMatrixWorld(true);
-      var v = new THREE.Vector3();
-      cloneGrp.traverse(function (o) {
-        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
-        var pos = o.geometry.attributes.position, wp = new Float32Array(pos.count * 3), keys = new Array(pos.count);
+      var v = new THREE.Vector3(), list = srcMeshes(), posed = posing() && poseGrp.children.length === list.length;
+      list.forEach(function (o, k) {
+        var pos = o.geometry.attributes.position, bw = new Float32Array(pos.count * 3), keys = new Array(pos.count);
         for (var i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-          wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z;
+          bw[i * 3] = v.x; bw[i * 3 + 1] = v.y; bw[i * 3 + 2] = v.z;
           keys[i] = LVS.AutoRigger.weldKey(v.x, v.y, v.z);
         }
-        meshCache.push({ wp: wp, keys: keys });
+        // the brush measures distance where the vertex is shown
+        var wp = posed ? poseGrp.children[k].geometry.attributes.position.array : bw;
+        meshCache.push({ wp: wp, bw: bw, keys: keys });
       });
     }
 
@@ -337,11 +522,13 @@ LVS.RigStudio = (function () {
       };
     }
     function pushUndo() {
+      editVer++;
       undoStack.push(snapshot());
       if (undoStack.length > 30) undoStack.shift();
       syncUndoBtn();
     }
     function undo() {
+      editVer++;
       var sn = undoStack.pop();
       if (!sn) return;
       coreEdits = sn.core; coreImpact = sn.impact;
@@ -366,7 +553,7 @@ LVS.RigStudio = (function () {
       pushUndo();
       stroke = { mode: paintMode, state: new Map() };
     }
-    function endStroke() { stroke = null; }
+    function endStroke() { if (stroke) { stroke = null; editVer++; schedulePose(); } }
 
     function dab(cx, cy, cz, b) {
       var ed = editTarget(b);
@@ -398,9 +585,12 @@ LVS.RigStudio = (function () {
       if (!hit || !cloneGrp || !paintMode || !stroke) return;
       var p = hit.point;
       dab(p.x, p.y, p.z, selBone);
-      if (xMirror && Math.abs(p.x) > brushR * 0.5) {
+      if (xMirror) {
         var mb = selBone < 13 && LVS.AutoRigger.CORE_MIRROR[selBone] !== undefined ? LVS.AutoRigger.CORE_MIRROR[selBone] : selBone;
-        dab(-p.x, p.y, p.z, mb);
+        if (posing()) {
+          var mp = mirrorPosed(p);
+          if (mp && Math.abs(mp.bindX) > brushR * 0.5) dab(mp.x, mp.y, mp.z, mb);
+        } else if (Math.abs(p.x) > brushR * 0.5) dab(-p.x, p.y, p.z, mb);
       }
       requestVisuals();
     }
@@ -415,7 +605,7 @@ LVS.RigStudio = (function () {
       ptr.x = ((clientX - rc.left) / rc.width) * 2 - 1;
       ptr.y = -((clientY - rc.top) / rc.height) * 2 + 1;
       ray.setFromCamera(ptr, camera);
-      var tgt = (step === 1 && cloneGrp) ? cloneGrp : (poseRig ? poseRig.root : null);
+      var tgt = (step === 1 && cloneGrp) ? (posing() ? poseGrp : cloneGrp) : (poseRig ? poseRig.root : null);
       if (!tgt) return null;
       var hits = ray.intersectObject(tgt, true);
       for (var i = 0; i < hits.length; i++) if (!hits[i].object.userData.isWeightOverlay) return hits[i];
@@ -445,7 +635,7 @@ LVS.RigStudio = (function () {
         var h = raycastStage(e.clientX, e.clientY);
         if (!h) return;
         if (step === 1) {
-          selBone = LVS.AutoRigger.pickBoneAtHit(h, joints, extraBones, coreImpact, coreEdits);
+          selBone = LVS.AutoRigger.pickBoneAtHit(toBindHit(h), joints, extraBones, coreImpact, coreEdits);
           syncDrawerUI(); updateVisuals();
         } else if (step === 2) {
           var b = LVS.AutoRigger.pickSkinnedBone(h);
@@ -517,6 +707,15 @@ LVS.RigStudio = (function () {
     });
     on("rig-auto", "click", function () { if (cloneGrp) { joints = LVS.AutoRigger.autoDetectJoints(cloneGrp); rebuildPins(); updateVisuals(); } });
     on("rig-mirror", "click", function () { mirror = !mirror; $("rig-mirror").className = "tbtn" + (mirror ? " on" : ""); $("rig-mirror").textContent = "🪞 Mirror L/R: " + (mirror ? "ON" : "OFF"); });
+    on("rig-poseview", "click", function () {
+      poseView = !poseView;
+      $("rig-poseview").className = "tbtn" + (poseView ? " on" : "");
+      $("rig-poseview").textContent = "🧍 Rest Pose View: " + (poseView ? "ON" : "OFF");
+      if (!poseView) { if (poseTimer) { clearTimeout(poseTimer); poseTimer = 0; } if (poseGrp) poseGrp.visible = false; }
+      applyPoseVisibility(); buildMeshCache(); projectPins(); updateVisuals();
+      if (poseView) schedulePose(true);
+      if (window.showToast) window.showToast(poseView ? "Painting on the rest pose · turn it off to move joints" : "Bind pose · drag the joint pins", 2200);
+    });
     on("rig-show-parts", "click", function () { showParts = !showParts; $("rig-show-parts").className = "tbtn" + (showParts ? " on" : ""); $("rig-show-parts").textContent = "🎨 Show Parts: " + (showParts ? "ON" : "OFF"); updateVisuals(); });
 
     on("bone-drawer-toggle", "click", function (e) {
@@ -638,6 +837,7 @@ LVS.RigStudio = (function () {
 
     function release() {
       gizmo.visible = false;
+      clearPoseGrp();
       if (cloneGrp) { scene.remove(cloneGrp); LVS.Character.disposeObject(cloneGrp); cloneGrp = null; }
       if (poseRig) { scene.remove(poseRig.root); LVS.Character.disposeObject(poseRig.root); poseRig = null; }
     }

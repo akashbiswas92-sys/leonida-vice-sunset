@@ -237,6 +237,29 @@ Rigging fixes that help any imported model:
   picks the bone that really owns that spot (from the model's own weights).
   Flood, Grow and Shrink also use the real weights now. Joint pins step aside
   while Paint or Erase is on, so strokes can't grab them.
+- **🧍 Rest Pose View** (on by default): step 1 shows the model standing in
+  the rest pose from step 2, the same pose the game uses (arms lowered,
+  stance set). The armpits, inner arms, flanks and crotch can be reached and
+  painted there. After every stroke the mesh is re-posed with the new
+  weights (about 0.1 s for a 50k-vertex model), so a stretched underarm is
+  seen and fixed straight away. Taps and strokes on the posed body map back
+  to the bind mesh. **Paint both sides** mirrors through the bind pose. Turn
+  the view off to drag joint pins.
+- Auto-weights for imported models (tested on three AI-generated scans: slim,
+  average and full-figured):
+  - An armpit crease plane, along the bisector of the upper arm and the
+    body's side, splits arm from chest with a soft blend. Chest and breast
+    skin under the arm no longer tears when the arm is lowered.
+  - Everything below the knees belongs to a leg. Splayed toes used to drop
+    to the Hips, leaving a sliver on the ground while walking.
+  - Hair buns above the neck follow the head.
+  - The rigger finds how far each arm can hang before it sinks into the
+    waist and hips, and fuller figures keep their arms just clear of the
+    body.
+  - Models built in a wide A-stance (over about 9° per leg) are brought to
+    a natural stance.
+  - The bundled hero has hand-made weights, and her arm drop and stance are
+    unchanged.
 
 ## Motion capture from video
 

@@ -291,13 +291,37 @@ LVS.AutoRigger = (function () {
     var onArmL = wallArmL || relArmL;
     var onArmR = wallArmR || relArmR;
 
+    // Armpit cut: below the shoulder, arm and torso meet along the bisector
+    // of the upper arm and straight down. Torso skin under the armpit used
+    // to be claimed by the arm (it's nearer the arm capsule than the spine
+    // axis), and tore when an A/T-pose arm was lowered.
+    var pitL = armpitSide(px, py, pz, j.shL, j.elbL, j.hips), pitR = armpitSide(px, py, pz, j.shR, j.elbR, j.hips);
+    var bandL = 0, bandR = 0;
+    if (pitL !== null && armDistL <= 0.13 && armDistL <= armDistR) {
+      if (onArmL && pitL < -0.02) onArmL = false;
+      else if (!onArmL && pitL > 0.025 && armDistL <= 0.1) onArmL = true;
+      if (Math.abs(pitL) < 0.025) bandL = smoothStep(-0.025, 0.025, pitL) || 1e-4;
+    }
+    if (pitR !== null && armDistR <= 0.13 && armDistR < armDistL) {
+      if (onArmR && pitR < -0.02) onArmR = false;
+      else if (!onArmR && pitR > 0.025 && armDistR <= 0.1) onArmR = true;
+      if (Math.abs(pitR) < 0.025) bandR = smoothStep(-0.025, 0.025, pitR) || 1e-4;
+    }
+
     // Leg membership: original hip-wall test, OR clearly closest to that leg —
     // fixes wide hips/stances where |x| > hipWallX dropped outer thighs to Hips.
     var relLegL = (!onArmL && legDistL <= 0.15 && legDistL * 1.15 < torsoDist && legDistL * 1.15 < armDistL && legDistL <= legDistR && py <= j.hips[1] + 0.06);
     var relLegR = (!onArmR && legDistR <= 0.15 && legDistR * 1.15 < torsoDist && legDistR * 1.15 < armDistR && legDistR <= legDistL && py <= j.hips[1] + 0.06);
 
+    // below the knees everything is leg: splayed toes used to fall outside
+    // every leg test and drop to the Hips, so the feet smeared when walking
+    var lowKnee = Math.max(j.knL[1], j.knR[1]);
+    if (py < lowKnee && !onArmL && !onArmR) { if (legDistL <= legDistR) relLegL = true; else relLegR = true; }
     var bestB = -1, bestD = 1e9;
     for (var b = 0; b < 13; b++) {
+      if (py < lowKnee && (b <= 3 || b === 6) && !onArmL && !onArmR) continue;
+      // well above the neck joint it's head (hair buns, ponytails), not chest
+      if (py > j.neck[1] + 0.07 && (b === 0 || b === 1 || b === 3 || b === 6) && !onArmL && !onArmR) continue;
       if ((b === 4 || b === 5) && !onArmL) continue;
       if ((b === 7 || b === 8) && !onArmR) continue;
       if ((b === 9 || b === 10) && !relLegL && (px < -0.015 || py > j.hips[1] + 0.06 || Math.abs(px) > hipWallX || onArmL)) continue;
@@ -326,7 +350,30 @@ LVS.AutoRigger = (function () {
     }
     if (sum < 1e-6) { w[bestB] = 1; sum = 1; }
     for (var m = 0; m < 13; m++) w[m] /= sum;
+    // soft crease along the armpit cut: upper arm <-> chest
+    if (bandL || bandR) {
+      var ab = bandL ? 4 : 7, f = bandL || bandR;
+      for (var m2 = 0; m2 < 13; m2++) w[m2] = 0;
+      w[ab] = f; w[1] = 1 - f;
+      bestB = f >= 0.5 ? ab : 1;
+    }
     return { w: w, owner: bestB };
+  }
+  function smoothStep(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  /* Signed distance from the armpit cut plane (>0 = arm side), or null
+     away from the armpit (above the shoulder, far front/back, the hips). */
+  function armpitSide(px, py, pz, sh, elb, hips) {
+    if (py > sh[1] + 0.01 || py < hips[1] + 0.06 || Math.abs(pz - sh[2]) > 0.16) return null;
+    var side = sh[0] >= 0 ? 1 : -1;
+    var ax = elb[0] - sh[0], ay = elb[1] - sh[1], al = Math.sqrt(ax * ax + ay * ay) || 1;
+    ax /= al; ay /= al;
+    if (ax * side < 0.05) return null;                 // arm hangs straight: no armpit to cut
+    var bx = ax, by = ay - 1, bl = Math.sqrt(bx * bx + by * by) || 1;
+    bx /= bl; by /= bl;
+    var nx = by, ny = -bx;
+    if (nx * ax + ny * ay < 0) { nx = -nx; ny = -ny; }
+    // the crease runs ~an arm radius below/inside the joint centre
+    return (px - sh[0]) * nx + (py - sh[1]) * ny + 0.045;
   }
 
   /* Painted weight edits. Each bone's edit record holds
@@ -751,6 +798,57 @@ LVS.AutoRigger = (function () {
       });
       return Math.min(0.09, r || 0.05);
     }
+    // How far each arm can hang down before it sinks into the body: the walk
+    // lowers arms to ~77° below horizontal, which pushes the forearms into
+    // the waist and hips of a fuller figure. Rotate each arm's vertices down
+    // about the shoulder against a map of the body's sideways extent.
+    function armHangLimit(L) {
+      var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5] : [7, 8];
+      var Y0 = -0.2, Z0 = -0.6, CS = 0.01, NY = 240, NZ = 120;
+      var ext = new Float32Array(NY * NZ).fill(-1e9), arm = [];
+      skinnedMeshes.forEach(function (sm) {
+        var ps = sm.geometry.attributes.position, si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
+        for (var q = 0; q < ps.count; q++) {
+          var ob = si.getX(q), bw = sw.getX(q);
+          if (sw.getY(q) > bw) { ob = si.getY(q); bw = sw.getY(q); }
+          if (sw.getZ(q) > bw) { ob = si.getZ(q); bw = sw.getZ(q); }
+          if (sw.getW(q) > bw) { ob = si.getW(q); }
+          var x = ps.getX(q), y = ps.getY(q), z = ps.getZ(q);
+          if (armB.indexOf(ob) >= 0) { arm.push(x, y, z); continue; }
+          if (ob >= 4 && ob <= 8 && ob !== 6) continue;       // the other arm
+          var cy = Math.floor((y - Y0) / CS), cz = Math.floor((z - Z0) / CS);
+          if (cy < 0 || cy >= NY || cz < 0 || cz >= NZ) continue;
+          var k = cy * NZ + cz;
+          if (x * side > ext[k]) ext[k] = x * side;
+        }
+      });
+      if (arm.length < 30) return 1.35;
+      var a0 = Math.atan2(sh[1] - (L ? j.elbL : j.elbR)[1], Math.abs((L ? j.elbL : j.elbR)[0] - sh[0]) || 0.01);
+      var wr = L ? j.wrsL : j.wrsR, handR2 = Math.pow(Math.hypot(wr[0] - sh[0], wr[1] - sh[1]) * 0.97, 2);
+      var best = a0;
+      for (var phi = Math.max(a0, 0.2); phi <= 1.351; phi += 0.05) {
+        var d = phi - a0, c = Math.cos(d), sn = Math.sin(d), bad = 0, tot = 0;
+        for (var q2 = 0; q2 < arm.length; q2 += 6) {
+          var dx = (arm[q2] - sh[0]) * side, dy = arm[q2 + 1] - sh[1];
+          var r2 = dx * dx + dy * dy;
+          if (r2 < 0.0144 || r2 > handR2) continue;          // the shoulder itself; hands may rest on the hips
+          var rx = dx * c + dy * sn, ry = -dx * sn + dy * c; // rotate down (outer side = +x)
+          var cy2 = Math.floor((sh[1] + ry - Y0) / CS), cz2 = Math.floor((arm[q2 + 2] - Z0) / CS);
+          tot++;
+          if (cy2 < 0 || cy2 >= NY || cz2 < 0 || cz2 >= NZ) continue;
+          if (sh[0] * side + rx < ext[cy2 * NZ + cz2] - 0.015) bad++;   // sunk in, not just brushing
+        }
+        if (tot && bad / tot > 0.02) break;
+        best = phi;
+      }
+      return Math.min(1.35, Math.max(a0, best));
+    }
+    // one limit for both arms (bodies are near-symmetric); only a clear
+    // collision changes anything, so slim models keep the full 77° drop
+    var armHangL = Math.min(armHangLimit(true), armHangLimit(false));
+    if (armHangL > 1.25) armHangL = 1.35;
+    var armHangR = armHangL;
+
     var legRadii = {
       knee: [innerR(true, 0, 0), innerR(false, 0, 0)],
       shin: [innerR(true, 0.33, 0), innerR(false, 0.33, 0)],
@@ -763,8 +861,12 @@ LVS.AutoRigger = (function () {
       restQuats: restQuats, hipsRestY: j.hips[1], hipsRestX: j.hips[0],
       ankOffL: [j.ankL[0] - j.knL[0], j.ankL[1] - j.knL[1], j.ankL[2] - j.knL[2]],
       kneeRestGap: j.knL[0] - j.knR[0], ankleRestGap: j.ankL[0] - j.ankR[0],
+      // how far each leg is spread out sideways in the bind pose (radians, + = outwards)
+      legSpreadL: Math.atan2(j.ankL[0] - j.shL[0] * 0.52, Math.max(0.1, j.hips[1] - j.ankL[1])),
+      legSpreadR: Math.atan2(j.shR[0] * 0.52 - j.ankR[0], Math.max(0.1, j.hips[1] - j.ankR[1])),
       ankOffR: [j.ankR[0] - j.knR[0], j.ankR[1] - j.knR[1], j.ankR[2] - j.knR[2]],
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
+      armHangL: armHangL, armHangR: armHangR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false
     };

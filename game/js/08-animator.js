@@ -116,8 +116,10 @@ LVS.Animator = (function () {
     // bring the upper arms down to ~77° below horizontal, whatever the
     // model's bind pose (T-pose, A-pose): swinging an arm that still sticks
     // out sideways lifts it towards horizontal at the front of each stride
-    var targetDropL = Math.min(0, -1.35 - (rig.armRestAngleL || -0.6));
-    var targetDropR = Math.min(0, -1.35 - (rig.armRestAngleR || -0.6));
+    // (or less for a fuller figure, whose arms would sink into the waist)
+    var hangL = rig.armHangL ? Math.min(1.35, rig.armHangL) : 1.35, hangR = rig.armHangR ? Math.min(1.35, rig.armHangR) : 1.35;
+    var targetDropL = Math.min(0, -hangL - (rig.armRestAngleL || -0.6));
+    var targetDropR = Math.min(0, -hangR - (rig.armRestAngleR || -0.6));
     var clavL = Math.max(-0.31, Math.min(0.17, targetDropL * 0.22));
     var clavR = Math.max(-0.17, Math.min(0.31, -targetDropR * 0.22));
     var dropL = targetDropL - clavL;
@@ -135,6 +137,12 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 6, 0, 0, clavR, restPose);
     applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, 0, dropR + (f.uArmRZ || 0), restPose);
     applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, 0, 0, restPose);
+    // models built in a wide A-stance: bring the feet under the hips, like the
+    // arm drop above. Only clearly wide stances (> ~9° per leg) are touched,
+    // so ordinary models, the bundled hero included, keep their own stance
+    var stL = rig.legSpreadL > 0.16 ? -(rig.legSpreadL - 0.06) : 0;
+    var stR = rig.legSpreadR > 0.16 ? (rig.legSpreadR - 0.06) : 0;
+    f = Object.assign({}, f, { thLZ: (f.thLZ || 0) + stL, thRZ: (f.thRZ || 0) + stR });
     applyRestAndDelta(rig, 9, f.thLX || 0, 0, f.thLZ || 0, restPose);
     applyRestAndDelta(rig, 10, Math.max(0, f.shLX || 0), 0, 0, restPose);
     applyRestAndDelta(rig, 11, f.thRX || 0, 0, f.thRZ || 0, restPose);
