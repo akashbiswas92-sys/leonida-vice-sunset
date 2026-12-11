@@ -54,21 +54,39 @@ LVS.Main = (function () {
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
   }
 
-  /* The scanned hero is an unclothed base body: dress it in fitted
-     clothing cloned from its own skinned surface (same weights, puffed
-     out along the normals) so the clothes deform with every step. */
-  function dressHero(rig, j) {
+  /* Wardrobe for the scanned hero. Each outfit regenerates the cloth
+     layers, so styles (sleeve length, shorts vs trousers) change too. */
+  var OUTFITS = [
+    { name: "Blue casual", shirt: 0x3b6ea5, pants: 0x32394a, shoes: 0x27221e, sleeve: 0.16, pantLen: 1.0 },
+    { name: "Sport",       shirt: 0xe8e4da, pants: 0x23272c, shoes: 0xd8d6ce, sleeve: 0.09, pantLen: 0.45 },
+    { name: "All black",   shirt: 0x191a1e, pants: 0x111216, shoes: 0x0d0e10, sleeve: 0.30, pantLen: 1.0 },
+    { name: "Sunset",      shirt: 0xc4503a, pants: 0xd9d4c8, shoes: 0x8a5a34, sleeve: 0.16, pantLen: 1.0 }
+  ];
+
+  /* The scanned hero is an unclothed base body: dress it in clothing
+     cloned from its own skinned surface (same weights, puffed out along
+     the normals) so the clothes deform with every step. */
+  function dressHero(rig, j, outfit) {
+    outfit = outfit || OUTFITS[0];
     var body = null;
     rig.root.traverse(function (o) {
-      if (o.isSkinnedMesh && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
+      if (o.isSkinnedMesh && !o.userData.isCloth && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
     });
     if (!body) return;
+    if (rig._cloth) {
+      rig._cloth.forEach(function (c) {
+        if (c.parent) c.parent.remove(c);
+        c.geometry.dispose(); c.material.dispose();
+      });
+    }
+    rig._cloth = [];
     var geo = body.geometry;
     if (!geo.attributes.normal) geo.computeVertexNormals();
     var pos = geo.attributes.position, nrm = geo.attributes.normal;
     var hipsY = j.hips[1], neckY = j.neck[1], ankY = j.ankL[1], shX = Math.abs(j.shL[0]);
-    function shirt(x, y) { return y >= hipsY + 0.10 && y <= neckY - 0.02 && Math.abs(x) <= shX + 0.16; }
-    function pants(x, y) { return y >= ankY + 0.02 && y < hipsY + 0.16 && Math.abs(x) <= shX + 0.18; }
+    var pantBottom = (ankY + 0.02) + (hipsY - ankY) * (1 - outfit.pantLen);
+    function shirt(x, y) { return y >= hipsY + 0.10 && y <= neckY - 0.02 && Math.abs(x) <= shX + outfit.sleeve; }
+    function pants(x, y) { return y >= pantBottom && y < hipsY + 0.16 && Math.abs(x) <= shX + 0.18; }
     function shoes(x, y) { return y < ankY + 0.03; }
     function layer(test, color, puff) {
       var idx = geo.index ? geo.index.array : null;
@@ -96,14 +114,38 @@ LVS.Main = (function () {
       var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.88 });
       m.skinning = true;
       var cloth = new THREE.SkinnedMesh(g, m);
+      cloth.userData.isCloth = true;
       cloth.castShadow = true;
       cloth.frustumCulled = false;
       body.parent.add(cloth);
       cloth.bind(body.skeleton, body.bindMatrix);
+      rig._cloth.push(cloth);
     }
-    layer(shirt, 0x3b6ea5, 0.034); // blue tee, loose fit
-    layer(pants, 0x32394a, 0.022); // dark jeans
-    layer(shoes, 0x27221e, 0.014); // shoes
+    layer(shirt, outfit.shirt, 0.034); // top, loose fit
+    layer(pants, outfit.pants, 0.022); // bottoms
+    layer(shoes, outfit.shoes, 0.014); // shoes
+  }
+
+  /* HUD button: cycle the hero's outfit (persisted in the browser). */
+  function addOutfitButton(rig, joints) {
+    var btn = document.getElementById("btn-outfit");
+    if (!btn) {
+      btn = document.createElement("button");
+      btn.id = "btn-outfit";
+      var ref = LVS.State.$("btn-restpose");
+      if (ref && ref.parentNode) {
+        btn.className = ref.className;
+        ref.parentNode.insertBefore(btn, ref);
+      } else document.body.appendChild(btn);
+    }
+    btn.textContent = "👗 Outfit";
+    btn.style.display = "inline-block";
+    btn.onclick = function () {
+      var i = (parseInt(localStorage.getItem("lvs-outfit") || "0", 10) + 1) % OUTFITS.length;
+      localStorage.setItem("lvs-outfit", String(i));
+      dressHero(rig, joints, OUTFITS[i]);
+      if (window.showToast) window.showToast("Outfit: " + OUTFITS[i].name, 1400);
+    };
   }
 
   /* The bundled hero: a realistic scanned character (assets/hero.glb),
@@ -117,9 +159,11 @@ LVS.Main = (function () {
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
-      dressHero(rig, joints);
-      rig.root.scale.setScalar(1.04); // 1.75 → ~1.82 m, eye-level with the crowd
+      var oi = parseInt(localStorage.getItem("lvs-outfit") || "0", 10) % OUTFITS.length;
+      dressHero(rig, joints, OUTFITS[oi]);
+      rig.root.scale.setScalar(0.97); // normalised 1.75 → ~1.70 m
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
+      addOutfitButton(rig, joints);
     }).catch(function (err) {
       if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
     });
