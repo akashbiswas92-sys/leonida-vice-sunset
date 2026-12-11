@@ -126,26 +126,60 @@ LVS.Main = (function () {
     layer(shoes, outfit.shoes, 0.014); // shoes
   }
 
-  /* HUD button: cycle the hero's outfit (persisted in the browser). */
+  /* Floating wardrobe button (its own layer — the HUD rows are covered
+     by an invisible Rig Studio tab that swallows clicks). */
   function addOutfitButton(rig, joints) {
     var btn = document.getElementById("btn-outfit");
     if (!btn) {
       btn = document.createElement("button");
       btn.id = "btn-outfit";
-      var ref = LVS.State.$("btn-restpose");
-      if (ref && ref.parentNode) {
-        btn.className = ref.className;
-        ref.parentNode.insertBefore(btn, ref);
-      } else document.body.appendChild(btn);
+      btn.type = "button";
+      btn.style.cssText = "position:fixed;top:150px;right:12px;z-index:2000;" +
+        "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
+        "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
+      document.body.appendChild(btn);
     }
     btn.textContent = "👗 Outfit";
-    btn.style.display = "inline-block";
     btn.onclick = function () {
       var i = (parseInt(localStorage.getItem("lvs-outfit") || "0", 10) + 1) % OUTFITS.length;
       localStorage.setItem("lvs-outfit", String(i));
       dressHero(rig, joints, OUTFITS[i]);
       if (window.showToast) window.showToast("Outfit: " + OUTFITS[i].name, 1400);
     };
+  }
+
+  /* The auto-rigger lets inner-thigh vertices catch the OPPOSITE leg's
+     bones when the legs stand close together, which tears the mesh as
+     soon as the legs scissor. Clamp leg weights to the leg's own side.
+     Bone order: 9/10 = +x thigh/shin, 11/12 = −x thigh/shin. */
+  function fixLegWeights(rig, j) {
+    rig.root.traverse(function (o) {
+      if (!o.isSkinnedMesh || o.userData.isCloth) return;
+      var pos = o.geometry.attributes.position;
+      var si = o.geometry.attributes.skinIndex, sw = o.geometry.attributes.skinWeight;
+      if (!si || !sw) return;
+      var legY = j.hips[1] + 0.05;
+      var getW = [sw.getX.bind(sw), sw.getY.bind(sw), sw.getZ.bind(sw), sw.getW.bind(sw)];
+      var setWf = [sw.setX.bind(sw), sw.setY.bind(sw), sw.setZ.bind(sw), sw.setW.bind(sw)];
+      var getI = [si.getX.bind(si), si.getY.bind(si), si.getZ.bind(si), si.getW.bind(si)];
+      for (var i = 0; i < pos.count; i++) {
+        if (pos.getY(i) > legY) continue;
+        var x = pos.getX(i);
+        var a, b;
+        if (x > 0.015) { a = 11; b = 12; }
+        else if (x < -0.015) { a = 9; b = 10; }
+        else continue;
+        var tot = 0, k, bi;
+        for (k = 0; k < 4; k++) {
+          bi = getI[k](i);
+          if (bi === a || bi === b) setWf[k](i, 0);
+          tot += getW[k](i);
+        }
+        if (tot < 1e-5) { si.setX(i, 0); setWf[0](i, 1); tot = 1; }
+        for (k = 0; k < 4; k++) setWf[k](i, getW[k](i) / tot);
+      }
+      si.needsUpdate = true; sw.needsUpdate = true;
+    });
   }
 
   /* The bundled hero: a realistic scanned character (assets/hero.glb),
@@ -159,6 +193,7 @@ LVS.Main = (function () {
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
+      fixLegWeights(rig, joints); // clothes share these attributes, so fix first
       var oi = parseInt(localStorage.getItem("lvs-outfit") || "0", 10) % OUTFITS.length;
       dressHero(rig, joints, OUTFITS[oi]);
       rig.root.scale.setScalar(0.97); // normalised 1.75 → ~1.70 m
