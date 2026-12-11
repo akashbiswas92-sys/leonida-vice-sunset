@@ -18,13 +18,24 @@ LVS.Main = (function () {
     p.joints = data.joints; p.extraBones = data.extraBones || [];
     p.coreImpact = data.coreImpact || {}; p.coreEdits = data.coreEdits || {};
     p.restPose = data.restPose || {}; p.flipped = !!data.flipped;
+    var isCustom = !p.rig.isProcedural;
+    // Every install path (first load, Re-Rig, Rest Pose, Flip, Rig Studio
+    // save) hands us a freshly built rig: repair leg weights, dress it in
+    // the current outfit and restore the hero's height each time.
+    if (isCustom && p.joints) {
+      fixLegWeights(p.rig, p.joints); // clothes share these attributes, so fix first
+      var o = currentOutfit();
+      if (o) dressHero(p.rig, p.joints, o);
+      var sc = p.customSrc && p.customSrc.userData.heroScale;
+      if (sc) p.rig.root.scale.setScalar(sc);
+    }
     p.root.position.set(p.x, p.y, p.z);
     p.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.castShadow = true; });
     st.scene.add(p.root);
-    var isCustom = !p.rig.isProcedural;
     ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
+    updateOutfitButton();
   }
 
   /* Swap the default hero for a realistic civilian from the loaded pool.
@@ -54,14 +65,44 @@ LVS.Main = (function () {
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
   }
 
-  /* Wardrobe for the scanned hero. Each outfit regenerates the cloth
-     layers, so styles (sleeve length, shorts vs trousers) change too. */
+  /* Wardrobe. Each outfit regenerates the cloth layers, so the cut
+     (sleeve length, shorts vs trousers, skirt hem) changes too.
+     skirt.hem: 0 = at the knee, 1 = at the hips (negative = below knee). */
   var OUTFITS = [
-    { name: "Blue casual", shirt: 0x3b6ea5, pants: 0x32394a, shoes: 0x27221e, sleeve: 0.16, pantLen: 1.0 },
-    { name: "Sport",       shirt: 0xe8e4da, pants: 0x23272c, shoes: 0xd8d6ce, sleeve: 0.09, pantLen: 0.45 },
-    { name: "All black",   shirt: 0x191a1e, pants: 0x111216, shoes: 0x0d0e10, sleeve: 0.30, pantLen: 1.0 },
-    { name: "Sunset",      shirt: 0xc4503a, pants: 0xd9d4c8, shoes: 0x8a5a34, sleeve: 0.16, pantLen: 1.0 }
+    { name: "Blue casual",  shirt: 0x3b6ea5, pants: 0x32394a, shoes: 0x27221e, sleeve: 0.16, pantLen: 1.0 },
+    { name: "Summer dress", shirt: 0xd9a23a, pants: 0xb7832c, shoes: 0x9a6a3e, sleeve: 0.05, pantLen: 0.12,
+      skirt: { color: 0xd9a23a, hem: -0.08, flare: 1.35 } },
+    { name: "Kurti",        shirt: 0x8c2a4a, pants: 0xe9e2d0, shoes: 0x6e4a2e, sleeve: 0.22, pantLen: 1.0,
+      skirt: { color: 0x8c2a4a, hem: 0.35, flare: 1.15 } },
+    { name: "Sport",        shirt: 0xe8e4da, pants: 0x23272c, shoes: 0xd8d6ce, sleeve: 0.09, pantLen: 0.45 },
+    { name: "All black",    shirt: 0x191a1e, pants: 0x111216, shoes: 0x0d0e10, sleeve: 0.30, pantLen: 1.0 },
+    { name: "Sunset",       shirt: 0xc4503a, pants: 0xd9d4c8, shoes: 0x8a5a34, sleeve: 0.16, pantLen: 1.0 }
   ];
+
+  /* The bundled hero is a bare base body, so it is always dressed.
+     A model the player loads keeps its own clothes until they pick an
+     outfit ("Original" is part of its cycle). */
+  function isBaseBody() {
+    var src = LVS.State.state.player.customSrc;
+    return !!(src && src.userData.baseBody);
+  }
+  function outfitKey() { return isBaseBody() ? "lvs-outfit" : "lvs-outfit-custom"; }
+  function outfitIndex() {
+    var raw = localStorage.getItem(outfitKey());
+    var i = raw === null ? (isBaseBody() ? 0 : -1) : parseInt(raw, 10);
+    if (isNaN(i) || i >= OUTFITS.length || (i < 0 && isBaseBody())) i = isBaseBody() ? 0 : -1;
+    return i;
+  }
+  function currentOutfit() { var i = outfitIndex(); return i >= 0 ? OUTFITS[i] : null; }
+
+  function removeCloth(rig) {
+    if (!rig._cloth) { rig._cloth = []; return; }
+    rig._cloth.forEach(function (c) {
+      if (c.parent) c.parent.remove(c);
+      c.geometry.dispose(); c.material.dispose();
+    });
+    rig._cloth = [];
+  }
 
   /* The scanned hero is an unclothed base body: dress it in clothing
      cloned from its own skinned surface (same weights, puffed out along
@@ -73,13 +114,7 @@ LVS.Main = (function () {
       if (o.isSkinnedMesh && !o.userData.isCloth && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
     });
     if (!body) return;
-    if (rig._cloth) {
-      rig._cloth.forEach(function (c) {
-        if (c.parent) c.parent.remove(c);
-        c.geometry.dispose(); c.material.dispose();
-      });
-    }
-    rig._cloth = [];
+    removeCloth(rig);
     var geo = body.geometry;
     if (!geo.attributes.normal) geo.computeVertexNormals();
     var pos = geo.attributes.position, nrm = geo.attributes.normal;
@@ -122,30 +157,96 @@ LVS.Main = (function () {
       rig._cloth.push(cloth);
     }
     layer(shirt, outfit.shirt, 0.034); // top, loose fit
-    layer(pants, outfit.pants, 0.022); // bottoms
+    if (outfit.pants !== undefined && outfit.pantLen > 0) layer(pants, outfit.pants, 0.022); // bottoms
     layer(shoes, outfit.shoes, 0.014); // shoes
+    if (outfit.skirt) skirtLayer(outfit.skirt);
+
+    /* A skirt can't be cloned from the body surface (it would split
+       around each leg), so build a flared lathe from waist to hem and
+       skin it: the waist follows the hips, the hem follows each thigh
+       by side, so it swings with the stride instead of the legs poking
+       through. */
+    function skirtLayer(sk) {
+      var cx = j.hips[0], cz = j.hips[2];
+      var waistY = hipsY + 0.12, kneeY = (j.knL[1] + j.knR[1]) * 0.5;
+      var hemY = kneeY + (hipsY - kneeY) * sk.hem;
+      // measure the body around the hips so the waistband hugs it
+      var rx = 0.12, rz = 0.09;
+      for (var i = 0; i < pos.count; i++) {
+        var y = pos.getY(i);
+        if (y < hipsY - 0.10 || y > waistY + 0.02) continue;
+        var dx = Math.abs(pos.getX(i) - cx), dz = Math.abs(pos.getZ(i) - cz);
+        if (dx > 0.35 || dz > 0.30) continue; // skip hands hanging alongside
+        if (dx > rx) rx = dx;
+        if (dz > rz) rz = dz;
+      }
+      rx += 0.02; rz += 0.025;
+      var rings = 10, segs = 32, P = [], SI = [], SW = [], I = [];
+      for (var r = 0; r <= rings; r++) {
+        var t = r / rings, y2 = waistY + (hemY - waistY) * t;
+        var grow = 1 + (sk.flare - 1) * t * t; // bell-shaped flare
+        for (var s2 = 0; s2 <= segs; s2++) {
+          var a = (s2 / segs) * Math.PI * 2, sx = Math.cos(a), sz = Math.sin(a);
+          P.push(cx + sx * rx * grow, y2, cz + sz * rz * grow);
+          // waist → hips bone; lower down blend into the thigh on that side
+          var thigh = sx >= 0 ? 9 : 11, side = Math.min(1, Math.abs(sx) * 1.6);
+          var wl = t * t * 0.85 * side;
+          SI.push(0, thigh, 0, 0); SW.push(1 - wl, wl, 0, 0);
+        }
+      }
+      for (var r2 = 0; r2 < rings; r2++) for (var s3 = 0; s3 < segs; s3++) {
+        var a0 = r2 * (segs + 1) + s3, b0 = a0 + segs + 1;
+        I.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4));
+      g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      var m = new THREE.MeshStandardMaterial({ color: sk.color, roughness: 0.82, side: THREE.DoubleSide });
+      m.skinning = true;
+      var cloth = new THREE.SkinnedMesh(g, m);
+      cloth.userData.isCloth = true;
+      cloth.castShadow = true;
+      cloth.frustumCulled = false;
+      body.parent.add(cloth);
+      cloth.bind(body.skeleton, body.bindMatrix);
+      rig._cloth.push(cloth);
+    }
   }
 
   /* Floating wardrobe button (its own layer — the HUD rows are covered
-     by an invisible Rig Studio tab that swallows clicks). */
-  function addOutfitButton(rig, joints) {
+     by an invisible Rig Studio tab that swallows clicks). It always acts
+     on the rig that is live at click time, so a Re-Rig / Rest Pose /
+     Flip never leaves it pointing at a discarded rig. */
+  function updateOutfitButton() {
+    var p = LVS.State.state.player;
+    var dressable = !!(p.rig && !p.rig.isProcedural && p.joints);
     var btn = document.getElementById("btn-outfit");
     if (!btn) {
+      if (!dressable) return;
       btn = document.createElement("button");
       btn.id = "btn-outfit";
       btn.type = "button";
+      btn.textContent = "👗 Outfit";
       btn.style.cssText = "position:fixed;top:150px;right:12px;z-index:2000;" +
         "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
         "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
+      btn.onclick = cycleOutfit;
       document.body.appendChild(btn);
     }
-    btn.textContent = "👗 Outfit";
-    btn.onclick = function () {
-      var i = (parseInt(localStorage.getItem("lvs-outfit") || "0", 10) + 1) % OUTFITS.length;
-      localStorage.setItem("lvs-outfit", String(i));
-      dressHero(rig, joints, OUTFITS[i]);
-      if (window.showToast) window.showToast("Outfit: " + OUTFITS[i].name, 1400);
-    };
+    btn.style.display = dressable ? "" : "none";
+  }
+
+  function cycleOutfit() {
+    var p = LVS.State.state.player;
+    if (!p.rig || p.rig.isProcedural || !p.joints) return;
+    var lo = isBaseBody() ? 0 : -1, n = OUTFITS.length - lo;
+    var i = ((outfitIndex() - lo + 1) % n) + lo;
+    localStorage.setItem(outfitKey(), String(i));
+    if (i < 0) removeCloth(p.rig); else dressHero(p.rig, p.joints, OUTFITS[i]);
+    if (window.showToast) window.showToast("Outfit: " + (i < 0 ? "Original" : OUTFITS[i].name), 1400);
   }
 
   /* The auto-rigger lets inner-thigh vertices catch the OPPOSITE leg's
@@ -192,13 +293,11 @@ LVS.Main = (function () {
       if (p.customSrc) { LVS.Character.disposeObject(src); return; } // user already loaded their own
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
+      src.userData.baseBody = true;   // bare scan: always wear an outfit
+      src.userData.heroScale = 0.97;  // normalised 1.75 → ~1.70 m
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
-      fixLegWeights(rig, joints); // clothes share these attributes, so fix first
-      var oi = parseInt(localStorage.getItem("lvs-outfit") || "0", 10) % OUTFITS.length;
-      dressHero(rig, joints, OUTFITS[oi]);
-      rig.root.scale.setScalar(0.97); // normalised 1.75 → ~1.70 m
+      // installRig fixes leg weights, dresses and scales every rig it gets
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
-      addOutfitButton(rig, joints);
     }).catch(function (err) {
       if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
     });
