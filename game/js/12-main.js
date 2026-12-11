@@ -27,6 +27,24 @@ LVS.Main = (function () {
     });
   }
 
+  /* Swap the default hero for a realistic civilian from the loaded pool.
+     A custom character the player loaded always takes priority. */
+  function upgradeHero() {
+    var st = LVS.State.state, p = st.player;
+    if (p.customSrc) return;
+    if (p.rig && !p.rig.isProcedural) return;
+    var h = LVS.Pedestrians.cloneHero();
+    if (p.root) st.scene.remove(p.root);
+    p.rig = null;
+    p.root = h.root;
+    p.humanRig = h;
+    if (h.actions.idle) { h.actions.idle.play(); h.current = "idle"; }
+    p.root.position.set(p.x, p.y, p.z);
+    p.root.rotation.y = p.yaw;
+    p.root.visible = !p.inVehicle;
+    st.scene.add(p.root);
+  }
+
   function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
   function openMoCap(rm) { ensureMoCapStudio().open(rm || "game"); }
 
@@ -171,22 +189,8 @@ LVS.Main = (function () {
     LVS.Pedestrians.build(st.scene, st);
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
 
-    // upgrade the default hero to a realistic skinned human once it loads
-    // (a custom character the player loaded always takes priority)
-    LVS.ensureHumanModel().then(function () {
-      var p = st.player;
-      if (!p.rig || !p.rig.isProcedural || p.humanRig || p.customSrc) return;
-      var h = LVS.Pedestrians.cloneHuman(0xffffff, 1.0);
-      if (p.root) st.scene.remove(p.root);
-      p.rig = null;
-      p.root = h.root;
-      p.humanRig = h;
-      if (h.actions.idle) { h.actions.idle.play(); h.current = "idle"; }
-      p.root.position.set(p.x, p.y, p.z);
-      p.root.rotation.y = p.yaw;
-      p.root.visible = !p.inVehicle;
-      st.scene.add(p.root);
-    }).catch(function () { /* offline: procedural hero remains */ });
+    // the character pool upgrade (LVS.Pedestrians) calls upgradeHero()
+    // once realistic civilians are loaded
 
     LVS.Controls.init({
       onOpenUrl: function () { window.openUrlModal(); },
@@ -269,7 +273,7 @@ LVS.Main = (function () {
     requestAnimationFrame(animate);
   }
 
-  return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap };
+  return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero };
 })();
 
 if (document.readyState === "loading") {

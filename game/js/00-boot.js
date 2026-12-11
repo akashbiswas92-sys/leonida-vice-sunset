@@ -178,6 +178,25 @@ LVS.ensureHumanModel = function () {
   return LVS._humanPromise;
 };
 
+/* FBXLoader (+ fflate) for the Mixamo character library. */
+LVS.ensureFBXLoader = function () {
+  if (window.THREE && THREE.FBXLoader) return Promise.resolve();
+  if (LVS._fbxPromise) return LVS._fbxPromise;
+  var cdns = [
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/",
+    "https://unpkg.com/three@0.128.0/examples/js/",
+    "https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/"
+  ];
+  function tryCdn(i) {
+    if (i >= cdns.length) return Promise.reject(new Error("FBXLoader mirrors failed"));
+    var p = window.fflate ? Promise.resolve() : loadScriptWithTimeout(cdns[i] + "libs/fflate.min.js", 12000);
+    return p.then(function () { return loadScriptWithTimeout(cdns[i] + "loaders/FBXLoader.js", 12000); })
+      .catch(function () { return tryCdn(i + 1); });
+  }
+  LVS._fbxPromise = tryCdn(0).catch(function (err) { LVS._fbxPromise = null; throw err; });
+  return LVS._fbxPromise;
+};
+
 window._bootThree = function (forceRetry) {
   if (window._engineReady && !forceRetry) return;
   raceThreeMirrors(!!forceRetry).then(
