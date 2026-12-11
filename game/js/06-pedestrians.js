@@ -204,7 +204,11 @@ LVS.Pedestrians = (function () {
         t.encoding = THREE.sRGBEncoding; cb(t);
       }, undefined, function () {});
     }
+    var strip = [];
     group.traverse(function (o) {
+      // The FBX files embed a studio AmbientLight; one per clone bleached
+      // the whole scene flat. Strip lights and cameras from the avatars.
+      if (o.isLight || o.isCamera) { strip.push(o); return; }
       // Children ship with a "Bip02" skeleton; unify to "Bip01" so the
       // shared clips bind (r128 binds unmatched tracks to the ROOT, which
       // spins the whole model and flattens it to the ground otherwise).
@@ -231,6 +235,7 @@ LVS.Pedestrians = (function () {
         m.needsUpdate = true;
       });
     });
+    strip.forEach(function (o) { if (o.parent) o.parent.remove(o); });
   }
 
   /* Load the vendored cast plus its shared animation clips. */
