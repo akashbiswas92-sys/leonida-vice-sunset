@@ -54,16 +54,68 @@ LVS.Main = (function () {
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
   }
 
+  /* The scanned hero is an unclothed base body: dress it in fitted
+     clothing cloned from its own skinned surface (same weights, puffed
+     out along the normals) so the clothes deform with every step. */
+  function dressHero(rig, j) {
+    var body = null;
+    rig.root.traverse(function (o) {
+      if (o.isSkinnedMesh && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
+    });
+    if (!body) return;
+    var geo = body.geometry;
+    if (!geo.attributes.normal) geo.computeVertexNormals();
+    var pos = geo.attributes.position, nrm = geo.attributes.normal;
+    var hipsY = j.hips[1], neckY = j.neck[1], ankY = j.ankL[1], shX = Math.abs(j.shL[0]);
+    function shirt(x, y) { return y >= hipsY + 0.10 && y <= neckY - 0.02 && Math.abs(x) <= shX + 0.16; }
+    function pants(x, y) { return y >= ankY + 0.02 && y < hipsY + 0.16 && Math.abs(x) <= shX + 0.18; }
+    function shoes(x, y) { return y < ankY + 0.03; }
+    function layer(test, color, puff) {
+      var idx = geo.index ? geo.index.array : null;
+      var triCount = idx ? idx.length / 3 : pos.count / 3;
+      var keep = [];
+      for (var t = 0; t < triCount; t++) {
+        var a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+        if (test(pos.getX(a), pos.getY(a)) && test(pos.getX(b), pos.getY(b)) && test(pos.getX(c), pos.getY(c))) keep.push(a, b, c);
+      }
+      if (!keep.length) return;
+      var puffed = new Float32Array(pos.count * 3);
+      for (var i = 0; i < pos.count; i++) {
+        puffed[i * 3] = pos.getX(i) + nrm.getX(i) * puff;
+        puffed[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * puff;
+        puffed[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * puff;
+      }
+      var g = new THREE.BufferGeometry();
+      g.setAttribute("position", new THREE.BufferAttribute(puffed, 3));
+      g.setAttribute("normal", nrm);
+      g.setAttribute("skinIndex", geo.attributes.skinIndex);
+      g.setAttribute("skinWeight", geo.attributes.skinWeight);
+      g.setIndex(keep);
+      var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.88 });
+      m.skinning = true;
+      var cloth = new THREE.SkinnedMesh(g, m);
+      cloth.castShadow = true;
+      cloth.frustumCulled = false;
+      body.parent.add(cloth);
+      cloth.bind(body.skeleton, body.bindMatrix);
+    }
+    layer(shirt, 0x3b6ea5, 0.013); // blue tee
+    layer(pants, 0x32394a, 0.011); // dark jeans
+    layer(shoes, 0x27221e, 0.012); // shoes
+  }
+
   /* The bundled hero: a realistic scanned character (assets/hero.glb),
      auto-rigged headlessly through the same pipeline as "Load 3D". */
   function loadDefaultHero() {
     var st = LVS.State.state;
-    LVS.Character.loadFromUrl("assets/hero.glb").then(function (src) {
+    var heroUrl = location.origin + location.pathname.replace(/[^\/]*$/, "") + "assets/hero.glb";
+    LVS.Character.loadFromUrl(heroUrl).then(function (src) {
       var p = st.player;
       if (p.customSrc) { LVS.Character.disposeObject(src); return; } // user already loaded their own
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
+      dressHero(rig, joints);
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
     }).catch(function (err) {
       if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
