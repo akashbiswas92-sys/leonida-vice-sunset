@@ -36,7 +36,8 @@ js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
 js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
                       rickshaws, bus; AI traffic, police chase, helicopter
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
-js/06-pedestrians.js  ambient pedestrians with walk cycles
+js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
+js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
@@ -160,3 +161,39 @@ placeholder stays.
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.
+
+## Self-learning NPCs (`js/06b-minds.js`)
+
+Every walker has five needs (hunger, thirst, rest, social, fun) that grow
+over time, a persistent personality (how much each need matters, curiosity,
+bravery), a name and a memory. They act on their most pressing need, walking
+real routes: along the footpaths, across the road at the divider gaps
+(waiting at the kerb and again at the divider), and through the sea-wall gaps
+to the beach.
+
+What they learn, from what actually happens to them:
+
+- **Which places are good.** Per need, a value for each place they have
+  tried (reward = need satisfied − walking time − waiting − danger), updated
+  after every visit. Places have hidden qualities that drift every 90 s;
+  shuttered shops and unattended stalls give nothing; crowding dilutes
+  service. Untried places look promising in proportion to curiosity.
+- **Road sense.** How big a gap in traffic they wait for. A near miss (a car
+  brushing past while they are in a lane) makes them more cautious and marks
+  that crossing as scary, so they detour to others; uneventful crossings
+  after long waits make them bolder again. Cars brake for people ahead in
+  their lane, but late.
+- **Trust in the player.** Nearly running someone over or shoving them lowers
+  it; standing calmly near them raises it. People who distrust you, or see
+  you while you are wanted, keep their distance or flee.
+- **From each other.** People with a social need seek out someone to chat
+  with; afterwards both take on what the other knew about places and
+  dangerous crossings ("Heard from Priya that Chai stall #8 is good").
+- **Police** patrol where they have seen incidents and chase you on foot when
+  you are wanted.
+
+Minds are saved in `localStorage` (`lvs-minds-v1`) every 15 s and on leaving,
+so the city keeps learning across visits. Thought bubbles show what nearby
+people intend; the **🧠 Minds** panel shows everyone's needs, goal, trust,
+caution, favourite place, feared crossings and latest memory, and has a
+**Forget all** button. Vendors earn from their customers (shown in the panel).

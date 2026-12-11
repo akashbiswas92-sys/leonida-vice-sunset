@@ -448,6 +448,7 @@ LVS.Main = (function () {
     // takes priority over both once it finishes rigging
     loadDefaultHero();
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
+    if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
     LVS.Controls.init({
       onOpenUrl: function () { window.openUrlModal(); },
@@ -517,6 +518,7 @@ LVS.Main = (function () {
           updatePlayer(dt);
           LVS.Vehicles.update(dt, st);
           LVS.Pedestrians.update(dt, st);
+          if (LVS.Minds) LVS.Minds.update(dt);
           LVS.World.update(dt, st);
           updateCamera();
           LVS.Controls.renderMinimap();

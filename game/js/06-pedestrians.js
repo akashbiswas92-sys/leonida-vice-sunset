@@ -369,6 +369,8 @@ LVS.Pedestrians = (function () {
           : kid ? kids[i % kids.length] : adults[i % adults.length];
         var scale = kid || cop ? 1.0 : (old ? 0.95 : 0.97 + (i % 4) * 0.025);
         if (cop) p.spd = 0.9; // patrol pace
+        p.role = cop ? "police" : kid ? "kid" : old ? "elder" : (p.kind === "vendor" ? "vendor" : "adult");
+        p.entryG = entry.g;
         var h = cloneFromEntry(entry, 0, scale, 0);
         h.root.scale.x = h.root.scale.z = 0.97 + ((i * 7) % 5) * 0.015; // body build
         if (kid) p.spd = 1.0 + (i % 3) * 0.2;
@@ -383,6 +385,7 @@ LVS.Pedestrians = (function () {
           if (p.kind === "walk") act.timeScale = p.spd / (kid ? 1.0 : 1.4);
           act.play();
           act.time = Math.random() * act.getClip().duration;
+          h.current = act === h.actions.walk ? "walk" : "idle";
         }
         groundFeet(h);
       });
@@ -470,6 +473,21 @@ LVS.Pedestrians = (function () {
     upgradeCrowd(scene, st);
   }
 
+  /* Blend between idle / walk / run, keeping the stride matched to speed. */
+  function setAnim(h, name, speed) {
+    var a = h.actions[name] || h.actions.walk || h.actions.idle;
+    if (!a) return;
+    if (h.current !== name) {
+      var prev = h.current ? h.actions[h.current] : null;
+      a.reset(); a.play();
+      if (prev && prev !== a) a.crossFadeFrom(prev, 0.3, false);
+      h.current = name;
+    }
+    if (name === "walk") a.timeScale = Math.max(0.5, Math.min(1.6, speed / 1.4));
+    else if (name === "run") a.timeScale = Math.max(0.7, Math.min(1.4, speed / 3.0));
+    else a.timeScale = 1;
+  }
+
   function update(dt, st) {
     var PH = LVS.Physics;
     var inCar = !!st.player.inVehicle;
@@ -482,9 +500,17 @@ LVS.Pedestrians = (function () {
       p = st.peds[i];
 
       if (p.kind === "walk") {
-        p.z += p.dir * p.spd * dt;
-        if (p.z > 162) { p.z = 162; p.dir = -1; }
-        if (p.z < -162) { p.z = -162; p.dir = 1; }
+        // a mind (LVS.Minds) decides where to go; otherwise pace the footpath
+        var minded = !!(LVS.Minds && LVS.Minds.think(p, i, dt));
+        if (minded) {
+          p.x += p.vx * dt; p.z += p.vz * dt;
+          p.x = Math.max(-15.4, Math.min(50, p.x));
+          p.z = Math.max(-165, Math.min(165, p.z));
+        } else {
+          p.z += p.dir * p.spd * dt;
+          if (p.z > 162) { p.z = 162; p.dir = -1; }
+          if (p.z < -162) { p.z = -162; p.dir = 1; }
+        }
 
         // collide with the world (stalls, trees, bus stop, walls…)
         var rs = PH.resolveCircle(p.x, p.z, p.r);
@@ -505,17 +531,27 @@ LVS.Pedestrians = (function () {
           var so = PH.separate(p.x, p.z, p.r, q.x, q.z, q.r);
           if (so) { p.x = so.x; p.z = so.z; }
         }
-        // drift back to the footpath after being pushed
-        var home = p.x < 0 ? -12.2 : 12.0;
-        p.x += (home - p.x) * dt * 0.25;
+        // drift back to the footpath after being pushed (mindless pacing only)
+        if (!minded) {
+          var home = p.x < 0 ? -12.2 : 12.0;
+          p.x += (home - p.x) * dt * 0.25;
+        }
 
         var gy = PH.groundY(p.x, p.z);
         p.mesh.position.x = p.x;
         p.mesh.position.y = gy;
         p.mesh.position.z = p.z;
-        p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
+        if (minded) {
+          // turn smoothly toward where the mind is looking
+          var dy = p.mind.face - p.mesh.rotation.y;
+          dy = Math.atan2(Math.sin(dy), Math.cos(dy));
+          p.mesh.rotation.y += dy * Math.min(1, dt * 8);
+          if (p.human) setAnim(p.human, p.mind.anim, Math.hypot(p.vx, p.vz));
+        } else {
+          p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
+        }
 
-        if (p.rig) {
+        if (p.rig && (!minded || p.vx * p.vx + p.vz * p.vz > 0.04)) {
           // fallback procedural walk cycle with knee/elbow articulation
           t = st.elapsed * p.spd * 3.8 + p.phase;
           s = Math.sin(t);
