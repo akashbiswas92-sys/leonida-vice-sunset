@@ -167,8 +167,8 @@ LVS.Pedestrians = (function () {
     { key: "female8", dir: "Female_Adult_08", g: "f", h: 1.68 },
     { key: "boy",     dir: "Male_Child_01",   g: "m", h: 1.24, kid: true },
     { key: "girl",    dir: "Female_Child_02", g: "f", h: 1.18, kid: true },
-    { key: "copm",    dir: "Police_Male_01",   g: "m", h: 1.82, police: true },
-    { key: "copf",    dir: "Police_Female_01", g: "f", h: 1.70, police: true }
+    { key: "copm",    dir: "Police_Male_01", g: "m", h: 1.82, police: true },
+    { key: "cop2",    dir: "Police_Male_05", g: "m", h: 1.79, police: true }
   ];
   var ANIM_FILES = {
     m: { walk: "m_walk_neutral.fbx", run: "m_walk_fast_01.fbx", idle: "m_idle_breathe_01.fbx" },
