@@ -191,10 +191,9 @@ LVS.Pedestrians = (function () {
             qv.push(tmpQ.x, tmpQ.y, tmpQ.z, tmpQ.w);
           }
           tracks.push(new THREE.QuaternionKeyframeTrack(tr.name, times, qv));
-        } else if (/\.position$/.test(tr.name)) {
-          var sv = [];
-          for (k = 0; k < tr.values.length; k++) sv.push(tr.values[k] * ratio);
-          tracks.push(new THREE.VectorKeyframeTrack(tr.name, times, sv));
+        } else if (/\.(position|scale)$/.test(tr.name)) {
+          // drop: foreign bone offsets would force the donor's limb
+          // proportions onto this body (stretched legs, floating feet)
         } else tracks.push(tr);
       });
       entry.extra[n] = new THREE.AnimationClip("rt_" + clip.name, clip.duration, tracks);
@@ -341,6 +340,18 @@ LVS.Pedestrians = (function () {
     return { root: wrapper, mixer: mixer, actions: actions, current: null };
   }
 
+  /* After the pose is applied, shift the model so its lowest bone (toe)
+     sits on the ground — fixes floating/sunken characters of any build. */
+  function groundFeet(h) {
+    h.mixer.update(0.016);
+    h.root.updateMatrixWorld(true);
+    var v = new THREE.Vector3(), min = Infinity;
+    h.root.traverse(function (o) { if (o.isBone) { o.getWorldPosition(v); if (v.y < min) min = v.y; } });
+    if (isFinite(min) && h.root.children[0]) {
+      h.root.children[0].position.y -= (min - h.root.position.y) - 0.015;
+    }
+  }
+
   /* Fallback figure (offline): the soldier. */
   function cloneHuman(tint, scaleMul) {
     return cloneFromEntry(soldierEntry(), tint, scaleMul, 0);
@@ -386,6 +397,7 @@ LVS.Pedestrians = (function () {
           act.play();
           act.time = Math.random() * act.getClip().duration;
         }
+        groundFeet(h);
       });
       // upgrade the player's figure to a civilian too
       if (LVS.Main && typeof LVS.Main.upgradeHero === "function") LVS.Main.upgradeHero();
@@ -536,5 +548,5 @@ LVS.Pedestrians = (function () {
     }
   }
 
-  return { build: build, update: update, cloneHuman: cloneHuman, cloneHero: cloneHero };
+  return { build: build, update: update, cloneHuman: cloneHuman, cloneHero: cloneHero, groundFeet: groundFeet };
 })();

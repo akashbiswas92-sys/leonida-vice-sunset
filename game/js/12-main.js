@@ -43,6 +43,7 @@ LVS.Main = (function () {
     p.root.rotation.y = p.yaw;
     p.root.visible = !p.inVehicle;
     st.scene.add(p.root);
+    LVS.Pedestrians.groundFeet(h);
   }
 
   function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
