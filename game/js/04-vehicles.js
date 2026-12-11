@@ -40,182 +40,444 @@ LVS.Vehicles = (function () {
     return t;
   }
 
+  /* ---------- shared materials ---------- */
   function ensureShared() {
-    if (sg) return;
-    sg = {
-      tire: new THREE.CylinderGeometry(0.34, 0.34, 0.26, 14),
-      rim: new THREE.CylinderGeometry(0.19, 0.19, 0.27, 10),
-      unit: new THREE.BoxGeometry(1, 1, 1),
-      lightF: new THREE.BoxGeometry(0.42, 0.14, 0.06),
-      lightR: new THREE.BoxGeometry(0.46, 0.12, 0.06),
-      lb: new THREE.BoxGeometry(0.5, 0.16, 0.26),
-      plate: new THREE.PlaneGeometry(0.52, 0.14)
-    };
+    if (sm) return;
+    sg = { wheels: {} };
     sm = {
-      glass: new THREE.MeshStandardMaterial({ color: 0x18222e, roughness: 0.08, metalness: 0.9 }),
-      tire: new THREE.MeshStandardMaterial({ color: 0x15151a, roughness: 0.95 }),
-      rim: new THREE.MeshStandardMaterial({ color: 0xc9ccd6, roughness: 0.25, metalness: 1.0 }),
-      chrome: new THREE.MeshStandardMaterial({ color: 0xd8dde8, roughness: 0.15, metalness: 1.0 }),
-      black: new THREE.MeshStandardMaterial({ color: 0x14161a, roughness: 0.6 }),
-      headlight: new THREE.MeshStandardMaterial({ color: 0xf8f8f2, emissive: 0xcfd4d8, emissiveIntensity: 0.35 }),
-      taillight: new THREE.MeshStandardMaterial({ color: 0x8a1420, emissive: 0xc0252f, emissiveIntensity: 0.7 }),
+      glass: new THREE.MeshStandardMaterial({ color: 0x04070a, metalness: 0.35, roughness: 0.04, envMapIntensity: 0.9 }), // tinted glass
+      tire: new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness: 0.96, envMapIntensity: 0.4 }),
+      rim: new THREE.MeshStandardMaterial({ color: 0xc4c8cf, roughness: 0.22, metalness: 1.0 }),
+      rimDark: new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.3, metalness: 0.9 }),
+      disc: new THREE.MeshStandardMaterial({ color: 0x6a6a6e, roughness: 0.45, metalness: 0.8 }),
+      chrome: new THREE.MeshStandardMaterial({ color: 0xe2e6ee, roughness: 0.08, metalness: 1.0 }),
+      black: new THREE.MeshStandardMaterial({ color: 0x0f1013, roughness: 0.55 }),
+      trim: new THREE.MeshStandardMaterial({ color: 0x141518, roughness: 0.35, metalness: 0.2 }),
+      liner: new THREE.MeshStandardMaterial({ color: 0x0a0a0b, roughness: 1, side: THREE.DoubleSide }),
+      headlight: new THREE.MeshPhysicalMaterial({ color: 0xeef3f8, emissive: 0xdfe8f2, emissiveIntensity: 0.35, metalness: 0.6, roughness: 0.05, clearcoat: 1 }),
+      drl: new THREE.MeshStandardMaterial({ color: 0xffffff, emissive: 0xf4f8ff, emissiveIntensity: 1.4 }),
+      taillight: new THREE.MeshPhysicalMaterial({ color: 0x7a0c14, emissive: 0xb01822, emissiveIntensity: 0.55, roughness: 0.08, clearcoat: 1 }),
+      indicator: new THREE.MeshStandardMaterial({ color: 0xd88a1a, emissive: 0x8a4a00, emissiveIntensity: 0.4, roughness: 0.2 }),
       red: new THREE.MeshStandardMaterial({ color: 0xff2244, emissive: 0xff2244, emissiveIntensity: 2.4 }),
       blue: new THREE.MeshStandardMaterial({ color: 0x2299ff, emissive: 0x2299ff, emissiveIntensity: 2.4 }),
-      stripe: new THREE.MeshStandardMaterial({ map: policeStripeTexture(), roughness: 0.55 }),
-      plate: new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.7 }),
-      busRed: new THREE.MeshStandardMaterial({ color: 0xb02a20, roughness: 0.45, metalness: 0.3 }),
-      autoYellow: new THREE.MeshStandardMaterial({ color: 0xe8b40f, roughness: 0.5, metalness: 0.2 }),
-      autoBlack: new THREE.MeshStandardMaterial({ color: 0x1c1d20, roughness: 0.8 }),
-      taxiBlack: new THREE.MeshStandardMaterial({ color: 0x17181c, roughness: 0.35, metalness: 0.5 }),
-      taxiYellow: new THREE.MeshStandardMaterial({ color: 0xe8c020, roughness: 0.4, metalness: 0.3 })
+      lensOff: new THREE.MeshStandardMaterial({ color: 0x9aa3ad, roughness: 0.15, metalness: 0.3, transparent: true, opacity: 0.85 }),
+      stripe: new THREE.MeshStandardMaterial({ map: policeStripeTexture(), roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }),
+      plate: new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.5 }),
+      seat: new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.9 }),
+      shadow: new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, depthWrite: false, opacity: 0.85 })
     };
   }
 
-  function paint(color) {
-    return new THREE.MeshStandardMaterial({ color: color, roughness: 0.28, metalness: 0.5 });
+  /* Factory clear-coat paint: base metal flake under a glossy lacquer. */
+  function paint(color, metallic) {
+    var light = new THREE.Color(color).getHSL({}).l > 0.75;
+    return new THREE.MeshPhysicalMaterial({
+      color: color, metalness: metallic === undefined ? (light ? 0.1 : 0.45) : metallic,
+      roughness: light ? 0.4 : 0.34, clearcoat: 0.8, clearcoatRoughness: 0.06, envMapIntensity: 0.8
+    });
   }
 
-  function addWheels(g, positions, scale) {
+  function contactShadowTexture() {
+    var c = makeCanvas(128, 128), ctx = c.getContext("2d");
+    var g = ctx.createRadialGradient(64, 64, 8, 64, 64, 64);
+    g.addColorStop(0, "rgba(0,0,0,0.75)");
+    g.addColorStop(0.55, "rgba(0,0,0,0.45)");
+    g.addColorStop(1, "rgba(0,0,0,0)");
+    ctx.fillStyle = g; ctx.fillRect(0, 0, 128, 128);
+    return new THREE.CanvasTexture(c);
+  }
+
+  /* ---------- profile curves ---------- */
+  // Catmull-Rom through [z, value] keys, clamped at the ends
+  function curve(keys) {
+    return function (z) {
+      if (z <= keys[0][0]) return keys[0][1];
+      var n = keys.length;
+      if (z >= keys[n - 1][0]) return keys[n - 1][1];
+      var i = 0;
+      while (i < n - 2 && z > keys[i + 1][0]) i++;
+      var p0 = keys[Math.max(0, i - 1)][1], p1 = keys[i][1], p2 = keys[i + 1][1], p3 = keys[Math.min(n - 1, i + 2)][1];
+      var t = (z - keys[i][0]) / (keys[i + 1][0] - keys[i][0]), t2 = t * t, t3 = t2 * t;
+      return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3);
+    };
+  }
+
+  function sgnPow(v, e) { return (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), e); }
+
+  /* Sweep a rounded cross-section along z. section(z) returns
+     {b: bottom y, t: top y, wb: half-width at bottom, wt: half-width at
+     top, n: squareness}. Closed with flat caps at both ends. */
+  function loft(z0, z1, steps, section, ring) {
+    ring = ring || 28;
+    var pos = [], idx = [];
+    for (var s = 0; s <= steps; s++) {
+      // denser stations near the ends, where the shape turns fastest
+      var u = s / steps, z = z0 + (z1 - z0) * (0.5 - 0.5 * Math.cos(u * Math.PI));
+      var c = section(z), cy = (c.b + c.t) / 2, hh = (c.t - c.b) / 2, e = 2 / (c.n || 5);
+      for (var r = 0; r <= ring; r++) {
+        // seam at the bottom, where nobody looks
+        var a = -Math.PI / 2 + (r / ring) * Math.PI * 2;
+        var y = cy + hh * sgnPow(Math.sin(a), e);
+        var k = (y - c.b) / Math.max(1e-4, c.t - c.b);
+        var w = c.wb + (c.wt - c.wb) * k;
+        pos.push(w * sgnPow(Math.cos(a), e), y, z);
+      }
+    }
+    var R = ring + 1;
+    for (var s2 = 0; s2 < steps; s2++) for (var r2 = 0; r2 < ring; r2++) {
+      var a0 = s2 * R + r2, b0 = a0 + R;
+      idx.push(a0, a0 + 1, b0, a0 + 1, b0 + 1, b0);
+    }
+    // end caps
+    [0, steps].forEach(function (s3, end) {
+      var base = s3 * R, cyc = 0, ccx = 0, czz = pos[base * 3 + 2];
+      for (var r3 = 0; r3 < ring; r3++) cyc += pos[(base + r3) * 3 + 1];
+      cyc /= ring;
+      var ci = pos.length / 3;
+      pos.push(ccx, cyc, czz);
+      for (var r4 = 0; r4 < ring; r4++) {
+        if (end) idx.push(ci, base + r4, base + r4 + 1);
+        else idx.push(ci, base + r4 + 1, base + r4);
+      }
+    });
+    var g = new THREE.BufferGeometry();
+    g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+    g.setIndex(idx);
+    g.computeVertexNormals();
+    return g;
+  }
+
+  function mesh(geo, mat, parent, shadow) {
+    var m = new THREE.Mesh(geo, mat);
+    if (shadow !== false) m.castShadow = true;
+    parent.add(m);
+    return m;
+  }
+
+  /* A slim box from p to q (pillars, struts). */
+  function strut(p, q, w, d, mat, parent) {
+    var a = new THREE.Vector3().fromArray(p), b = new THREE.Vector3().fromArray(q);
+    var len = a.distanceTo(b);
+    var m = new THREE.Mesh(new THREE.BoxGeometry(w, len, d), mat);
+    m.position.copy(a).add(b).multiplyScalar(0.5);
+    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+    m.castShadow = true;
+    parent.add(m);
+    return m;
+  }
+
+  function blob(mat, parent, x, y, z, sx, sy, sz) {
+    if (!sg.blob) sg.blob = new THREE.SphereGeometry(1, 16, 10);
+    var m = new THREE.Mesh(sg.blob, mat);
+    m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+    parent.add(m);
+    return m;
+  }
+
+  /* ---------- wheels: lathe-turned tyre, 5-spoke alloy, brake disc ---------- */
+  function wheelParts(R, width) {
+    var key = R + ":" + width;
+    if (sg.wheels[key]) return sg.wheels[key];
+    var rimR = R * 0.64, pts = [], i;
+    // tyre cross-section: tread band with rounded shoulders and sidewalls
+    for (i = 0; i <= 12; i++) {
+      var a = -Math.PI / 2 + (i / 12) * Math.PI;
+      pts.push(new THREE.Vector2(R - 0.035 + Math.cos(a) * 0.035, Math.sin(a) * width / 2 * 0.98));
+    }
+    var tread = pts.slice();
+    var lathe = [new THREE.Vector2(rimR, -width / 2 * 0.9)].concat(tread, [new THREE.Vector2(rimR, width / 2 * 0.9)]);
+    var tire = new THREE.LatheGeometry(lathe, 32);
+    tire.rotateZ(Math.PI / 2);
+    var barrel = new THREE.CylinderGeometry(rimR, rimR, width * 0.8, 24, 1, true);
+    barrel.rotateZ(Math.PI / 2);
+    var face = new THREE.CylinderGeometry(rimR * 0.98, rimR * 0.98, 0.02, 24);
+    face.rotateZ(Math.PI / 2);
+    var hub = new THREE.CylinderGeometry(rimR * 0.24, rimR * 0.26, 0.05, 12);
+    hub.rotateZ(Math.PI / 2);
+    var spoke = new THREE.BoxGeometry(0.035, rimR * 0.78, rimR * 0.2);
+    spoke.translate(0, rimR * 0.5, 0);
+    var disc = new THREE.CylinderGeometry(rimR * 0.82, rimR * 0.82, 0.025, 20);
+    disc.rotateZ(Math.PI / 2);
+    sg.wheels[key] = { tire: tire, barrel: barrel, face: face, hub: hub, spoke: spoke, disc: disc, rimR: rimR, width: width };
+    return sg.wheels[key];
+  }
+
+  function makeWheel(R, width, side, rimMat) {
+    var p = wheelParts(R, width), w = new THREE.Group();
+    var out = side * width * 0.36;
+    mesh(p.tire, sm.tire, w);
+    mesh(p.barrel, sm.disc, w, false);
+    var disc = mesh(p.disc, sm.disc, w, false); disc.position.x = -side * 0.02;
+    var face = mesh(p.face, sm.black, w, false); face.position.x = out - side * 0.03; // dark gaps between spokes
+    for (var i = 0; i < 5; i++) {
+      var sp = mesh(p.spoke, rimMat || sm.rim, w, false);
+      sp.position.x = out;
+      sp.rotation.x = (i / 5) * Math.PI * 2;
+    }
+    var hub = mesh(p.hub, rimMat || sm.rim, w, false); hub.position.x = out + side * 0.01;
+    return w;
+  }
+
+  function addWheels(g, spec) {
     var wheels = [];
-    positions.forEach(function (p) {
-      var w = new THREE.Mesh(sg.tire, sm.tire);
-      w.rotation.z = Math.PI / 2;
-      w.scale.setScalar(scale || 1);
-      w.position.set(p[0], p[1], p[2]);
-      w.castShadow = true; g.add(w);
-      var r = new THREE.Mesh(sg.rim, sm.rim);
-      r.rotation.z = Math.PI / 2;
-      r.scale.setScalar(scale || 1);
-      r.position.set(p[0], p[1], p[2]);
-      g.add(r);
-      wheels.push(w, r);
+    spec.axles.forEach(function (az) {
+      [-1, 1].forEach(function (side) {
+        var w = makeWheel(spec.R, spec.tireW, side, spec.rimMat);
+        w.position.set(side * (spec.track), spec.R, az);
+        g.add(w);
+        wheels.push(w);
+      });
+      // dark arch liner so nobody sees through the wheel well
+      var lin = new THREE.Mesh(new THREE.CylinderGeometry(spec.R + 0.05, spec.R + 0.05, spec.W * 2 - 0.1, 16, 1, true, -Math.PI / 2, Math.PI), sm.liner);
+      lin.rotation.z = Math.PI / 2;
+      lin.position.set(0, spec.R, az);
+      g.add(lin);
     });
     g.userData.wheels = wheels;
   }
 
-  function addLightsAndPlates(g, w2, yF, zF, zR) {
-    [[-w2 + 0.32, yF, zF], [w2 - 0.32, yF, zF]].forEach(function (p) {
-      var hl = new THREE.Mesh(sg.lightF, sm.headlight);
-      hl.position.set(p[0], p[1], p[2]); g.add(hl);
-    });
-    [[-w2 + 0.34, yF + 0.02, zR], [w2 - 0.34, yF + 0.02, zR]].forEach(function (p) {
-      var tl = new THREE.Mesh(sg.lightR, sm.taillight);
-      tl.position.set(p[0], p[1], p[2]); g.add(tl);
-    });
-    [[0, 0.42, zF + 0.01], [0, 0.42, zR - 0.01]].forEach(function (p, i) {
-      var pl = new THREE.Mesh(sg.plate, sm.plate);
-      pl.position.set(p[0], p[1], p[2]);
-      if (i === 1) pl.rotation.y = Math.PI;
-      g.add(pl);
-    });
-  }
+  /* ---------- body styles ---------- */
+  var STYLES = {
+    sedan: {
+      L: 4.55, W: 0.9, R: 0.33, tireW: 0.22, axles: [1.38, -1.32],
+      top: [[-2.27, 0.6], [-2.2, 0.86], [-1.95, 0.97], [-1.35, 1.0], [0.9, 0.98], [1.6, 0.9], [2.1, 0.79], [2.27, 0.58]],
+      bot: [[-2.27, 0.38], [-1.95, 0.27], [1.95, 0.27], [2.27, 0.38]],
+      wid: [[-2.27, 0.76], [-2.0, 0.87], [-1.3, 0.9], [1.3, 0.9], [2.0, 0.85], [2.27, 0.7]],
+      gA: 0.9, gC: -1.45,
+      roof: [[-1.45, 0.99], [-1.05, 1.28], [-0.6, 1.41], [0.0, 1.43], [0.3, 1.39], [0.9, 0.99]],
+      bPillar: -0.25, lampY: 0.78
+    },
+    hatch: {
+      L: 3.95, W: 0.86, R: 0.31, tireW: 0.2, axles: [1.24, -1.22],
+      top: [[-1.97, 0.62], [-1.92, 0.94], [-1.75, 1.0], [0.85, 0.98], [1.4, 0.9], [1.85, 0.78], [1.97, 0.58]],
+      bot: [[-1.97, 0.38], [-1.7, 0.26], [1.7, 0.26], [1.97, 0.38]],
+      wid: [[-1.97, 0.78], [-1.7, 0.85], [1.2, 0.86], [1.75, 0.8], [1.97, 0.68]],
+      gA: 0.85, gC: -1.82,
+      roof: [[-1.82, 1.0], [-1.74, 1.4], [-1.45, 1.5], [0.15, 1.52], [0.42, 1.46], [0.85, 0.99]],
+      bPillar: -0.4, lampY: 0.8
+    },
+    suv: {
+      L: 4.45, W: 0.93, R: 0.37, tireW: 0.25, axles: [1.4, -1.36],
+      top: [[-2.22, 0.74], [-2.18, 1.05], [-1.95, 1.12], [0.95, 1.12], [1.5, 1.08], [2.08, 0.99], [2.22, 0.72]],
+      bot: [[-2.22, 0.48], [-1.95, 0.37], [1.95, 0.37], [2.22, 0.48]],
+      wid: [[-2.22, 0.86], [-2.0, 0.92], [1.6, 0.93], [2.05, 0.9], [2.22, 0.8]],
+      gA: 0.95, gC: -2.02, n: 6,
+      roof: [[-2.02, 1.13], [-1.98, 1.7], [-1.7, 1.8], [0.3, 1.82], [0.58, 1.75], [0.95, 1.13]],
+      bPillar: -0.45, lampY: 0.92
+    }
+  };
 
-  /* Modern car: low body, raked cabin with pillars, bumpers, mirrors. */
-  function makeCar(bodyMat, kind) {
+  /* Build a modern car of the given body style. opts: {paint, roofMat,
+     rimMat}. Faces +z; wheels in userData.wheels. */
+  function makeCar(bodyMat, kind, opts) {
     ensureShared();
+    opts = opts || {};
+    var S = STYLES[kind] || STYLES.sedan;
     var g = new THREE.Group();
-    var suv = kind === "suv";
-    var L = suv ? 4.4 : 4.3, W = 1.9, bodyH = suv ? 0.78 : 0.6, bodyY = suv ? 0.72 : 0.6;
-
-    var body = new THREE.Mesh(sg.unit, bodyMat);
-    body.scale.set(W, bodyH, L);
-    body.position.y = bodyY;
-    body.castShadow = true; g.add(body);
-
-    var hood = new THREE.Mesh(sg.unit, bodyMat);
-    hood.scale.set(W - 0.1, 0.22, 1.2);
-    hood.position.set(0, bodyY + bodyH / 2 - 0.02, L / 2 - 0.85);
-    hood.rotation.x = 0.06;
-    hood.castShadow = true; g.add(hood);
-
-    var cabin = new THREE.Mesh(sg.unit, sm.glass);
-    cabin.scale.set(W - 0.28, suv ? 0.62 : 0.5, suv ? 2.4 : 2.1);
-    cabin.position.set(0, bodyY + bodyH / 2 + (suv ? 0.3 : 0.24), -0.25);
-    cabin.castShadow = true; g.add(cabin);
-    var roof = new THREE.Mesh(sg.unit, bodyMat);
-    roof.scale.set(W - 0.34, 0.09, suv ? 2.3 : 1.9);
-    roof.position.set(0, cabin.position.y + (suv ? 0.33 : 0.27), -0.25);
-    g.add(roof);
-
-    [[-W / 2 - 0.08, 1.1], [W / 2 + 0.08, 1.1]].forEach(function (mp) {
-      var mir = new THREE.Mesh(sg.unit, sm.black);
-      mir.scale.set(0.16, 0.1, 0.22);
-      mir.position.set(mp[0], mp[1], 0.9);
-      g.add(mir);
+    var top = curve(S.top), bot = curve(S.bot), wid = curve(S.wid), roof = curve(S.roof);
+    var R = S.R, track = S.W - S.tireW * 0.5 - 0.035;
+    var arch = R + 0.06;
+    function archBottom(z) {
+      var b = bot(z);
+      S.axles.forEach(function (az) {
+        var d = Math.abs(z - az);
+        if (d < arch) b = Math.max(b, R + Math.sqrt(arch * arch - d * d) * 0.98);
+      });
+      return b;
+    }
+    // lower body: bumpers, wings, doors, bonnet and boot as one shell
+    var body = loft(-S.L / 2, S.L / 2, 72, function (z) {
+      var w = wid(z);
+      return { b: archBottom(z), t: top(z), wb: w * 0.96, wt: w * 0.94, n: S.n || 5 };
     });
-    [L / 2 + 0.03, -L / 2 - 0.03].forEach(function (bz) {
-      var bp = new THREE.Mesh(sg.unit, sm.black);
-      bp.scale.set(W + 0.06, 0.22, 0.14);
-      bp.position.set(0, 0.36, bz); g.add(bp);
+    mesh(body, bodyMat, g);
+
+    // greenhouse: tumblehome glass from the belt line to the roof
+    var gl = loft(S.gC, S.gA, 40, function (z) {
+      var w = wid(z), t = roof(z), b = top(z) - 0.04;
+      return { b: b, t: Math.max(t, b + 0.02), wb: w * 0.9, wt: w * 0.66, n: 4 };
+    }, 24);
+    mesh(gl, sm.glass, g);
+
+    // roof panel and pillars in body colour
+    var rA = S.gA - (S.gA - S.roof[S.roof.length - 2][0]) * 0.95, rC = S.roof[1][0] + 0.06;
+    var roofMat = opts.roofMat || bodyMat;
+    var rp = loft(rC, rA, 24, function (z) {
+      var w = wid(z), t = roof(z);
+      return { b: t - 0.075, t: t + 0.014, wb: w * 0.7, wt: w * 0.63, n: 4 };
+    }, 24);
+    mesh(rp, roofMat, g);
+    g.userData.roofMesh = rp;
+    [-1, 1].forEach(function (sd) {
+      var zA = S.gA - 0.02, zR = S.roof[S.roof.length - 2][0];
+      // A pillar along the windscreen edge
+      strut([sd * wid(zA) * 0.89, top(zA) - 0.02, zA], [sd * wid(zR) * 0.67, roof(zR) - 0.02, zR], 0.07, 0.06, roofMat, g);
+      // B pillar
+      var zb = S.bPillar;
+      strut([sd * wid(zb) * 0.905, top(zb) - 0.02, zb], [sd * wid(zb) * 0.665, roof(zb) - 0.04, zb], 0.05, 0.1, sm.trim, g);
+      // C pillar: wide panel at the rear of the glasshouse
+      var zc0 = S.gC + 0.05, zc1 = S.roof[1][0] + 0.12;
+      strut([sd * wid(zc0) * 0.9, top(zc0) - 0.01, zc0 + 0.06], [sd * wid(zc1) * 0.67, roof(zc1) - 0.03, zc1], 0.05, 0.22, roofMat, g);
+      // mirrors on stalks at the A pillar base
+      blob(bodyMat, g, sd * (wid(zA) + 0.09), top(zA) + 0.1, zA - 0.15, 0.1, 0.065, 0.075).castShadow = true;
+      blob(sm.black, g, sd * (wid(zA) + 0.02), top(zA) + 0.06, zA - 0.12, 0.05, 0.02, 0.04);
+      // door handles
+      [S.bPillar + 0.55, S.bPillar - 0.6].forEach(function (hz) {
+        if (hz > S.gC + 0.15) blob(sm.chrome, g, sd * (wid(hz) * 0.955 + 0.012), top(hz) - 0.1, hz, 0.012, 0.018, 0.09);
+      });
     });
 
-    addWheels(g, [[-0.95, 0.34, 1.35], [0.95, 0.34, 1.35], [-0.95, 0.34, -1.35], [0.95, 0.34, -1.35]], suv ? 1.1 : 1);
-    addLightsAndPlates(g, W / 2 + 0.25, bodyY + bodyH / 2 - 0.08, L / 2 + 0.02, -L / 2 - 0.02);
+    // lights: headlamp lenses with LED strip, wraparound tail lamps
+    var zF = S.L / 2, zB = -S.L / 2, ly = S.lampY;
+    [-1, 1].forEach(function (sd) {
+      var wf = wid(zF - 0.12);
+      blob(sm.headlight, g, sd * (wf - 0.2), ly, zF - 0.13, 0.22, 0.065, 0.13);
+      blob(sm.drl, g, sd * (wf - 0.2), ly - 0.045, zF - 0.075, 0.18, 0.012, 0.06);
+      blob(sm.indicator, g, sd * (wf - 0.03), ly, zF - 0.2, 0.04, 0.04, 0.09);
+      var wr = wid(zB + 0.12);
+      blob(sm.taillight, g, sd * (wr - 0.15), top(zB + 0.12) - 0.1, zB + 0.1, 0.22, 0.07, 0.1);
+    });
+    blob(sm.taillight, g, 0, top(zB + 0.08) - 0.1, zB + 0.06, wid(zB) * 0.6, 0.018, 0.04); // light bar
+    // grille and lower intake
+    blob(sm.trim, g, 0, ly - 0.05, zF - 0.03, wid(zF) * 0.48, 0.09, 0.05);
+    blob(sm.chrome, g, 0, ly + 0.035, zF - 0.02, wid(zF) * 0.48, 0.008, 0.04);
+    blob(sm.black, g, 0, 0.4, zF - 0.04, wid(zF) * 0.62, 0.07, 0.05);
+    // number plates
+    if (!sg.plate) sg.plate = new THREE.PlaneGeometry(0.52, 0.12);
+    var pf = new THREE.Mesh(sg.plate, sm.plate); pf.position.set(0, 0.5, zF + 0.012); g.add(pf);
+    var pr = new THREE.Mesh(sg.plate, sm.plate); pr.position.set(0, top(zB) - 0.2, zB - 0.012); pr.rotation.y = Math.PI; g.add(pr);
+
+    addWheels(g, { axles: S.axles, R: R, tireW: S.tireW, track: track, W: S.W, rimMat: opts.rimMat });
+    groundShadow(g, S.W * 2.3, S.L * 1.08);
     g.userData.radius = 1.5;
+    g.userData.style = S;
+    g.userData.prof = { top: top, wid: wid, roof: roof };
     return g;
   }
 
-  /* Mumbai police SUV: white Bolero-style body, blue POLICE stripe, lightbar, bullbar. */
+  function groundShadow(g, w, l) {
+    var sh = new THREE.Mesh(new THREE.PlaneGeometry(w, l), sm.shadow);
+    sh.rotation.x = -Math.PI / 2;
+    sh.position.y = 0.02;
+    sh.renderOrder = -1;
+    g.add(sh);
+  }
+
+  /* Mumbai police SUV: white body, blue/red POLICE band, roof lightbar,
+     push bar. */
   function makePoliceSUV() {
     ensureShared();
-    var g = makeCar(paint(0xf2f3f0), "suv");
-    var stripe = new THREE.Mesh(sg.unit, sm.stripe);
-    stripe.scale.set(1.94, 0.34, 3.6);
-    stripe.position.y = 0.95;
-    g.add(stripe);
-    var bar = new THREE.Mesh(sg.unit, sm.black);
-    bar.scale.set(1.0, 0.07, 0.3); bar.position.set(0, 1.78, -0.25); g.add(bar);
-    var lb1 = new THREE.Mesh(sg.lb, sm.red); lb1.position.set(-0.3, 1.86, -0.25); g.add(lb1);
-    var lb2 = new THREE.Mesh(sg.lb, sm.blue); lb2.position.set(0.3, 1.86, -0.25); g.add(lb2);
+    var g = makeCar(paint(0xf1f2ef), "suv", { rimMat: sm.rimDark });
+    var S = g.userData.style, P = g.userData.prof;
+    if (!sg.stripe) sg.stripe = new THREE.PlaneGeometry(3.3, 0.26);
+    [-1, 1].forEach(function (sd) {
+      var st = new THREE.Mesh(sg.stripe, sm.stripe);
+      st.position.set(sd * (P.wid(0) * 0.955 + 0.012), 0.86, -0.1);
+      st.rotation.y = sd * Math.PI / 2;
+      g.add(st);
+    });
+    var ry = P.roof(-0.4);
+    var bar = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.06, 0.28), sm.black);
+    bar.position.set(0, ry + 0.06, -0.4); g.add(bar);
+    var lbGeo = new THREE.BoxGeometry(0.5, 0.11, 0.24);
+    var lb1 = new THREE.Mesh(lbGeo, sm.red); lb1.position.set(-0.27, ry + 0.14, -0.4); g.add(lb1);
+    var lb2 = new THREE.Mesh(lbGeo, sm.blue); lb2.position.set(0.27, ry + 0.14, -0.4); g.add(lb2);
+    var lbOff = new THREE.Mesh(new THREE.BoxGeometry(1.06, 0.1, 0.22), sm.lensOff); lbOff.position.set(0, ry + 0.14, -0.4); g.add(lbOff);
     g.userData.lb1 = lb1; g.userData.lb2 = lb2;
-    var bull = new THREE.Mesh(sg.unit, sm.chrome);
-    bull.scale.set(1.6, 0.5, 0.1); bull.position.set(0, 0.62, 2.35); g.add(bull);
+    // push bar
+    var zf = S.L / 2 + 0.08;
+    strut([-0.55, 0.42, zf], [-0.55, 0.92, zf], 0.05, 0.05, sm.trim, g);
+    strut([0.55, 0.42, zf], [0.55, 0.92, zf], 0.05, 0.05, sm.trim, g);
+    strut([-0.6, 0.9, zf], [0.6, 0.9, zf], 0.05, 0.05, sm.trim, g);
+    strut([-0.6, 0.55, zf], [0.6, 0.55, zf], 0.05, 0.05, sm.trim, g);
     return g;
   }
 
-  /* Kaali-peeli: black body, yellow roof. */
+  /* Kaali-peeli: black hatch with a canary-yellow roof and TAXI lamp. */
   function makeTaxi() {
     ensureShared();
-    var g = makeCar(sm.taxiBlack, "sedan");
-    g.traverse(function (o) {
-      if (o.isMesh && o.material === sm.taxiBlack && o.scale.y < 0.12) o.material = sm.taxiYellow;
-    });
-    var sign = new THREE.Mesh(sg.unit, sm.taxiYellow);
-    sign.scale.set(0.5, 0.18, 0.3); sign.position.set(0, 1.62, -0.25); g.add(sign);
+    var yellow = paint(0xe8b818, 0.2);
+    var g = makeCar(paint(0x111214, 0.45), "hatch", { roofMat: yellow });
+    var P = g.userData.prof;
+    var sign = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.14, 0.2), new THREE.MeshStandardMaterial({ color: 0xffe9a0, emissive: 0x8a6a10, emissiveIntensity: 0.4 }));
+    sign.position.set(0, P.roof(-0.3) + 0.08, -0.3);
+    g.add(sign);
     return g;
   }
 
-  /* Auto-rickshaw: yellow lower, black canopy, 3 wheels. */
+  /* Auto-rickshaw: black lower tub, yellow canopy, three wheels. */
   function makeAuto() {
     ensureShared();
     var g = new THREE.Group();
-    var base = new THREE.Mesh(sg.unit, sm.autoYellow);
-    base.scale.set(1.3, 0.5, 2.3); base.position.y = 0.55; base.castShadow = true; g.add(base);
-    var nose = new THREE.Mesh(sg.unit, sm.autoYellow);
-    nose.scale.set(0.9, 0.5, 0.5); nose.position.set(0, 0.62, 1.35); nose.castShadow = true; g.add(nose);
-    var canopy = new THREE.Mesh(sg.unit, sm.autoBlack);
-    canopy.scale.set(1.34, 0.84, 1.9); canopy.position.set(0, 1.25, -0.25); canopy.castShadow = true; g.add(canopy);
-    var shield = new THREE.Mesh(sg.unit, sm.glass);
-    shield.scale.set(1.0, 0.6, 0.06); shield.position.set(0, 1.15, 0.85); shield.rotation.x = -0.18; g.add(shield);
-    addWheels(g, [[0, 0.26, 1.35], [-0.6, 0.26, -0.8], [0.6, 0.26, -0.8]], 0.75);
-    var hl = new THREE.Mesh(sg.lightF, sm.headlight);
-    hl.position.set(0, 0.75, 1.62); g.add(hl);
+    var yellow = paint(0xe0ad10, 0.1);
+    var black = new THREE.MeshStandardMaterial({ color: 0x0c0c0e, roughness: 0.6, envMapIntensity: 0.5 });
+    // tub: narrow nose widening to the passenger bench
+    var w = curve([[-1.25, 0.62], [-0.6, 0.66], [0.4, 0.6], [1.0, 0.36], [1.3, 0.3]]);
+    var t = curve([[-1.25, 0.78], [-0.5, 0.82], [0.6, 0.85], [1.1, 1.0], [1.3, 0.95]]);
+    mesh(loft(-1.25, 1.3, 40, function (z) { return { b: 0.28, t: t(z), wb: w(z) * 0.95, wt: w(z), n: 4 }; }), black, g);
+    // canopy: rounded hood over the cab
+    var cw = curve([[-1.25, 0.66], [0.0, 0.7], [0.9, 0.62]]);
+    var ct = curve([[-1.25, 1.62], [-0.8, 1.78], [0.4, 1.8], [0.95, 1.66]]);
+    mesh(loft(-1.25, 0.95, 30, function (z) { return { b: ct(z) - 0.2, t: ct(z), wb: cw(z), wt: cw(z) * 0.86, n: 3 }; }), yellow, g);
+    // windscreen, posts, bench
+    var ws = new THREE.Mesh(new THREE.PlaneGeometry(1.0, 0.62), sm.glass);
+    ws.position.set(0, 1.32, 0.95); ws.rotation.x = -0.2; g.add(ws);
+    [[-0.62, -1.15], [0.62, -1.15], [-0.55, 0.9], [0.55, 0.9]].forEach(function (p) {
+      strut([p[0], 0.8, p[1]], [p[0], p[0] < 0 && p[1] > 0 ? 1.62 : 1.64, p[1]], 0.04, 0.04, black, g);
+    });
+    var bench = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.14, 0.5), sm.seat); bench.position.set(0, 0.86, -0.7); g.add(bench);
+    var back = new THREE.Mesh(new THREE.BoxGeometry(1.15, 0.5, 0.1), sm.seat); back.position.set(0, 1.12, -1.0); g.add(back);
+    blob(sm.headlight, g, 0, 0.95, 1.31, 0.09, 0.09, 0.05);
+    blob(sm.taillight, g, -0.5, 0.7, -1.26, 0.06, 0.05, 0.03);
+    blob(sm.taillight, g, 0.5, 0.7, -1.26, 0.06, 0.05, 0.03);
+    var wheels = [];
+    [[0, 1.05, 0], [-0.62, -0.75, -1], [0.62, -0.75, 1]].forEach(function (p) {
+      var wh = makeWheel(0.22, 0.12, p[2] || 1, sm.rimDark);
+      wh.position.set(p[0], 0.22, p[1]); g.add(wh); wheels.push(wh);
+    });
+    g.userData.wheels = wheels;
+    groundShadow(g, 1.9, 3.0);
     g.userData.radius = 1.1;
     return g;
   }
 
-  /* Red city bus (BEST-style). */
+  /* Red city bus (BEST-style): boxy shell, dark window band, cream belt. */
   function makeBus() {
     ensureShared();
     var g = new THREE.Group();
-    var body = new THREE.Mesh(sg.unit, sm.busRed);
-    body.scale.set(2.3, 2.1, 9.0); body.position.y = 1.45; body.castShadow = true; g.add(body);
-    var win = new THREE.Mesh(sg.unit, sm.glass);
-    win.scale.set(2.34, 0.6, 8.0); win.position.y = 2.0; g.add(win);
-    var shield2 = new THREE.Mesh(sg.unit, sm.glass);
-    shield2.scale.set(2.0, 0.8, 0.08); shield2.position.set(0, 1.9, 4.52); g.add(shield2);
-    addWheels(g, [[-1.0, 0.4, 3.0], [1.0, 0.4, 3.0], [-1.0, 0.4, -3.0], [1.0, 0.4, -3.0]], 1.2);
-    addLightsAndPlates(g, 1.0, 0.9, 4.52, -4.52);
+    // fleet enamel, not showroom lacquer
+    var red = new THREE.MeshStandardMaterial({ color: 0x7a140e, roughness: 0.55, metalness: 0.05, envMapIntensity: 0.55 });
+    var cream = new THREE.MeshStandardMaterial({ color: 0xe0d8c2, roughness: 0.55 });
+    var L = 10.2;
+    mesh(loft(-L / 2, L / 2, 30, function (z) {
+      var e = Math.min(1, (L / 2 - Math.abs(z)) / 0.35);
+      return { b: 0.4, t: 3.05 - (1 - e) * 0.25, wb: 1.2 - (1 - e) * 0.08, wt: 1.17 - (1 - e) * 0.12, n: 9 };
+    }), red, g);
+    // cream belt line, then separate glass panes set into the red sides
+    mesh(loft(-L / 2 + 0.05, L / 2 + 0.02, 20, function () { return { b: 1.55, t: 1.68, wb: 1.222, wt: 1.222, n: 10 }; }), cream, g, false);
+    var pane = new THREE.PlaneGeometry(1.0, 0.86);
+    for (var z = -L / 2 + 0.75; z < L / 2 - 0.6; z += 1.12) {
+      [-1, 1].forEach(function (sd) {
+        if (sd < 0 && Math.abs(z - 3.4) < 0.7) return; // door
+        var p = new THREE.Mesh(pane, sm.glass);
+        p.position.set(sd * 1.207, 2.2, z);
+        p.rotation.y = sd * Math.PI / 2;
+        g.add(p);
+      });
+    }
+    var ws = new THREE.Mesh(new THREE.PlaneGeometry(2.1, 1.2), sm.glass);
+    ws.position.set(0, 2.15, L / 2 + 0.005); g.add(ws);
+    var rw = new THREE.Mesh(new THREE.PlaneGeometry(1.8, 0.7), sm.glass);
+    rw.position.set(0, 2.3, -L / 2 - 0.005); rw.rotation.y = Math.PI; g.add(rw);
+    // door (dark glass panel, kerb side)
+    var door = new THREE.Mesh(new THREE.PlaneGeometry(1.1, 2.2), sm.glass);
+    door.position.set(-1.207, 1.5, 3.4); door.rotation.y = -Math.PI / 2; g.add(door);
+    [-1, 1].forEach(function (sd) {
+      blob(sm.headlight, g, sd * 0.85, 0.85, L / 2 - 0.01, 0.16, 0.09, 0.04);
+      blob(sm.taillight, g, sd * 0.95, 0.95, -L / 2 + 0.01, 0.1, 0.14, 0.04);
+    });
+    addWheels(g, { axles: [3.0, -2.9], R: 0.5, tireW: 0.3, track: 1.02, W: 1.2, rimMat: sm.rimDark });
+    groundShadow(g, 2.9, 11);
     g.userData.radius = 2.6;
     return g;
   }
@@ -225,14 +487,16 @@ LVS.Vehicles = (function () {
     st.cars = []; st.police = [];
     // common Indian road mix: lots of white & silver, one red hatch, grey SUV
     var fleet = [
-      { mk: function () { return makeCar(paint(0xeceff1), "sedan"); }, enter: true },
-      { mk: function () { return makeCar(paint(0xb8bcc2), "suv"); }, enter: true },
+      { mk: function () { return makeCar(paint(0xeef0f2), "sedan"); }, enter: true },
+      { mk: function () { return makeCar(paint(0xa9adb3), "suv"); }, enter: true },
       { mk: makeTaxi, enter: true },
-      { mk: function () { return makeCar(paint(0xb3261e), "sedan"); }, enter: true },
+      { mk: function () { return makeCar(paint(0x7c0f0c, 0.3), "hatch"); }, enter: true },
       { mk: makeAuto, enter: false, slow: true },
-      { mk: function () { return makeCar(paint(0x3a4a5c), "suv"); }, enter: true },
+      { mk: function () { return makeCar(paint(0x22303f), "suv"); }, enter: true },
       { mk: makeAuto, enter: false, slow: true },
-      { mk: makeBus, enter: false, bus: true }
+      { mk: makeBus, enter: false, bus: true },
+      { mk: function () { return makeCar(paint(0xc9c4b8), "hatch"); }, enter: true },
+      { mk: function () { return makeCar(paint(0x2b2c30), "sedan"); }, enter: true }
     ];
     for (var i = 0; i < fleet.length; i++) {
       var lane = i % 2 === 0 ? (i % 4 === 0 ? -6.3 : -2.2) : (i % 4 === 1 ? 6.3 : 2.2);
@@ -255,15 +519,23 @@ LVS.Vehicles = (function () {
       st.police.push({ mesh: pm, speed: 0, yaw: 0, isPolice: true, radius: 1.5 });
     }
     // police helicopter
+    var box = new THREE.BoxGeometry(1, 1, 1);
     var hg = new THREE.Group();
-    var hBody = new THREE.Mesh(sg.unit, paint(0xf0f2f4));
-    hBody.scale.set(1.6, 1.2, 3.8); hBody.castShadow = true; hg.add(hBody);
-    var hStripe = new THREE.Mesh(sg.unit, sm.stripe);
-    hStripe.scale.set(1.64, 0.4, 3.0); hg.add(hStripe);
-    var hTail = new THREE.Mesh(sg.unit, paint(0xf0f2f4));
-    hTail.scale.set(0.3, 0.5, 2.4); hTail.position.set(0, 0.2, -2.8); hg.add(hTail);
-    var rotor = new THREE.Mesh(sg.unit, sm.black);
-    rotor.scale.set(5.6, 0.07, 0.24); rotor.position.y = 0.85; hg.add(rotor);
+    var hBody = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), paint(0xf0f2f4));
+    hBody.scale.set(0.85, 0.75, 2.0); hBody.castShadow = true; hg.add(hBody);
+    var hGlass = new THREE.Mesh(new THREE.SphereGeometry(1, 16, 10), sm.glass);
+    hGlass.scale.set(0.7, 0.55, 0.9); hGlass.position.set(0, 0.15, 1.2); hg.add(hGlass);
+    var hStripe = new THREE.Mesh(box, sm.stripe);
+    hStripe.scale.set(1.72, 0.26, 2.2); hStripe.position.y = -0.1; hg.add(hStripe);
+    var hTail = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.22, 3.0, 10), paint(0xf0f2f4));
+    hTail.rotation.x = Math.PI / 2; hTail.position.set(0, 0.25, -3.1); hg.add(hTail);
+    var fin = new THREE.Mesh(box, paint(0xf0f2f4)); fin.scale.set(0.06, 0.7, 0.4); fin.position.set(0, 0.55, -4.5); hg.add(fin);
+    [-0.6, 0.6].forEach(function (sx) {
+      var sk = new THREE.Mesh(box, sm.trim); sk.scale.set(0.06, 0.06, 2.6); sk.position.set(sx, -0.95, 0.1); hg.add(sk);
+    });
+    var mast = new THREE.Mesh(box, sm.trim); mast.scale.set(0.12, 0.35, 0.12); mast.position.y = 0.85; hg.add(mast);
+    var rotor = new THREE.Mesh(box, sm.black);
+    rotor.scale.set(9.0, 0.04, 0.22); rotor.position.y = 1.03; hg.add(rotor);
     hg.position.set(0, 24, -60); hg.visible = false;
     scene.add(hg);
     st.heli = { mesh: hg, rotor: rotor };

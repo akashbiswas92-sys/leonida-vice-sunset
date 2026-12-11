@@ -438,6 +438,7 @@ LVS.Main = (function () {
     st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
 
     LVS.World.build(st.scene, st);
+    if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
     LVS.Pedestrians.build(st.scene, st);
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });

@@ -28,9 +28,13 @@ js/00-boot.js         zero-dependency bootstrap, error banner/toast, resilient
                       multi-CDN Three.js + GLTFLoader loader
 js/01-state.js        shared state container + null-safe DOM helpers + mode switch
 js/02-audio.js        procedural Web Audio SFX (steps, engine, siren, rings)
-js/03-world.js        sunset world: sky, lighting/shadows, road, beach, ocean,
-                      buildings, palms, street lamps, collectible rings
-js/04-vehicles.js     drivable cars, AI traffic, police chase, helicopter
+js/03-physics.js      2D colliders (boxes/circles) for the world, cars and people
+js/03-world.js        Mumbai bayfront: lighting/shadows, road, footpaths,
+                      buildings, market, sea wall, beach, ocean, palms, rings
+js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
+                      + image lighting, PBR ground/plaster, trees, street props
+js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
+                      rickshaws, bus; AI traffic, police chase, helicopter
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
 js/06-pedestrians.js  ambient pedestrians with walk cycles
 js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
@@ -121,3 +125,38 @@ arrives.
 
 All of it stays inside the original low-RAM budget rules: shared geometries,
 canvas textures, no per-frame allocations in hot loops, pixel ratio capped.
+
+## Realistic world and vehicles (scanned assets)
+
+The world first builds from procedural placeholders so it is playable
+immediately; `js/03c-worldassets.js` then swaps in real photogrammetry from
+`assets/world/` as it downloads (about 11 MB). If anything fails to load, the
+placeholder stays.
+
+- **Sky and light**: a Poly Haven HDRI (`kloofendal_48d_partly_cloudy_puresky`)
+  is the visible sky. A copy with the sun clamped out lights every material
+  (image-based lighting); the shadow-casting sun is aimed where the HDRI's sun
+  is, so shadows agree with the sky.
+- **Surfaces**: scanned asphalt, interlocking paver-block footpaths, coastal
+  sand, concrete for the walls, divider and tetrapods (colour + normal +
+  roughness, AO baked into colour). Facades are drawn over scanned plaster.
+- **Trees and props**: a decimated scanned tree (1.07M → 26K triangles) as
+  the city-side shade trees, with the old low-poly tree as the far LOD; split
+  AC units, roller shutters, benches, utility boxes and manhole covers, drawn
+  with instancing. Props have colliders.
+- **Sea**: reflective water with scrolling wave normals.
+- **Vehicles** (`js/04-vehicles.js`): bodies are lofted from per-model roof,
+  bonnet, sill and width profiles, with wheel arches cut into the sills, a
+  tapered glasshouse and pillars, clear-coat paint, lathe-turned tyres with
+  5-spoke alloys, wraparound lamps and a soft contact shadow.
+
+### Asset credits
+
+| Asset | Source | Licence |
+|---|---|---|
+| Sky HDRI, asphalt, pavers, plaster, sand, concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
+| Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
+| People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
+
+All Poly Haven files were downsized (textures to 512–1024 px, meshes
+simplified with gltf-transform) for mobile.

@@ -296,7 +296,7 @@ LVS.Character = (function () {
       return withTimeout(
         fetch(cleanUrl).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
           .then(function (txt) { return normalizeModel(parseOBJ(txt)); }),
-        20000, "URL OBJ load"
+        90000, "URL OBJ load"
       );
     }
     window.showToast("Loading GLB loader…", 3000);
@@ -310,7 +310,7 @@ LVS.Character = (function () {
           }, undefined, reject);
         });
       }),
-      20000, "URL GLB load"
+      90000, "URL GLB load"
     );
   }
 
