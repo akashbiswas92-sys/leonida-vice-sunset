@@ -1,75 +1,275 @@
-/* MODULE 6: AMBIENT PEDESTRIANS — realism pass: rounded torsos, heads with hair,
-   articulated legs with a walk cycle, cast shadows. Shared geometries, low poly. */
+/* MODULE 6: LIFE-LIKE PEDESTRIANS — articulated Indian city crowd.
+   Women in bright sarees with pallu and hair bun, men in shirts and kurtas,
+   varied Indian skin tones, textured faces, knee/elbow articulation, market
+   vendors at the stalls. Everyone collides with the world and the player. */
 LVS.Pedestrians = (function () {
+  var geoCache = null;
+
+  /* Face painted onto the head sphere. SphereGeometry(u=0.25) faces +z,
+     which is the walker's forward, so features are centred at 25% width. */
+  function faceTexture(skinHex, female) {
+    var c = document.createElement("canvas");
+    c.width = 128; c.height = 64;
+    var ctx = c.getContext("2d");
+    var col = "#" + ("000000" + skinHex.toString(16)).slice(-6);
+    ctx.fillStyle = col; ctx.fillRect(0, 0, 128, 64);
+    var cx = 32; // u = 0.25
+    // subtle cheek shading
+    ctx.fillStyle = "rgba(0,0,0,0.08)";
+    ctx.beginPath(); ctx.ellipse(cx - 11, 36, 4, 6, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 11, 36, 4, 6, 0, 0, 7); ctx.fill();
+    // brows
+    ctx.strokeStyle = "#241510"; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(cx - 11, 24); ctx.lineTo(cx - 4, 23); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(cx + 4, 23); ctx.lineTo(cx + 11, 24); ctx.stroke();
+    // eyes
+    ctx.fillStyle = "#f4ede2";
+    ctx.beginPath(); ctx.ellipse(cx - 7, 29, 3.4, 2.2, 0, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(cx + 7, 29, 3.4, 2.2, 0, 0, 7); ctx.fill();
+    ctx.fillStyle = "#1d1410";
+    ctx.beginPath(); ctx.arc(cx - 7, 29, 1.6, 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(cx + 7, 29, 1.6, 0, 7); ctx.fill();
+    // nose hint + lips
+    ctx.strokeStyle = "rgba(0,0,0,0.18)";
+    ctx.beginPath(); ctx.moveTo(cx, 30); ctx.lineTo(cx - 1, 38); ctx.stroke();
+    ctx.fillStyle = "#6e3028";
+    ctx.beginPath(); ctx.ellipse(cx, 45, 4.5, 1.8, 0, 0, 7); ctx.fill();
+    if (female) { // bindi
+      ctx.fillStyle = "#b01020";
+      ctx.beginPath(); ctx.arc(cx, 20, 1.8, 0, 7); ctx.fill();
+    }
+    var t = new THREE.CanvasTexture(c);
+    t.encoding = THREE.sRGBEncoding;
+    return t;
+  }
+
+  function mat(color, rough) {
+    return new THREE.MeshStandardMaterial({ color: color, roughness: rough || 0.8 });
+  }
+
+  function geos() {
+    if (geoCache) return geoCache;
+    geoCache = {
+      head: new THREE.SphereGeometry(0.115, 14, 12),
+      hairM: new THREE.SphereGeometry(0.122, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.5),
+      bun: new THREE.SphereGeometry(0.06, 8, 6),
+      neck: new THREE.CylinderGeometry(0.045, 0.05, 0.09, 8),
+      torsoM: new THREE.CylinderGeometry(0.155, 0.17, 0.52, 10),
+      torsoF: new THREE.CylinderGeometry(0.135, 0.15, 0.46, 10),
+      hipsM: new THREE.CylinderGeometry(0.165, 0.15, 0.18, 10),
+      skirt: new THREE.CylinderGeometry(0.16, 0.31, 0.84, 12),
+      skirtTrim: new THREE.CylinderGeometry(0.305, 0.315, 0.06, 12),
+      pallu: new THREE.PlaneGeometry(0.26, 0.62),
+      thigh: new THREE.CylinderGeometry(0.062, 0.052, 0.42, 7),
+      calf: new THREE.CylinderGeometry(0.05, 0.038, 0.42, 7),
+      upArm: new THREE.CylinderGeometry(0.042, 0.037, 0.3, 6),
+      loArm: new THREE.CylinderGeometry(0.035, 0.028, 0.28, 6),
+      foot: new THREE.BoxGeometry(0.09, 0.05, 0.2)
+    };
+    return geoCache;
+  }
+
+  /* Build one articulated human. opts: {female, skin, top, bottom, hair} */
+  function makeHuman(opts) {
+    var G = geos();
+    var g = new THREE.Group();
+    var skinMat = mat(opts.skin, 0.65);
+    var faceMat = new THREE.MeshStandardMaterial({ map: faceTexture(opts.skin, opts.female), roughness: 0.65 });
+    var topMat = mat(opts.top, 0.8);
+    var botMat = mat(opts.bottom, 0.85);
+    var hairMat = mat(opts.hair, 0.95);
+
+    // torso + hips
+    var torso = new THREE.Mesh(opts.female ? G.torsoF : G.torsoM, topMat);
+    torso.position.y = opts.female ? 1.17 : 1.16;
+    torso.castShadow = true; g.add(torso);
+    if (opts.female) {
+      var skirt = new THREE.Mesh(G.skirt, botMat);
+      skirt.position.y = 0.48; skirt.castShadow = true; g.add(skirt);
+      var trim = new THREE.Mesh(G.skirtTrim, mat(0xc8a028, 0.5));
+      trim.position.y = 0.09; g.add(trim);
+      var pallu = new THREE.Mesh(G.pallu, botMat);
+      pallu.position.set(0.05, 1.18, 0.16);
+      pallu.rotation.z = 0.55; pallu.rotation.y = 0.12;
+      g.add(pallu);
+    } else {
+      var hips = new THREE.Mesh(G.hipsM, botMat);
+      hips.position.y = 0.88; g.add(hips);
+      if (opts.kurta) { torso.scale.set(1, 1.35, 1); torso.position.y = 1.08; }
+    }
+
+    // head
+    var neck = new THREE.Mesh(G.neck, skinMat);
+    neck.position.y = 1.46; g.add(neck);
+    var head = new THREE.Mesh(G.head, faceMat);
+    head.position.y = 1.58; head.castShadow = true; g.add(head);
+    var hair = new THREE.Mesh(G.hairM, hairMat);
+    hair.position.y = 1.595; hair.rotation.x = -0.12; g.add(hair);
+    if (opts.female) {
+      var bun = new THREE.Mesh(G.bun, hairMat);
+      bun.position.set(0, 1.58, -0.11); g.add(bun);
+    }
+
+    // legs: hip pivot -> thigh, knee pivot -> calf + foot
+    function makeLeg(sx) {
+      var hip = new THREE.Group(); hip.position.set(sx, 0.88, 0); g.add(hip);
+      var thigh = new THREE.Mesh(G.thigh, opts.female ? skinMat : botMat);
+      thigh.position.y = -0.21; thigh.castShadow = true; hip.add(thigh);
+      var knee = new THREE.Group(); knee.position.y = -0.43; hip.add(knee);
+      var calf = new THREE.Mesh(G.calf, opts.female ? skinMat : botMat);
+      calf.position.y = -0.2; calf.castShadow = true; knee.add(calf);
+      var foot = new THREE.Mesh(G.foot, mat(0x30261c, 0.9));
+      foot.position.set(0, -0.42, 0.05); knee.add(foot);
+      return { hip: hip, knee: knee };
+    }
+    // arms: shoulder pivot -> upper arm, elbow pivot -> forearm
+    function makeArm(sx) {
+      var sh = new THREE.Group(); sh.position.set(sx, 1.4, 0); g.add(sh);
+      var up = new THREE.Mesh(G.upArm, opts.shortSleeve ? skinMat : topMat);
+      up.position.y = -0.15; sh.add(up);
+      var el = new THREE.Group(); el.position.y = -0.3; sh.add(el);
+      var lo = new THREE.Mesh(G.loArm, skinMat);
+      lo.position.y = -0.14; el.add(lo);
+      return { sh: sh, el: el };
+    }
+    var legL = makeLeg(0.09), legR = makeLeg(-0.09);
+    var armL = makeArm(0.21), armR = makeArm(-0.21);
+    return { group: g, legL: legL, legR: legR, armL: armL, armR: armR, female: !!opts.female };
+  }
+
+  var SKINS = [0x6e4428, 0x7c4e2c, 0x95603a, 0xa86f42, 0xc08a5c];
+  var SAREES = [
+    { top: 0xb01228, bottom: 0xc01830 },  // red (image 5)
+    { top: 0xc01830, bottom: 0xa00f24 },
+    { top: 0x1e3fa0, bottom: 0x16307e },
+    { top: 0xb01e6e, bottom: 0x8f1657 },
+    { top: 0x1f7a3c, bottom: 0x176030 },
+    { top: 0xd4581a, bottom: 0xb84512 }
+  ];
+  var SHIRTS = [0xf0ede4, 0x9fc4e0, 0x5d7f9e, 0xd8cfa8, 0x7a8e6a, 0xe8e2d2];
+  var PANTS = [0x2a2d34, 0x4a4f58, 0x6a6049, 0x3a3630];
+  var HAIRS = [0x120d0a, 0x1a120c, 0x241812];
+
   function build(scene, st) {
     st.peds = [];
-    var torsoGeo = new THREE.CylinderGeometry(0.16, 0.2, 0.62, 8);
-    var headGeo = new THREE.SphereGeometry(0.13, 10, 8);
-    var hairGeo = new THREE.SphereGeometry(0.135, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55);
-    var legGeo = new THREE.CylinderGeometry(0.055, 0.045, 0.78, 6);
-    var armGeo = new THREE.CylinderGeometry(0.04, 0.035, 0.58, 6);
+    var i, h, female, opts;
 
-    var skinMats = [0xf1c29b, 0xc98e63, 0x8d5a3b, 0xf4d4b8].map(function (c) {
-      return new THREE.MeshStandardMaterial({ color: c, roughness: 0.7 });
-    });
-    var hairMats = [0x201418, 0x3a2416, 0x58361c, 0x11131c].map(function (c) {
-      return new THREE.MeshStandardMaterial({ color: c, roughness: 0.9 });
-    });
-    var topMats = [0xd84f85, 0x3bb9d6, 0xdeae45, 0x7fcf3f, 0xa368d8, 0xf0ede4].map(function (c) {
-      return new THREE.MeshStandardMaterial({ color: c, roughness: 0.75 });
-    });
-    var legMats = [0x2a2d3f, 0x5a6475, 0xcbbf9f, 0x403048].map(function (c) {
-      return new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 });
-    });
-
-    for (var i = 0; i < 12; i++) {
-      var g = new THREE.Group();
-      var skin = skinMats[i % skinMats.length];
-      var legMat = legMats[i % legMats.length];
-
-      var torso = new THREE.Mesh(torsoGeo, topMats[i % topMats.length]);
-      torso.position.y = 1.12; torso.castShadow = true; g.add(torso);
-
-      var head = new THREE.Mesh(headGeo, skin);
-      head.position.y = 1.58; head.castShadow = true; g.add(head);
-      var hair = new THREE.Mesh(hairGeo, hairMats[i % hairMats.length]);
-      hair.position.y = 1.60; g.add(hair);
-
-      var legL = new THREE.Mesh(legGeo, legMat);
-      legL.position.set(0.085, 0.41, 0); legL.castShadow = true; g.add(legL);
-      var legR = new THREE.Mesh(legGeo, legMat);
-      legR.position.set(-0.085, 0.41, 0); legR.castShadow = true; g.add(legR);
-
-      var armL = new THREE.Mesh(armGeo, skin);
-      armL.position.set(0.23, 1.12, 0); g.add(armL);
-      var armR = new THREE.Mesh(armGeo, skin);
-      armR.position.set(-0.23, 1.12, 0); g.add(armR);
-
-      var side = i % 2 === 0 ? -12.2 : 12.2;
-      var dir = i % 2 === 0 ? 1 : -1;
-      g.position.set(side, 0.22, -130 + i * 24);
-      g.rotation.y = dir > 0 ? 0 : Math.PI;
-      scene.add(g);
+    // 14 walkers on the two footpaths
+    for (i = 0; i < 14; i++) {
+      female = i % 3 !== 0;
+      opts = {
+        female: female,
+        skin: SKINS[i % SKINS.length],
+        hair: HAIRS[i % HAIRS.length],
+        shortSleeve: !female && i % 2 === 0,
+        kurta: !female && i % 4 === 2
+      };
+      if (female) {
+        var s = SAREES[i % SAREES.length];
+        opts.top = s.top; opts.bottom = s.bottom;
+      } else {
+        opts.top = SHIRTS[i % SHIRTS.length];
+        opts.bottom = PANTS[i % PANTS.length];
+      }
+      h = makeHuman(opts);
+      var west = i % 2 === 0;
+      var x = west ? -12.4 + (i % 3) * 0.7 : 11.6 + (i % 3) * 0.6;
+      var dir = i % 4 < 2 ? 1 : -1;
+      h.group.position.set(x, 0, -150 + i * 22);
+      h.group.rotation.y = dir > 0 ? 0 : Math.PI;
+      scene.add(h.group);
       st.peds.push({
-        mesh: g, dir: dir, spd: 1.4 + (i % 3) * 0.4,
-        legL: legL, legR: legR, armL: armL, armR: armR,
-        phase: i * 1.7
+        mesh: h.group, rig: h, kind: "walk",
+        x: x, z: h.group.position.z, dir: dir,
+        spd: (female ? 1.25 : 1.5) + (i % 3) * 0.25,
+        phase: i * 1.7, r: 0.28
+      });
+    }
+
+    // vendors standing at the market stalls (stalls sit at x≈-13.4, every 60 z)
+    for (i = 0; i < 4; i++) {
+      female = i % 2 === 0;
+      var sv = SAREES[(i + 1) % SAREES.length];
+      h = makeHuman({
+        female: female,
+        skin: SKINS[(i + 2) % SKINS.length],
+        hair: HAIRS[(i + 1) % HAIRS.length],
+        top: female ? sv.top : SHIRTS[(i + 3) % SHIRTS.length],
+        bottom: female ? sv.bottom : PANTS[(i + 1) % PANTS.length],
+        shortSleeve: !female
+      });
+      var vz = -90 + i * 60;
+      h.group.position.set(-12.55, 0, vz);
+      h.group.rotation.y = Math.PI / 2; // face the road
+      scene.add(h.group);
+      st.peds.push({
+        mesh: h.group, rig: h, kind: "vendor",
+        x: -12.55, z: vz, dir: 0, spd: 0, phase: i * 2.3, r: 0.28
       });
     }
   }
 
   function update(dt, st) {
-    for (var i = 0; i < st.peds.length; i++) {
-      var p = st.peds[i];
-      p.mesh.position.z += p.dir * p.spd * dt;
-      if (p.mesh.position.z > 160) p.mesh.position.z = -160;
-      if (p.mesh.position.z < -160) p.mesh.position.z = 160;
-      // walk cycle: swing legs/arms from the hip/shoulder, light bob
-      var s = Math.sin(st.elapsed * p.spd * 4.2 + p.phase) * 0.45;
-      p.legL.rotation.x = s; p.legR.rotation.x = -s;
-      p.legL.position.z = Math.sin(s) * 0.12; p.legR.position.z = -Math.sin(s) * 0.12;
-      p.armL.rotation.x = -s * 0.7; p.armR.rotation.x = s * 0.7;
-      p.mesh.position.y = 0.22 + Math.abs(Math.cos(st.elapsed * p.spd * 4.2 + p.phase)) * 0.025;
+    var PH = LVS.Physics;
+    var inCar = !!st.player.inVehicle;
+    var px = inCar ? st.player.inVehicle.mesh.position.x : st.player.x;
+    var pz = inCar ? st.player.inVehicle.mesh.position.z : st.player.z;
+    var pr = inCar ? 1.6 : 0.35;
+    var i, j, p, t, s;
+
+    for (i = 0; i < st.peds.length; i++) {
+      p = st.peds[i];
+
+      if (p.kind === "walk") {
+        p.z += p.dir * p.spd * dt;
+        if (p.z > 162) { p.z = 162; p.dir = -1; }
+        if (p.z < -162) { p.z = -162; p.dir = 1; }
+
+        // collide with the world (stalls, trees, bus stop, walls…)
+        var rs = PH.resolveCircle(p.x, p.z, p.r);
+        p.x = rs.x; p.z = rs.z;
+        // give way to the player / player's car
+        var sp = PH.separate(p.x, p.z, p.r, px, pz, pr);
+        if (sp) { p.x = sp.x; p.z = sp.z; }
+        // don't walk through each other
+        for (j = 0; j < st.peds.length; j++) {
+          if (j === i) continue;
+          var q = st.peds[j];
+          var so = PH.separate(p.x, p.z, p.r, q.x, q.z, q.r);
+          if (so) { p.x = so.x; p.z = so.z; }
+        }
+        // drift back to the footpath after being pushed
+        var home = p.x < 0 ? -12.2 : 12.0;
+        p.x += (home - p.x) * dt * 0.25;
+
+        p.mesh.position.x = p.x;
+        p.mesh.position.z = p.z;
+        p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
+
+        // walk cycle with knee/elbow articulation
+        t = st.elapsed * p.spd * 3.8 + p.phase;
+        s = Math.sin(t);
+        var amp = p.rig.female ? 0.38 : 0.52;
+        p.rig.legL.hip.rotation.x = -s * amp;
+        p.rig.legR.hip.rotation.x = s * amp;
+        p.rig.legL.knee.rotation.x = Math.max(0.1, s * amp * 1.4);
+        p.rig.legR.knee.rotation.x = Math.max(0.1, -s * amp * 1.4);
+        var armAmp = p.rig.female ? 0.2 : 0.4;
+        p.rig.armL.sh.rotation.x = s * armAmp;
+        p.rig.armR.sh.rotation.x = -s * armAmp;
+        p.rig.armL.el.rotation.x = -0.35;
+        p.rig.armR.el.rotation.x = -0.35;
+        p.mesh.position.y = Math.abs(Math.cos(t)) * 0.03;
+      } else {
+        // vendor: stand, sway, gesture toward customers
+        t = st.elapsed * 1.1 + p.phase;
+        p.mesh.rotation.y = Math.PI / 2 + Math.sin(t * 0.4) * 0.25;
+        p.rig.armL.sh.rotation.x = -0.5 + Math.sin(t) * 0.15;
+        p.rig.armL.el.rotation.x = -0.6;
+        p.rig.armR.sh.rotation.x = -0.25;
+        p.rig.armR.el.rotation.x = -0.5 + Math.cos(t * 0.8) * 0.1;
+        p.mesh.position.y = Math.sin(t * 0.7) * 0.008;
+      }
     }
   }
 

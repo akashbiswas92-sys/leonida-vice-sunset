@@ -57,10 +57,10 @@ LVS.Controls = (function () {
   function renderMinimap() {
     var c = $("minimap"); if (!c) return;
     var ctx = c.getContext("2d"), st = LVS.State.state;
-    ctx.fillStyle = "#16102b"; ctx.fillRect(0, 0, c.width, c.height);
-    ctx.fillStyle = "#2d2642"; ctx.fillRect(22, 0, 34, c.height);
-    ctx.fillStyle = "#f4c88c"; ctx.fillRect(56, 0, 12, c.height);
-    ctx.fillStyle = "#168aad"; ctx.fillRect(68, 0, 14, c.height);
+    ctx.fillStyle = "#a89f8c"; ctx.fillRect(0, 0, c.width, c.height);
+    ctx.fillStyle = "#565a60"; ctx.fillRect(22, 0, 34, c.height);
+    ctx.fillStyle = "#e9d6a9"; ctx.fillRect(56, 0, 12, c.height);
+    ctx.fillStyle = "#2fa8a0"; ctx.fillRect(68, 0, 14, c.height);
     var px = st.player.inVehicle ? st.player.inVehicle.mesh.position.x : st.player.x;
     var pz = st.player.inVehicle ? st.player.inVehicle.mesh.position.z : st.player.z;
     function dot(x, z, col, r) {

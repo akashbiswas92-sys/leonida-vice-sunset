@@ -167,7 +167,7 @@ window._bootThree = function (forceRetry) {
 
 setTimeout(function () {
   if (window._lvsBootStarted) return;
-  var req = ["State","Audio","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
+  var req = ["State","Audio","Physics","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
   var miss = req.filter(function (k) { return !LVS[k]; });
   if (miss.length) {
     window.showError("Missing module(s): " + miss.join(", ") + (window._lastScriptErr ? " (" + window._lastScriptErr + ")" : ""), true);

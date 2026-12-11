@@ -78,8 +78,16 @@ LVS.Main = (function () {
       p.yaw = moveYaw;
       p.x += Math.sin(moveYaw) * spd * dt;
       p.z += Math.cos(moveYaw) * spd * dt;
-      p.x = Math.max(-16, Math.min(28, p.x));
+      p.x = Math.max(-16, Math.min(54, p.x));
       p.z = Math.max(-195, Math.min(195, p.z));
+      // solid world: slide along buildings, walls, stalls, trees, vehicles
+      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35);
+      p.x = rc.x; p.z = rc.z;
+      for (var ci = 0; ci < st.cars.length; ci++) {
+        var cm = st.cars[ci].mesh.position;
+        var sep = LVS.Physics.separate(p.x, p.z, 0.35, cm.x, cm.z, st.cars[ci].radius || 1.5);
+        if (sep) { p.x = sep.x; p.z = sep.z; }
+      }
       stepT += dt * (sprint ? 3.2 : 2.1);
       if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
     }
@@ -122,7 +130,7 @@ LVS.Main = (function () {
   function boot() {
     if (booted) return;
     window._lvsBootStarted = true;
-    var req = ["State","Audio","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
+    var req = ["State","Audio","Physics","World","Vehicles","Character","Pedestrians","AutoRigger","Animator","RigStudio","MoCapStudio","Controls","Main"];
     var miss = req.filter(function (k) { return !LVS[k]; });
     if (miss.length) { window.showError("Missing module(s): " + miss.join(", "), true); return; }
 
