@@ -36,6 +36,8 @@ js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
 js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
                       rickshaws, bus; AI traffic, police chase, helicopter
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
+js/05b-wardrobe.js    modern outfits: garment shells, hems, fabric shaders
+js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
@@ -158,9 +160,15 @@ placeholder stays.
 
 The playable hero is an unclothed woman built from MakeHuman's CC0 base mesh:
 a young female morph with mixed ethnicity, the high-poly eyes fitted to the
-face, a baked 1024 px skin texture (tone, pores, blush, lips, brows, lash
-line, darker roots under the hair) and a modelled hair cap with a low bun
-whose hairline is alpha-cut into strands. The whole file is about 1 MB.
+face, and a baked 2048 px skin texture. The texture has tone, pores,
+freckles, blush, areolas and nipples (with Montgomery bumps and a small
+modelled nipple bump), the navel, trimmed pubic hair, stroke-by-stroke
+brows, eyeshadow and lip lines. It also has a 1024 px normal map, a
+roughness map (oily T-zone, satin lips) and a clear cornea over each eye
+for a wet highlight. The genitals are kept non-explicit: no modelled or
+painted anatomy, only natural hair. The eyelashes are alpha cards. The hair
+is a combed shell swept back into a ponytail: a tapered tail, loose strand
+cards and a hair tie. The whole file is about 2.7 MB.
 
 She also carries MakeHuman's hand-made skin weights (CC0), mapped onto the
 game's 13 bones and stored as custom vertex attributes (`_LVSW0`–`_LVSW4`,
@@ -168,10 +176,41 @@ normalised bytes). When a model has them, the rigger uses them instead of
 its capsule weights, and places every joint where its two bones share
 vertices. The Rig Studio heatmap and Flip use them too, and painting edits
 still apply on top. She stands 1.65 m tall, like the women in the crowd.
-At boot she is rigged through the same pipeline as **Load 3D**. The
-**👗 Outfit** button cycles six outfits (Blue casual, Summer dress, Kurti, Sport,
-All black, Sunset) and **None**, which removes the clothes. The choice is
-saved, and it survives Re-Rig, Rest Pose and Flip.
+At boot she is rigged through the same pipeline as **Load 3D**.
+
+### Wardrobe (`js/05b-wardrobe.js`)
+**👗 Outfit** opens the wardrobe. It has nine modern looks: Street denim,
+Hoodie & joggers, Bikini, Athleisure, Office chic, Slip dress, Y2K pleats,
+Cargo and Biker. There is also **None** (no clothes). Garments are shells
+cut from the body surface and skinned to the same bones, so they move with
+every animation. They have:
+- smooth hems with stitch lines, cut from a per-vertex field;
+- procedural fabrics (cotton, rib, denim with seams, fly and pockets,
+  fleece, lycra, satin, leather, suiting, canvas);
+- details such as hoodie cords, blazer lapels and buttons, jacket zips,
+  cargo pockets, prints and stripes, and sneaker soles and laces.
+
+Over the chest, the shell is Taubin-smoothed so fabric bridges the bust
+instead of shrink-wrapping it. Skirts are lathed from the body's waist and
+hip profile, then hang and flare; pleats are optional. Covered skin is
+hidden so it can't poke through.
+
+### Outfit from a photo (`js/05c-outfitphoto.js`)
+**📷 Outfit from a photo…** reads a full-body photo with MediaPipe pose and
+its person mask, then works out:
+- the skin tone;
+- sleeve length, crop or hem, and neckline;
+- trouser leg length, or a skirt;
+- leg width (skinny, straight, wide);
+- the main and second colours, and stripes;
+- denim or lycra;
+- bikinis;
+- the shoe type (sneaker, boot or sandal).
+
+It builds a matching outfit; for example, a test frame gave "black
+long-sleeve top, black leggings, grey shoes". Photo outfits are saved
+(the last 12) and can be deleted from the panel. The choice is saved, and
+it survives Re-Rig, Rest Pose and Flip.
 
 Rigging fixes that help any imported model:
 - The importer centres a model on its torso core only. In an A-pose, the

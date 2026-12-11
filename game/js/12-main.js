@@ -30,7 +30,12 @@ LVS.Main = (function () {
       if (sc) p.rig.root.scale.setScalar(sc);
     }
     p.root.position.set(p.x, p.y, p.z);
-    p.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.castShadow = true; });
+    p.root.traverse(function (o) {
+      if (o.isMesh || o.isSkinnedMesh) o.castShadow = true;
+      // hair: dark, fine strands barely mirror the sky
+      var mt = o.material;
+      if (mt && !Array.isArray(mt) && /^Hair/.test(mt.name || "")) mt.envMapIntensity = 0.3;
+    });
     st.scene.add(p.root);
     ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
@@ -65,161 +70,43 @@ LVS.Main = (function () {
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
   }
 
-  /* Wardrobe. Each outfit regenerates the cloth layers, so the cut
-     (sleeve length, shorts vs trousers, skirt hem) changes too.
-     skirt.hem: 0 = at the knee, 1 = at the hips (negative = below knee). */
-  var OUTFITS = [
-    { name: "Blue casual",  shirt: 0x3b6ea5, pants: 0x32394a, shoes: 0x27221e, sleeve: 0.16, pantLen: 1.0 },
-    { name: "Summer dress", shirt: 0xd9a23a, pants: 0xb7832c, shoes: 0x9a6a3e, sleeve: 0.05, pantLen: 0.12,
-      skirt: { color: 0xd9a23a, hem: -0.08, flare: 1.35 } },
-    { name: "Kurti",        shirt: 0x8c2a4a, pants: 0xe9e2d0, shoes: 0x6e4a2e, sleeve: 0.22, pantLen: 1.0,
-      skirt: { color: 0x8c2a4a, hem: 0.35, flare: 1.15 } },
-    { name: "Sport",        shirt: 0xe8e4da, pants: 0x23272c, shoes: 0xd8d6ce, sleeve: 0.09, pantLen: 0.45 },
-    { name: "All black",    shirt: 0x191a1e, pants: 0x111216, shoes: 0x0d0e10, sleeve: 0.30, pantLen: 1.0 },
-    { name: "Sunset",       shirt: 0xc4503a, pants: 0xd9d4c8, shoes: 0x8a5a34, sleeve: 0.16, pantLen: 1.0 }
-  ];
+  /* Wardrobe (js/05b-wardrobe.js builds the garments). The choice is
+     stored by name; outfits made from photos are kept in localStorage. */
+  function customOutfits() {
+    try { return JSON.parse(localStorage.getItem("lvs-custom-outfits") || "[]") || []; } catch (e) { return []; }
+  }
+  function saveCustomOutfits(list) { localStorage.setItem("lvs-custom-outfits", JSON.stringify(list.slice(-12))); }
+  function allOutfits() { return LVS.Wardrobe.OUTFITS.concat(customOutfits()); }
 
-  /* The bundled hero is a bare base body: she starts dressed, and "No
-     outfit" (index -1) is part of her cycle. A model the player loads
-     keeps its own clothes until they pick an outfit ("Original" is -1). */
+  /* The bundled hero is a bare base body: she starts dressed, and "None"
+     is part of her wardrobe. A model the player loads keeps its own
+     clothes until they pick an outfit ("Original"). */
   function isBaseBody() {
     var src = LVS.State.state.player.customSrc;
     return !!(src && src.userData.baseBody);
   }
-  function outfitKey() { return isBaseBody() ? "lvs-outfit" : "lvs-outfit-custom"; }
-  function outfitIndex() {
+  function outfitKey() { return isBaseBody() ? "lvs-outfit-name" : "lvs-outfit-name-custom"; }
+  function currentOutfit() {
     var raw = localStorage.getItem(outfitKey());
-    var i = raw === null ? (isBaseBody() ? 0 : -1) : parseInt(raw, 10);
-    if (isNaN(i) || i >= OUTFITS.length || i < -1) i = isBaseBody() ? 0 : -1;
-    return i;
+    if (raw === null) return isBaseBody() ? LVS.Wardrobe.OUTFITS[0] : null;
+    if (raw === "") return null;
+    var all = allOutfits();
+    for (var i = 0; i < all.length; i++) if (all[i].name === raw) return all[i];
+    return isBaseBody() ? LVS.Wardrobe.OUTFITS[0] : null;
   }
-  function currentOutfit() { var i = outfitIndex(); return i >= 0 ? OUTFITS[i] : null; }
+  function removeCloth(rig) { LVS.Wardrobe.removeCloth(rig); }
+  function dressHero(rig, j, outfit) { LVS.Wardrobe.dress(rig, j, outfit); }
 
-  function removeCloth(rig) {
-    if (!rig._cloth) { rig._cloth = []; return; }
-    rig._cloth.forEach(function (c) {
-      if (c.parent) c.parent.remove(c);
-      c.geometry.dispose(); c.material.dispose();
-    });
-    rig._cloth = [];
-  }
-
-  /* The bundled hero is an unclothed base body: dress her in clothing
-     cloned from its own skinned surface (same weights, puffed out along
-     the normals) so the clothes deform with every step. */
-  function dressHero(rig, j, outfit) {
-    outfit = outfit || OUTFITS[0];
-    var body = null;
-    rig.root.traverse(function (o) {
-      if (o.isSkinnedMesh && !o.userData.isCloth && (!body || o.geometry.attributes.position.count > body.geometry.attributes.position.count)) body = o;
-    });
-    if (!body) return;
-    removeCloth(rig);
-    var geo = body.geometry;
-    if (!geo.attributes.normal) geo.computeVertexNormals();
-    var pos = geo.attributes.position, nrm = geo.attributes.normal;
-    var hipsY = j.hips[1], neckY = j.neck[1], ankY = j.ankL[1], shX = Math.abs(j.shL[0]);
-    var pantBottom = (ankY + 0.02) + (hipsY - ankY) * (1 - outfit.pantLen);
-    function shirt(x, y) { return y >= hipsY + 0.10 && y <= neckY - 0.02 && Math.abs(x) <= shX + outfit.sleeve; }
-    function pants(x, y) { return y >= pantBottom && y < hipsY + 0.16 && Math.abs(x) <= shX + 0.18; }
-    function shoes(x, y) { return y < ankY + 0.03; }
-    function layer(test, color, puff) {
-      var idx = geo.index ? geo.index.array : null;
-      var triCount = idx ? idx.length / 3 : pos.count / 3;
-      var keep = [];
-      for (var t = 0; t < triCount; t++) {
-        var a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
-        if (test(pos.getX(a), pos.getY(a)) && test(pos.getX(b), pos.getY(b)) && test(pos.getX(c), pos.getY(c))) keep.push(a, b, c);
-      }
-      if (!keep.length) return;
-      var puffed = new Float32Array(pos.count * 3);
-      for (var i = 0; i < pos.count; i++) {
-        // expand mostly sideways so the fabric hangs loose instead of
-        // inflating the silhouette up/down (painted-on look)
-        puffed[i * 3] = pos.getX(i) + nrm.getX(i) * puff;
-        puffed[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * puff * 0.35;
-        puffed[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * puff;
-      }
-      var g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.BufferAttribute(puffed, 3));
-      g.setAttribute("normal", nrm);
-      g.setAttribute("skinIndex", geo.attributes.skinIndex);
-      g.setAttribute("skinWeight", geo.attributes.skinWeight);
-      g.setIndex(keep);
-      var m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.88 });
-      m.skinning = true;
-      var cloth = new THREE.SkinnedMesh(g, m);
-      cloth.userData.isCloth = true;
-      cloth.castShadow = true;
-      cloth.frustumCulled = false;
-      body.parent.add(cloth);
-      cloth.bind(body.skeleton, body.bindMatrix);
-      rig._cloth.push(cloth);
-    }
-    layer(shirt, outfit.shirt, 0.034); // top, loose fit
-    if (outfit.pants !== undefined && outfit.pantLen > 0) layer(pants, outfit.pants, 0.022); // bottoms
-    layer(shoes, outfit.shoes, 0.014); // shoes
-    if (outfit.skirt) skirtLayer(outfit.skirt);
-
-    /* A skirt can't be cloned from the body surface (it would split
-       around each leg), so build a flared lathe from waist to hem and
-       skin it: the waist follows the hips, the hem follows each thigh
-       by side, so it swings with the stride instead of the legs poking
-       through. */
-    function skirtLayer(sk) {
-      var cx = j.hips[0], cz = j.hips[2];
-      var waistY = hipsY + 0.12, kneeY = (j.knL[1] + j.knR[1]) * 0.5;
-      var hemY = kneeY + (hipsY - kneeY) * sk.hem;
-      // measure the body around the hips so the waistband hugs it
-      var rx = 0.12, rz = 0.09;
-      for (var i = 0; i < pos.count; i++) {
-        var y = pos.getY(i);
-        if (y < hipsY - 0.10 || y > waistY + 0.02) continue;
-        var dx = Math.abs(pos.getX(i) - cx), dz = Math.abs(pos.getZ(i) - cz);
-        if (dx > 0.35 || dz > 0.30) continue; // skip hands hanging alongside
-        if (dx > rx) rx = dx;
-        if (dz > rz) rz = dz;
-      }
-      rx += 0.02; rz += 0.025;
-      var rings = 10, segs = 32, P = [], SI = [], SW = [], I = [];
-      for (var r = 0; r <= rings; r++) {
-        var t = r / rings, y2 = waistY + (hemY - waistY) * t;
-        var grow = 1 + (sk.flare - 1) * t * t; // bell-shaped flare
-        for (var s2 = 0; s2 <= segs; s2++) {
-          var a = (s2 / segs) * Math.PI * 2, sx = Math.cos(a), sz = Math.sin(a);
-          P.push(cx + sx * rx * grow, y2, cz + sz * rz * grow);
-          // waist → hips bone; lower down blend into the thigh on that side
-          var thigh = sx >= 0 ? 9 : 11, side = Math.min(1, Math.abs(sx) * 1.6);
-          var wl = t * t * 0.85 * side;
-          SI.push(0, thigh, 0, 0); SW.push(1 - wl, wl, 0, 0);
-        }
-      }
-      for (var r2 = 0; r2 < rings; r2++) for (var s3 = 0; s3 < segs; s3++) {
-        var a0 = r2 * (segs + 1) + s3, b0 = a0 + segs + 1;
-        I.push(a0, b0, a0 + 1, a0 + 1, b0, b0 + 1);
-      }
-      var g = new THREE.BufferGeometry();
-      g.setAttribute("position", new THREE.Float32BufferAttribute(P, 3));
-      g.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(SI, 4));
-      g.setAttribute("skinWeight", new THREE.Float32BufferAttribute(SW, 4));
-      g.setIndex(I);
-      g.computeVertexNormals();
-      var m = new THREE.MeshStandardMaterial({ color: sk.color, roughness: 0.82, side: THREE.DoubleSide });
-      m.skinning = true;
-      var cloth = new THREE.SkinnedMesh(g, m);
-      cloth.userData.isCloth = true;
-      cloth.castShadow = true;
-      cloth.frustumCulled = false;
-      body.parent.add(cloth);
-      cloth.bind(body.skeleton, body.bindMatrix);
-      rig._cloth.push(cloth);
-    }
+  function wearOutfit(o) {
+    var p = LVS.State.state.player;
+    if (!p.rig || p.rig.isProcedural || !p.joints) return;
+    localStorage.setItem(outfitKey(), o ? o.name : "");
+    if (!o) removeCloth(p.rig); else dressHero(p.rig, p.joints, o);
+    renderWardrobe();
   }
 
-  /* Floating wardrobe button (its own layer — the HUD rows are covered
-     by an invisible Rig Studio tab that swallows clicks). It always acts
-     on the rig that is live at click time, so a Re-Rig / Rest Pose /
-     Flip never leaves it pointing at a discarded rig. */
+  /* Floating wardrobe button + panel (their own layer, game screen only). */
+  var wardrobeEl = null;
   function updateOutfitButton() {
     var p = LVS.State.state.player;
     var dressable = !!(p.rig && !p.rig.isProcedural && p.joints);
@@ -233,20 +120,79 @@ LVS.Main = (function () {
       btn.style.cssText = "position:fixed;top:150px;right:12px;z-index:2000;" +
         "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
         "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
-      btn.onclick = cycleOutfit;
+      btn.onclick = toggleWardrobe;
       document.body.appendChild(btn);
     }
     btn.style.display = dressable ? "" : "none";
   }
-
-  function cycleOutfit() {
-    var p = LVS.State.state.player;
-    if (!p.rig || p.rig.isProcedural || !p.joints) return;
-    var n = OUTFITS.length + 1;
-    var i = ((outfitIndex() + 1 + 1) % n) - 1;
-    localStorage.setItem(outfitKey(), String(i));
-    if (i < 0) removeCloth(p.rig); else dressHero(p.rig, p.joints, OUTFITS[i]);
-    if (window.showToast) window.showToast("Outfit: " + (i < 0 ? (isBaseBody() ? "None" : "Original") : OUTFITS[i].name), 1400);
+  function toggleWardrobe() {
+    if (!wardrobeEl) {
+      wardrobeEl = document.createElement("div");
+      wardrobeEl.id = "wardrobe-panel";
+      wardrobeEl.style.cssText = "position:fixed;top:12px;right:12px;width:min(320px,88vw);max-height:calc(100vh - 24px);overflow:auto;z-index:2002;" +
+        "background:rgba(18,16,28,0.94);color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:16px;padding:12px;font:13px system-ui;display:none;";
+      document.body.appendChild(wardrobeEl);
+      wardrobeEl.addEventListener("click", onWardrobeClick);
+    }
+    var show = wardrobeEl.style.display === "none";
+    wardrobeEl.style.display = show ? "block" : "none";
+    if (show) renderWardrobe();
+  }
+  function chip(label, data, on, extra) {
+    return '<button type="button" data-w="' + data + '" style="margin:3px;padding:7px 11px;border-radius:14px;border:1px solid ' +
+      (on ? "#5ce1ff" : "rgba(255,255,255,0.2)") + ";background:" + (on ? "rgba(56,224,255,0.22)" : "rgba(255,255,255,0.06)") +
+      ';color:#fff;font:600 12px system-ui;cursor:pointer;' + (extra || "") + '">' + label + "</button>";
+  }
+  function swatch(o) {
+    var cols = (o.pieces || []).filter(function (p) { return p.kind !== "shoes"; }).map(function (p) {
+      var c = typeof p.color === "string" ? p.color : "#" + ("000000" + p.color.toString(16)).slice(-6);
+      return '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:2px;background:' + c + '"></span>';
+    });
+    return cols.join("");
+  }
+  function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function renderWardrobe() {
+    if (!wardrobeEl || wardrobeEl.style.display === "none") return;
+    var cur = currentOutfit(), h = "";
+    h += '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;"><b style="font-size:15px;">👗 Wardrobe</b>' +
+      '<button type="button" data-w="close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer;">✕</button></div>';
+    LVS.Wardrobe.OUTFITS.forEach(function (o, i) { h += chip(swatch(o) + " " + esc(o.name), "o" + i, cur === o); });
+    h += chip(isBaseBody() ? "None" : "Original", "none", !cur);
+    var cs = customOutfits();
+    if (cs.length) {
+      h += '<div style="margin:10px 0 4px;opacity:.75;font-weight:700;">From your photos</div>';
+      cs.forEach(function (o, i) { h += chip(swatch(o) + " " + esc(o.name), "c" + i, cur && cur.name === o.name) + chip("✕", "d" + i, false, "padding:7px 8px;"); });
+    }
+    h += '<div style="margin-top:10px;border-top:1px solid rgba(255,255,255,0.12);padding-top:10px;">' +
+      chip("📷 Outfit from a photo…", "photo", false, "background:linear-gradient(90deg,#ff3e8a,#ff8a3d);border:none;") +
+      '<div id="wardrobe-status" style="opacity:.75;margin:6px 3px 0;font-size:11px;">A full-body photo works best: the AI finds the top, bottoms and shoes, their colours, fabric and cut.</div></div>';
+    wardrobeEl.innerHTML = h;
+  }
+  function onWardrobeClick(e) {
+    var b = e.target.closest("[data-w]"); if (!b) return;
+    var w = b.dataset.w;
+    if (w === "close") { wardrobeEl.style.display = "none"; return; }
+    if (w === "none") { wearOutfit(null); return; }
+    if (w[0] === "o") { wearOutfit(LVS.Wardrobe.OUTFITS[+w.slice(1)]); return; }
+    if (w[0] === "c") { wearOutfit(customOutfits()[+w.slice(1)]); return; }
+    if (w[0] === "d") { var l = customOutfits(); l.splice(+w.slice(1), 1); saveCustomOutfits(l); renderWardrobe(); return; }
+    if (w === "photo") pickPhoto();
+  }
+  function pickPhoto() {
+    var inp = document.createElement("input");
+    inp.type = "file"; inp.accept = "image/*";
+    inp.onchange = function () {
+      var f = inp.files && inp.files[0]; if (!f) return;
+      var st = document.getElementById("wardrobe-status");
+      function say(t) { if (st) st.textContent = t; }
+      say("Reading the photo…");
+      LVS.OutfitPhoto.fromFile(f, say).then(function (o) {
+        var l = customOutfits(); o.name = "Photo " + (l.length + 1) + " · " + o.label; l.push(o); saveCustomOutfits(l);
+        wearOutfit(o);
+        if (window.showToast) window.showToast("New outfit: " + o.label, 2200);
+      }).catch(function (err) { say("Couldn't read an outfit: " + (err && err.message || err)); });
+    };
+    inp.click();
   }
 
   /* The auto-rigger lets inner-thigh vertices catch the OPPOSITE leg's
