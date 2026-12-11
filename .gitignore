@@ -17,5 +17,9 @@ node_modules/
 # the bundled hero character is part of the game
 !game/assets/hero.glb
 
+# the cast (Zia, Ria) are playable characters, so they ship too
+!game/assets/zia.glb
+!game/assets/ria.glb
+
 # scanned world props are part of the game too
 !game/assets/world/*.glb

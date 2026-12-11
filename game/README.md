@@ -40,6 +40,7 @@ js/05b-wardrobe.js    modern outfits: garment shells, hems, fabric shaders
 js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
+js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
 js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -307,9 +308,38 @@ Rigging fixes that help any imported model:
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
+| Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.
+
+## The cast: Zia and Ria (`js/06c-cast.js`)
+
+Two more women share the city with the hero. Both are bare base bodies,
+built from the user's scans, so the wardrobe can dress and undress them
+just like the hero:
+
+| | Height | Starts in | Model |
+|---|---|---|---|
+| **Zia** | 1.57 m | Street denim | `assets/zia.glb` (the petite scan) |
+| **Ria** | 1.66 m | Office chic | `assets/ria.glb` (the taller scan) |
+
+(The hero is 1.65 m.) They load after the hero is ready, are auto-rigged
+like **Load 3D**, and walk the promenades as NPCs with their own minds:
+they show up in 🧠 Minds and in the speech bubbles under their names.
+
+**👥 Cast** (game screen) lets you play as any of them. The character you
+leave keeps walking as an NPC from where you stood, in her own clothes.
+Each character remembers her own outfit (`lvs-outfit-name-zia` and so on),
+and the choice of character is remembered too (`lvs-active-char`). You can't
+switch while you're in a car.
+
+To change who is who, edit `DEFS` at the top of `js/06c-cast.js` (file,
+name, height and starting outfit).
+
+**Which NPCs can change clothes?** Only the hero, Zia and Ria. The crowd
+are Rocketbox avatars whose clothes are part of the mesh and texture.
+There is no bare body under them, so they can't be re-dressed.
 
 ## Self-learning NPCs (`js/06b-minds.js`)
 

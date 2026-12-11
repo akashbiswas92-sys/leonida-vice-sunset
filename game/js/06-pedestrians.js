@@ -367,6 +367,7 @@ LVS.Pedestrians = (function () {
       var police = pool.filter(function (e) { return e.police; });
       if (!adults.length) adults = pool;
       st.peds.forEach(function (p, i) {
+        if (p.cast) return; // Zia, Ria & co. keep their own bodies
         var cop = p.kind === "walk" && police.length && (i === 6 || i === 13);
         var kid = p.kind === "walk" && !cop && kids.length && i % 5 === 2;
         var old = p.kind === "walk" && !cop && !kid && i % 7 === 3;
@@ -503,6 +504,7 @@ LVS.Pedestrians = (function () {
 
     for (i = 0; i < st.peds.length; i++) {
       p = st.peds[i];
+      if (p.off) continue; // a cast member the player is controlling
 
       if (p.kind === "walk") {
         // a mind (LVS.Minds) decides where to go; otherwise pace the footpath
@@ -533,6 +535,7 @@ LVS.Pedestrians = (function () {
         for (j = 0; j < st.peds.length; j++) {
           if (j === i) continue;
           var q = st.peds[j];
+          if (q.off) continue;
           var so = PH.separate(p.x, p.z, p.r, q.x, q.z, q.r);
           if (so) { p.x = so.x; p.z = so.z; }
         }
@@ -556,6 +559,10 @@ LVS.Pedestrians = (function () {
           p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
         }
 
+        if (p.cust && LVS.Cast) {
+          var cspd = minded ? Math.hypot(p.vx, p.vz) : p.spd;
+          LVS.Cast.animate(p, dt, cspd > 0.2, cspd);
+        }
         if (p.rig && (!minded || p.vx * p.vx + p.vz * p.vz > 0.04)) {
           // fallback procedural walk cycle with knee/elbow articulation
           t = st.elapsed * p.spd * 3.8 + p.phase;

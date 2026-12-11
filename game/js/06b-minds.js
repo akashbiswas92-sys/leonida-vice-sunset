@@ -126,6 +126,7 @@ LVS.Minds = (function () {
 
   function nameFor(p, m) {
     if (m.name) return m.name;
+    if (p.castName) return (m.name = p.castName);
     var role = p.role || "adult", g = p.entryG || (p.rig && p.rig.female ? "f" : "m");
     if (role === "police") m.name = COPS[m.i % COPS.length];
     else if (role === "kid") m.name = KIDS[m.i % KIDS.length];
@@ -244,7 +245,7 @@ LVS.Minds = (function () {
     var best = null, bd = 30;
     for (var k = 0; k < st.peds.length; k++) {
       var o = st.peds[k];
-      if (o === p || o.kind !== "walk" || !o.mind || o.role === "police") continue;
+      if (o === p || o.off || o.kind !== "walk" || !o.mind || o.role === "police") continue;
       var om = o.mind;
       if (om.state === "chat" || om.state === "flee" || om.state === "wait") continue;
       if (sideOf(o.x) !== sideOf(p.x)) continue;
@@ -556,7 +557,7 @@ LVS.Minds = (function () {
     panel.addEventListener("click", function (e) {
       if (e.target && e.target.id === "minds-reset") {
         localStorage.removeItem(STORE); saved = { npcs: [] };
-        st.peds.forEach(function (p, i) { if (p.mind) { p.mind = minds[i] = newMind(p, i); nameFor(p, p.mind); } });
+        st.peds.forEach(function (p, i) { if (p.mind && p.mesh) { p.mind = minds[i] = newMind(p, i); nameFor(p, p.mind); } });
         renderPanel();
       }
       if (e.target && e.target.id === "minds-close") { panelOn = false; panel.style.display = "none"; }
@@ -577,7 +578,7 @@ LVS.Minds = (function () {
       '<div style="opacity:0.7;margin-bottom:8px">They learn which places are good, how to cross safely, and whether to trust you. Memories persist between visits.</div>';
     st.peds.forEach(function (p) {
       var m = p.mind;
-      if (!m) return;
+      if (!m || p.off) return;
       var fav = null, fv = -1;
       NEEDS.forEach(function (n) { var row = m.q[n]; if (row) Object.keys(row).forEach(function (id) { if (row[id] > fv) { fv = row[id]; fav = id; } }); });
       var favPl = fav && placeById(fav);
@@ -604,7 +605,7 @@ LVS.Minds = (function () {
     var pz = st.player.inVehicle ? st.player.inVehicle.mesh.position.z : st.player.z;
     var near = [];
     st.peds.forEach(function (p) {
-      if (!p.mind || p.kind !== "walk") return;
+      if (!p.mind || p.off || p.kind !== "walk") return;
       var d = Math.hypot(p.x - px, p.z - pz);
       if (d < 11) near.push({ p: p, d: d });
     });

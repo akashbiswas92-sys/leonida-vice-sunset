@@ -622,6 +622,7 @@ LVS.Vehicles = (function () {
         if (!blocked && st.peds) {
           for (var q = 0; q < st.peds.length; q++) {
             var pq = st.peds[q];
+            if (pq.off) continue;
             if (Math.abs(pq.x - c.mesh.position.x) > 1.5) continue;
             var pg = (pq.z - c.mesh.position.z) * ahead;
             if (pg > 0 && pg < c.radius + 4.5) { blocked = true; break; }

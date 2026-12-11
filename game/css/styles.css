@@ -202,6 +202,7 @@
        belong to the game screen only; in the studios they covered the zoom bar */
     body:not([data-mode="game"]) #btn-outfit, body:not([data-mode="game"]) #btn-editor,
     body:not([data-mode="game"]) #btn-minds, body:not([data-mode="game"]) #minds-panel,
+    body:not([data-mode="game"]) #btn-cast, body:not([data-mode="game"]) #cast-panel,
     body:not([data-mode="game"]) #editor-panel, body:not([data-mode="game"]) #wardrobe-panel { display: none !important; }
 
     /* Rig 2D Overlay Pins (34px comfortable touch hit area) */

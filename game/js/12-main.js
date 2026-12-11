@@ -21,26 +21,42 @@ LVS.Main = (function () {
     var isCustom = !p.rig.isProcedural;
     // Every install path (first load, Re-Rig, Rest Pose, Flip, Rig Studio
     // save) hands us a freshly built rig: repair leg weights, dress it in
-    // the current outfit and restore the hero's height each time.
-    if (isCustom && p.joints) {
-      fixLegWeights(p.rig, p.joints); // clothes share these attributes, so fix first
-      var o = currentOutfit();
-      if (o) dressHero(p.rig, p.joints, o);
-      var sc = p.customSrc && p.customSrc.userData.heroScale;
-      if (sc) p.rig.root.scale.setScalar(sc);
-    }
+    // the current outfit and restore the character's height each time.
+    if (isCustom && p.joints) prepCustomRig(p.rig, p.joints, p.customSrc);
+    else prepShadows(p.root);
     p.root.position.set(p.x, p.y, p.z);
-    p.root.traverse(function (o) {
-      if (o.isMesh || o.isSkinnedMesh) o.castShadow = true;
-      // hair: dark, fine strands barely mirror the sky
-      var mt = o.material;
-      if (mt && !Array.isArray(mt) && /^Hair/.test(mt.name || "")) mt.envMapIntensity = 0.3;
-    });
     st.scene.add(p.root);
     ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
     updateOutfitButton();
+  }
+
+  /* Shared by the player and the playable cast (js/06c-cast.js). */
+  function prepCustomRig(rig, joints, src) {
+    fixLegWeights(rig, joints); // clothes share these attributes, so fix first
+    var o = currentOutfit(src);
+    if (o) dressHero(rig, joints, o);
+    var sc = src && src.userData.heroScale;
+    if (sc) rig.root.scale.setScalar(sc);
+    prepShadows(rig.root);
+  }
+  function prepShadows(root) {
+    root.traverse(function (o) {
+      if (o.isMesh || o.isSkinnedMesh) o.castShadow = true;
+      // hair: dark, fine strands barely mirror the sky
+      var mt = o.material;
+      if (mt && !Array.isArray(mt) && /^Hair/.test(mt.name || "")) mt.envMapIntensity = 0.3;
+    });
+  }
+  /* The player now controls another character (Cast switch). */
+  function playerChanged() {
+    var p = LVS.State.state.player, isCustom = !!(p.rig && !p.rig.isProcedural);
+    ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
+      var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
+    });
+    updateOutfitButton();
+    renderWardrobe();
   }
 
   /* Swap the default hero for a realistic civilian from the loaded pool.
@@ -81,18 +97,31 @@ LVS.Main = (function () {
   /* The bundled hero is a bare base body: she starts dressed, and "None"
      is part of her wardrobe. A model the player loads keeps its own
      clothes until they pick an outfit ("Original"). */
-  function isBaseBody() {
-    var src = LVS.State.state.player.customSrc;
+  function playerSrc(src) { return src === undefined ? LVS.State.state.player.customSrc : src; }
+  function isBaseBody(src) {
+    src = playerSrc(src);
     return !!(src && src.userData.baseBody);
   }
-  function outfitKey() { return isBaseBody() ? "lvs-outfit-name" : "lvs-outfit-name-custom"; }
-  function currentOutfit() {
-    var raw = localStorage.getItem(outfitKey());
-    if (raw === null) return isBaseBody() ? LVS.Wardrobe.OUTFITS[0] : null;
-    if (raw === "") return null;
+  // each bare-bodied character (hero, Zia, Ria) keeps her own outfit
+  function outfitKey(src) {
+    src = playerSrc(src);
+    if (!isBaseBody(src)) return "lvs-outfit-name-custom";
+    return "lvs-outfit-name" + (src.userData.charId ? "-" + src.userData.charId : "");
+  }
+  function outfitByName(n) {
     var all = allOutfits();
-    for (var i = 0; i < all.length; i++) if (all[i].name === raw) return all[i];
-    return isBaseBody() ? LVS.Wardrobe.OUTFITS[0] : null;
+    for (var i = 0; i < all.length; i++) if (all[i].name === n) return all[i];
+    return null;
+  }
+  function defaultOutfit(src) {
+    return (src && src.userData.defaultOutfit && outfitByName(src.userData.defaultOutfit)) || LVS.Wardrobe.OUTFITS[0];
+  }
+  function currentOutfit(src) {
+    src = playerSrc(src);
+    var base = isBaseBody(src), raw = localStorage.getItem(outfitKey(src));
+    if (raw === null) return base ? defaultOutfit(src) : null;
+    if (raw === "") return null;
+    return outfitByName(raw) || (base ? defaultOutfit(src) : null);
   }
   function removeCloth(rig) { LVS.Wardrobe.removeCloth(rig); }
   function dressHero(rig, j, outfit) { LVS.Wardrobe.dress(rig, j, outfit); }
@@ -422,6 +451,7 @@ LVS.Main = (function () {
     // once realistic civilians are loaded; the bundled scanned hero
     // takes priority over both once it finishes rigging
     loadDefaultHero();
+    if (LVS.Cast) LVS.Cast.start(st);    // Zia and Ria: playable characters in the crowd
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
@@ -507,7 +537,8 @@ LVS.Main = (function () {
     requestAnimationFrame(animate);
   }
 
-  return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero };
+  return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
+    prepCustomRig: prepCustomRig, playerChanged: playerChanged };
 })();
 
 if (document.readyState === "loading") {
