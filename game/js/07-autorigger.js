@@ -1004,7 +1004,11 @@ LVS.AutoRigger = (function () {
         hlMesh = new THREE.SkinnedMesh(hlGeo, hlMat);
         hlMesh.frustumCulled = false;
         hlMesh.raycast = function () {};
-        hlMesh.bind(rig.skeleton);
+        // bind with the body's own bind matrix: a bare bind() recomputes the
+        // skeleton's inverses from the CURRENT (rest-posed) bones, which made
+        // that pose the new bind pose. Step 2 then showed the model unposed
+        // and every change stacked on top of the hidden saved pose.
+        hlMesh.bind(rig.skeleton, sm.bindMatrix);
         sm.userData.hlMesh = hlMesh;
         sm.parent.add(hlMesh);
       }
