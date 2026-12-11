@@ -166,7 +166,9 @@ LVS.Pedestrians = (function () {
     { key: "female4", dir: "Female_Adult_04", g: "f", h: 1.60 },
     { key: "female8", dir: "Female_Adult_08", g: "f", h: 1.68 },
     { key: "boy",     dir: "Male_Child_01",   g: "m", h: 1.24, kid: true },
-    { key: "girl",    dir: "Female_Child_02", g: "f", h: 1.18, kid: true }
+    { key: "girl",    dir: "Female_Child_02", g: "f", h: 1.18, kid: true },
+    { key: "copm",    dir: "Police_Male_01",   g: "m", h: 1.82, police: true },
+    { key: "copf",    dir: "Police_Female_01", g: "f", h: 1.70, police: true }
   ];
   var ANIM_FILES = {
     m: { walk: "m_walk_neutral.fbx", run: "m_walk_fast_01.fbx", idle: "m_idle_breathe_01.fbx" },
@@ -212,9 +214,15 @@ LVS.Pedestrians = (function () {
       mats.forEach(function (m) {
         if (m.color) m.color.setHex(0xffffff); // FBX diffuse is black; the map carries the colour
         if (m.shininess !== undefined) { m.shininess = 8; if (m.specular) m.specular.setHex(0x161616); }
-        if (/opacity/i.test(m.name)) {
+        if (/pistol|shotgun|machinegun|rifle|weapon/i.test(m.name)) {
+          m.visible = false; // police carry no drawn weapons in the city
+        } else if (/opacity/i.test(m.name)) {
           m.transparent = true; m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.depthWrite = false;
           tex("opacity.png", function (t) { m.map = t; m.needsUpdate = true; });
+        } else if (/helmet/i.test(m.name)) {
+          tex("helmet.jpg", function (t) { m.map = t; m.needsUpdate = true; });
+        } else if (/equipment/i.test(m.name)) {
+          tex("equipment.jpg", function (t) { m.map = t; m.needsUpdate = true; });
         } else if (/head/i.test(m.name)) {
           tex("head.jpg", function (t) { m.map = t; m.needsUpdate = true; });
         } else {
@@ -333,7 +341,7 @@ LVS.Pedestrians = (function () {
       pool.some(function (e) { if (e.key === k) pick = e; return !!pick; });
       return !!pick;
     });
-    if (!pick) pool.some(function (e) { if (!e.kid) pick = e; return !!pick; });
+    if (!pick) pool.some(function (e) { if (!e.kid && !e.police) pick = e; return !!pick; });
     return cloneFromEntry(pick || soldierEntry(), 0, 1.0, 0);
   }
 
@@ -342,14 +350,18 @@ LVS.Pedestrians = (function () {
   function upgradeCrowd(scene, st) {
     loadPool().then(function (pool) {
       LVS._pool = pool;
-      var adults = pool.filter(function (e) { return !e.kid; });
+      var adults = pool.filter(function (e) { return !e.kid && !e.police; });
       var kids = pool.filter(function (e) { return e.kid; });
+      var police = pool.filter(function (e) { return e.police; });
       if (!adults.length) adults = pool;
       st.peds.forEach(function (p, i) {
-        var kid = p.kind === "walk" && kids.length && i % 5 === 2;
-        var old = p.kind === "walk" && !kid && i % 7 === 3;
-        var entry = kid ? kids[i % kids.length] : adults[i % adults.length];
-        var scale = kid ? 1.0 : (old ? 0.95 : 0.97 + (i % 4) * 0.025);
+        var cop = p.kind === "walk" && police.length && (i === 6 || i === 13);
+        var kid = p.kind === "walk" && !cop && kids.length && i % 5 === 2;
+        var old = p.kind === "walk" && !cop && !kid && i % 7 === 3;
+        var entry = cop ? police[i === 6 ? 0 : 1 % police.length]
+          : kid ? kids[i % kids.length] : adults[i % adults.length];
+        var scale = kid || cop ? 1.0 : (old ? 0.95 : 0.97 + (i % 4) * 0.025);
+        if (cop) p.spd = 0.9; // patrol pace
         var h = cloneFromEntry(entry, 0, scale, 0);
         h.root.scale.x = h.root.scale.z = 0.97 + ((i * 7) % 5) * 0.015; // body build
         if (kid) p.spd = 1.0 + (i % 3) * 0.2;
