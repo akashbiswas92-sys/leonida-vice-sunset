@@ -201,7 +201,7 @@ LVS.Pedestrians = (function () {
     var texLoader = new THREE.TextureLoader();
     function tex(file, cb) {
       texLoader.load(PEOPLE_BASE + def.dir + "/" + file, function (t) {
-        t.encoding = THREE.sRGBEncoding; cb(t);
+        t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; cb(t);
       }, undefined, function () {});
     }
     var strip = [];
@@ -456,12 +456,13 @@ LVS.Pedestrians = (function () {
         shortSleeve: !female
       });
       var vz = -90 + i * 60;
-      h.group.position.set(-12.55, 0, vz);
+      // behind the stall counter (stall collider spans x −14.6…−12.2)
+      h.group.position.set(-14.95, 0.17, vz);
       h.group.rotation.y = Math.PI / 2; // face the road
       scene.add(h.group);
       st.peds.push({
         mesh: h.group, rig: h, kind: "vendor",
-        x: -12.55, z: vz, dir: 0, spd: 0, phase: i * 2.3, r: 0.28
+        x: -14.95, z: vz, dir: 0, spd: 0, phase: i * 2.3, r: 0.28
       });
     }
 
@@ -491,6 +492,12 @@ LVS.Pedestrians = (function () {
         // give way to the player / player's car
         var sp = PH.separate(p.x, p.z, p.r, px, pz, pr);
         if (sp) { p.x = sp.x; p.z = sp.z; }
+        // and to the traffic
+        for (j = 0; j < st.cars.length; j++) {
+          var cp = st.cars[j].mesh.position;
+          var sv = PH.separate(p.x, p.z, p.r, cp.x, cp.z, st.cars[j].radius || 1.5);
+          if (sv) { p.x = sv.x; p.z = sv.z; }
+        }
         // don't walk through each other
         for (j = 0; j < st.peds.length; j++) {
           if (j === i) continue;
@@ -502,7 +509,9 @@ LVS.Pedestrians = (function () {
         var home = p.x < 0 ? -12.2 : 12.0;
         p.x += (home - p.x) * dt * 0.25;
 
+        var gy = PH.groundY(p.x, p.z);
         p.mesh.position.x = p.x;
+        p.mesh.position.y = gy;
         p.mesh.position.z = p.z;
         p.mesh.rotation.y = p.dir > 0 ? 0 : Math.PI;
 
@@ -520,7 +529,7 @@ LVS.Pedestrians = (function () {
           p.rig.armR.sh.rotation.x = -s * armAmp;
           p.rig.armL.el.rotation.x = -0.35;
           p.rig.armR.el.rotation.x = -0.35;
-          p.mesh.position.y = Math.abs(Math.cos(t)) * 0.03;
+          p.mesh.position.y = gy + Math.abs(Math.cos(t)) * 0.03;
         }
       } else {
         // vendor: stand, sway toward customers
@@ -531,7 +540,7 @@ LVS.Pedestrians = (function () {
           p.rig.armL.el.rotation.x = -0.6;
           p.rig.armR.sh.rotation.x = -0.25;
           p.rig.armR.el.rotation.x = -0.5 + Math.cos(t * 0.8) * 0.1;
-          p.mesh.position.y = Math.sin(t * 0.7) * 0.008;
+          p.mesh.position.y = 0.17 + Math.sin(t * 0.7) * 0.008;
         }
       }
       if (p.human) p.human.mixer.update(dt);

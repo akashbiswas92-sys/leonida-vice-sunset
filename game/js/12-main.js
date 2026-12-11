@@ -54,6 +54,22 @@ LVS.Main = (function () {
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
   }
 
+  /* The bundled hero: a realistic scanned character (assets/hero.glb),
+     auto-rigged headlessly through the same pipeline as "Load 3D". */
+  function loadDefaultHero() {
+    var st = LVS.State.state;
+    LVS.Character.loadFromUrl("assets/hero.glb").then(function (src) {
+      var p = st.player;
+      if (p.customSrc) { LVS.Character.disposeObject(src); return; } // user already loaded their own
+      p.customSrc = src;
+      var joints = LVS.AutoRigger.autoDetectJoints(src);
+      var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
+      installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
+    }).catch(function (err) {
+      if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
+    });
+  }
+
   function loadCharFile(payload) {
     releaseBeforeLoad();
     LVS.Character.loadFile(payload).then(function (src) {
@@ -112,9 +128,12 @@ LVS.Main = (function () {
       if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
     }
 
+    var gy = LVS.Physics.groundY(p.x, p.z);
     if (!p.onGround || p.vy > 0) {
       p.vy -= 18 * dt; p.y += p.vy * dt;
-      if (p.y <= 0) { p.y = 0; p.vy = 0; p.onGround = true; }
+      if (p.y <= gy) { p.y = gy; p.vy = 0; p.onGround = true; }
+    } else {
+      p.y += (gy - p.y) * Math.min(1, dt * 14); // step up/down the kerb smoothly
     }
     if (st.emoteTimer > 0) st.emoteTimer -= dt;
 
@@ -191,7 +210,9 @@ LVS.Main = (function () {
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
 
     // the character pool upgrade (LVS.Pedestrians) calls upgradeHero()
-    // once realistic civilians are loaded
+    // once realistic civilians are loaded; the bundled scanned hero
+    // takes priority over both once it finishes rigging
+    loadDefaultHero();
 
     LVS.Controls.init({
       onOpenUrl: function () { window.openUrlModal(); },

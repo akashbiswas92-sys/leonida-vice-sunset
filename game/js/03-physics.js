@@ -15,6 +15,12 @@ LVS.Physics = (function () {
 
   function addCircle(x, z, r) { circles.push({ x: x, z: z, r: r }); }
 
+  /* Height of what you stand on: the two raised footpaths (6.5 wide,
+     top at y=0.17, centred at x=±12.3) — everything else is road level. */
+  function groundY(x, z) {
+    return (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) ? 0.17 : 0;
+  }
+
   /* Push a circle of radius r at (x, z) out of every static collider,
      sliding along surfaces. Returns the corrected position and whether
      anything was hit. */
@@ -71,5 +77,5 @@ LVS.Physics = (function () {
     return { x: bx + (dx / d) * rr, z: bz + (dz / d) * rr, depth: rr - d };
   }
 
-  return { clear: clear, addBox: addBox, addCircle: addCircle, resolveCircle: resolveCircle, separate: separate };
+  return { clear: clear, addBox: addBox, addCircle: addCircle, resolveCircle: resolveCircle, separate: separate, groundY: groundY };
 })();
