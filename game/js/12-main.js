@@ -347,6 +347,7 @@ LVS.Main = (function () {
     // once realistic civilians are loaded; the bundled scanned hero
     // takes priority over both once it finishes rigging
     loadDefaultHero();
+    if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
 
     LVS.Controls.init({
       onOpenUrl: function () { window.openUrlModal(); },

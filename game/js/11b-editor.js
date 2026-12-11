@@ -1,0 +1,259 @@
+/* MODULE 11b: IN-GAME MODEL EDITOR
+   Toggle Edit mode, tap any model (building, tree, stall, car, person…)
+   and move / rotate / scale / recolor / delete it. Edits persist in
+   localStorage and are re-applied on every load.
+   - Static scene objects: full transform + color + delete.
+   - Dynamic ones (cars, pedestrians, the player): color + scale only,
+     because the game drives their positions every frame. */
+LVS.Editor = (function () {
+  var st = null, on = false, sel = null, selKey = null, selDynamic = false;
+  var mode = "move", helper = null, dragging = false, lastX = 0, lastY = 0;
+  var ray = null, ndc = null, plane = null, hit = null;
+  var STORE = "lvs-edits-v1";
+
+  function edits() {
+    try { return JSON.parse(localStorage.getItem(STORE) || "{}"); } catch (e) { return {}; }
+  }
+  function saveEdit(key, patch) {
+    var all = edits();
+    var e = all[key] || {};
+    for (var k in patch) e[k] = patch[k];
+    all[key] = e;
+    localStorage.setItem(STORE, JSON.stringify(all));
+  }
+
+  /* Stable ids: every direct scene child gets one right after the world
+     is built (same build order every load); dynamic objects are keyed by
+     their index in the game's own lists. */
+  function tagScene() {
+    st.scene.children.forEach(function (o, i) {
+      if (o.userData.editId === undefined) o.userData.editId = "s" + i;
+    });
+  }
+  function keyFor(obj) {
+    for (var i = 0; i < st.cars.length; i++) if (st.cars[i].mesh === obj) return "car" + i;
+    for (var j = 0; j < st.peds.length; j++) if (st.peds[j].mesh === obj) return "ped" + j;
+    if (st.player.root === obj) return "player";
+    return obj.userData.editId || null;
+  }
+  function isDynamicKey(k) { return /^(car|ped|player)/.test(k || ""); }
+
+  function resolveKey(k) {
+    if (!k) return null;
+    var m = /^car(\d+)$/.exec(k);
+    if (m) return st.cars[+m[1]] ? st.cars[+m[1]].mesh : null;
+    m = /^ped(\d+)$/.exec(k);
+    if (m) return st.peds[+m[1]] ? st.peds[+m[1]].mesh : null;
+    if (k === "player") return st.player.root;
+    var found = null;
+    st.scene.children.some(function (o) { if (o.userData.editId === k) { found = o; return true; } });
+    return found;
+  }
+
+  function tintObject(obj, hex) {
+    obj.traverse(function (o) {
+      if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
+      var mats = Array.isArray(o.material) ? o.material : [o.material];
+      var cloned = mats.map(function (m) {
+        // clone shared materials once so recoloring one clone can't
+        // recolor every other copy in the scene
+        if (!m.userData.editorOwn) { m = m.clone(); m.userData.editorOwn = true; }
+        if (m.color) m.color.setHex(hex);
+        return m;
+      });
+      o.material = Array.isArray(o.material) ? cloned : cloned[0];
+    });
+  }
+
+  function applyOne(key, e) {
+    var obj = resolveKey(key);
+    if (!obj) return false;
+    if (e.del && !isDynamicKey(key)) { st.scene.remove(obj); return true; }
+    if (!isDynamicKey(key)) {
+      if (e.p) obj.position.fromArray(e.p);
+      if (e.r) obj.rotation.fromArray(e.r);
+    }
+    if (e.s) obj.scale.fromArray(e.s);
+    if (e.c !== undefined && e.c !== null) tintObject(obj, e.c);
+    return true;
+  }
+
+  /* Re-apply saved edits; pedestrians finish upgrading to skinned humans
+     a few seconds after boot, so retry until everything resolves. */
+  function applySaved() {
+    var all = edits(), pending = Object.keys(all);
+    if (!pending.length) return;
+    var tries = 0;
+    var t = setInterval(function () {
+      pending = pending.filter(function (k) { return !applyOne(k, all[k]); });
+      if (!pending.length || ++tries > 20) clearInterval(t);
+    }, 1500);
+    pending = pending.filter(function (k) { return !applyOne(k, all[k]); });
+  }
+
+  /* ---------- picking ---------- */
+  function pick(ev) {
+    var cv = st.renderer.domElement, r = cv.getBoundingClientRect();
+    ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, st.camera);
+    var hits = ray.intersectObjects(st.scene.children, true);
+    for (var i = 0; i < hits.length; i++) {
+      var o = hits[i].object;
+      if (o === helper || (helper && helper.children.indexOf(o) >= 0)) continue;
+      // climb to the direct scene child
+      while (o.parent && o.parent !== st.scene) o = o.parent;
+      if (o === helper) continue;
+      // skip the ground / road / sea / sky (anything enormous)
+      var box = new THREE.Box3().setFromObject(o);
+      var size = box.getSize(new THREE.Vector3());
+      if (Math.max(size.x, size.z) > 80) continue;
+      return o;
+    }
+    return null;
+  }
+
+  function select(obj) {
+    sel = obj;
+    selKey = obj ? keyFor(obj) : null;
+    selDynamic = isDynamicKey(selKey);
+    if (helper) { st.scene.remove(helper); helper = null; }
+    if (sel) {
+      helper = new THREE.BoxHelper(sel, 0x00ffcc);
+      st.scene.add(helper);
+    }
+    refreshPanel();
+  }
+
+  /* ---------- gestures ---------- */
+  function onDown(ev) {
+    if (!on || st.appMode !== "game") return;
+    if (ev.target !== st.renderer.domElement) return; // panel & HUD stay live
+    ev.preventDefault(); ev.stopPropagation();
+    var p = pick(ev);
+    if (p !== sel) { select(p); dragging = false; return; }
+    if (sel) { dragging = true; lastX = ev.clientX; lastY = ev.clientY; }
+  }
+  function onMove(ev) {
+    if (!on || !dragging || !sel) return;
+    ev.preventDefault(); ev.stopPropagation();
+    var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
+    lastX = ev.clientX; lastY = ev.clientY;
+    if (mode === "move" && !selDynamic) {
+      var cv = st.renderer.domElement, r = cv.getBoundingClientRect();
+      ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+      ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+      ray.setFromCamera(ndc, st.camera);
+      plane.set(new THREE.Vector3(0, 1, 0), -sel.position.y);
+      if (ray.ray.intersectPlane(plane, hit)) sel.position.set(hit.x, sel.position.y, hit.z);
+    } else if (mode === "rotate" && !selDynamic) {
+      sel.rotation.y += dx * 0.01;
+    } else if (mode === "scale") {
+      var f = Math.max(0.05, Math.min(20, sel.scale.x * (1 - dy * 0.005)));
+      sel.scale.setScalar(f);
+    }
+    if (helper) helper.update();
+  }
+  function onUp(ev) {
+    if (!on || !dragging || !sel) { dragging = false; return; }
+    dragging = false;
+    persistTransform();
+  }
+  function persistTransform() {
+    if (!sel || !selKey) return;
+    saveEdit(selKey, selDynamic
+      ? { s: sel.scale.toArray() }
+      : { p: sel.position.toArray(), r: [sel.rotation.x, sel.rotation.y, sel.rotation.z], s: sel.scale.toArray() });
+  }
+
+  /* ---------- UI ---------- */
+  var panel = null, toggleBtn = null;
+  function mkBtn(label, cb) {
+    var b = document.createElement("button");
+    b.type = "button"; b.textContent = label;
+    b.style.cssText = "background:rgba(27,30,39,0.9);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
+      "border-radius:14px;padding:6px 11px;font:600 12px system-ui;cursor:pointer;";
+    b.onclick = cb;
+    return b;
+  }
+  function buildPanel() {
+    panel = document.createElement("div");
+    panel.id = "editor-panel";
+    panel.style.cssText = "position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:2000;" +
+      "display:none;gap:6px;align-items:center;background:rgba(10,12,18,0.72);padding:8px 10px;border-radius:20px;";
+    var modes = { move: mkBtn("✥ Move", function () { setMode("move"); }),
+                  rotate: mkBtn("↻ Rotate", function () { setMode("rotate"); }),
+                  scale: mkBtn("⤢ Scale", function () { setMode("scale"); }) };
+    panel._modes = modes;
+    panel.appendChild(modes.move); panel.appendChild(modes.rotate); panel.appendChild(modes.scale);
+    var color = document.createElement("input");
+    color.type = "color"; color.value = "#8899aa";
+    color.style.cssText = "width:34px;height:30px;border:none;border-radius:8px;background:none;cursor:pointer;";
+    color.oninput = function () {
+      if (!sel || !selKey) return;
+      var hex = parseInt(color.value.slice(1), 16);
+      tintObject(sel, hex);
+      saveEdit(selKey, { c: hex });
+    };
+    panel.appendChild(color);
+    panel.appendChild(mkBtn("🗑 Delete", function () {
+      if (!sel || !selKey || selDynamic) return;
+      saveEdit(selKey, { del: true });
+      st.scene.remove(sel);
+      select(null);
+    }));
+    panel.appendChild(mkBtn("⟲ Reset", function () {
+      if (!selKey) return;
+      var all = edits(); delete all[selKey];
+      localStorage.setItem(STORE, JSON.stringify(all));
+      if (window.showToast) window.showToast("Edit cleared — reload to restore the original", 2200);
+    }));
+    panel.appendChild(mkBtn("✕", function () { select(null); }));
+    document.body.appendChild(panel);
+  }
+  function setMode(m) {
+    mode = m;
+    for (var k in panel._modes) panel._modes[k].style.outline = (k === m) ? "2px solid #27e2c3" : "none";
+  }
+  function refreshPanel() {
+    if (!panel) return;
+    panel.style.display = sel ? "flex" : "none";
+    if (sel) {
+      panel._modes.move.style.display = selDynamic ? "none" : "inline-block";
+      panel._modes.rotate.style.display = selDynamic ? "none" : "inline-block";
+      setMode(selDynamic ? "scale" : mode);
+    }
+  }
+  function setOn(v) {
+    on = v;
+    toggleBtn.textContent = on ? "🛠 Edit: ON" : "🛠 Edit";
+    toggleBtn.style.background = on ? "rgba(21,92,78,0.92)" : "rgba(27,30,39,0.85)";
+    if (!on) select(null);
+    else if (window.showToast) window.showToast("Edit mode: tap any model. Drag to move, use the panel below.", 2600);
+  }
+
+  function init(state) {
+    st = state;
+    ray = new THREE.Raycaster();
+    ndc = new THREE.Vector2();
+    plane = new THREE.Plane();
+    hit = new THREE.Vector3();
+    tagScene();
+    buildPanel();
+    toggleBtn = document.createElement("button");
+    toggleBtn.id = "btn-editor";
+    toggleBtn.type = "button";
+    toggleBtn.style.cssText = "position:fixed;top:188px;right:12px;z-index:2000;" +
+      "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
+      "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
+    toggleBtn.onclick = function () { setOn(!on); };
+    document.body.appendChild(toggleBtn);
+    setOn(false);
+    document.addEventListener("pointerdown", onDown, true);
+    document.addEventListener("pointermove", onMove, true);
+    document.addEventListener("pointerup", onUp, true);
+    applySaved();
+  }
+
+  return { init: init };
+})();
