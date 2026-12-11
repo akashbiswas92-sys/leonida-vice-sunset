@@ -223,7 +223,7 @@ LVS.Pedestrians = (function () {
   /* Load the vendored cast plus its shared animation clips. */
   function loadPool() {
     if (LVS._poolPromise) return LVS._poolPromise;
-    LVS._poolPromise = LVS.ensureFBXLoader().then(function () {
+    LVS._poolPromise = Promise.all([LVS.ensureFBXLoader(), LVS.ensureSkeletonUtils()]).then(function () {
       return Promise.all(ROSTER.map(function (def) {
         return loadFbxUrl(PEOPLE_BASE + def.dir + "/" + def.dir + ".fbx").then(function (g) {
           prepRocketboxAvatar(g, def);
@@ -364,7 +364,10 @@ LVS.Pedestrians = (function () {
       });
       // upgrade the player's figure to a civilian too
       if (LVS.Main && typeof LVS.Main.upgradeHero === "function") LVS.Main.upgradeHero();
-    }).catch(function () { /* offline: procedural crowd remains */ });
+    }).catch(function (err) {
+      // offline: procedural crowd remains — but say why in the console
+      if (window.console) console.warn("Crowd upgrade failed:", err && err.message ? err.message : err);
+    });
   }
 
   var SKINS = [0x6e4428, 0x7c4e2c, 0x95603a, 0xa86f42, 0xc08a5c];

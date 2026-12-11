@@ -178,6 +178,22 @@ LVS.ensureHumanModel = function () {
   return LVS._humanPromise;
 };
 
+/* SkeletonUtils alone — needed to clone any skinned character. */
+LVS.ensureSkeletonUtils = function () {
+  if (window.THREE && THREE.SkeletonUtils) return Promise.resolve();
+  if (LVS._skelPromise) return LVS._skelPromise;
+  var urls = [
+    "https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js",
+    "https://unpkg.com/three@0.128.0/examples/js/utils/SkeletonUtils.js",
+    "https://fastly.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"
+  ];
+  LVS._skelPromise = loadScriptWithTimeout(urls[0], 12000)
+    .catch(function () { return loadScriptWithTimeout(urls[1], 12000); })
+    .catch(function () { return loadScriptWithTimeout(urls[2], 12000); })
+    .catch(function (err) { LVS._skelPromise = null; throw err; });
+  return LVS._skelPromise;
+};
+
 /* FBXLoader (+ fflate) for the Mixamo character library. */
 LVS.ensureFBXLoader = function () {
   if (window.THREE && THREE.FBXLoader) return Promise.resolve();
