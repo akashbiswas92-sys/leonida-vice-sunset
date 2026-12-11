@@ -27,7 +27,93 @@ LVS.AutoRigger = (function () {
     };
   }
 
+  /* Models can carry their own skin weights for the 13 core bones as
+     custom vertex attributes _LVSW0.._LVSW3 (bones 0-12, normalised
+     bytes), plus _LVSW4 = hand L/R, foot L/R markers used to place the
+     wrists and ankles. The bundled hero ships MakeHuman's hand-made
+     weights this way; the analytic capsule weights below tear on its
+     shoulders. Returns {w: n*13, m: n*4} already in rig orientation
+     (mirrored L<->R when the model faces the other way), or null. */
+  function storedWeights(geo, matWorld) {
+    var at = [];
+    for (var k = 0; k < 5; k++) {
+      at.push(geo.attributes["_lvsw" + k]);
+      if (!at[k]) return null;
+    }
+    var pos = geo.attributes.position, n = pos.count;
+    var W = new Float32Array(n * 13), Mk = new Float32Array(n * 4);
+    function rd(attr, i, c) {
+      var v = attr.array[i * attr.itemSize + c];
+      return (attr.normalized && attr.array instanceof Uint8Array) ? v / 255 : v;
+    }
+    for (var i = 0; i < n; i++) {
+      for (var b = 0; b < 13; b++) W[i * 13 + b] = rd(at[b >> 2], i, b & 3);
+      for (var m = 0; m < 4; m++) Mk[i * 4 + m] = rd(at[4], i, m);
+    }
+    // left-side bones must sit at +x: if the weights say otherwise the
+    // model was turned round (Flip), so swap the sides
+    var v = new THREE.Vector3(), side = 0;
+    for (var i2 = 0; i2 < n; i2 += 7) {
+      v.fromBufferAttribute(pos, i2);
+      if (matWorld) v.applyMatrix4(matWorld);
+      var o = i2 * 13;
+      side += v.x * ((W[o + 3] + W[o + 4] + W[o + 5] + W[o + 9] + W[o + 10]) - (W[o + 6] + W[o + 7] + W[o + 8] + W[o + 11] + W[o + 12]));
+    }
+    if (side < 0) {
+      var tmp = new Float32Array(13);
+      for (var i3 = 0; i3 < n; i3++) {
+        var o3 = i3 * 13;
+        for (var b3 = 0; b3 < 13; b3++) tmp[b3] = W[o3 + b3];
+        for (var b4 = 0; b4 < 13; b4++) W[o3 + (CORE_MIRROR[b4] !== undefined ? CORE_MIRROR[b4] : b4)] = tmp[b4];
+        var t0 = Mk[i3 * 4]; Mk[i3 * 4] = Mk[i3 * 4 + 1]; Mk[i3 * 4 + 1] = t0;
+        var t2 = Mk[i3 * 4 + 2]; Mk[i3 * 4 + 2] = Mk[i3 * 4 + 3]; Mk[i3 * 4 + 3] = t2;
+      }
+    }
+    return { w: W, m: Mk };
+  }
+
+  /* Joint centres from stored weights: each joint is where its two bones
+     share vertices (weighted by wa*wb); wrists/ankles from the markers. */
+  function jointsFromWeights(srcGrp) {
+    var acc = {}, found = false, v = new THREE.Vector3();
+    function add(key, x, y, z, w) {
+      if (w <= 1e-4) return;
+      var a = acc[key] || (acc[key] = [0, 0, 0, 0]);
+      a[0] += x * w; a[1] += y * w; a[2] += z * w; a[3] += w;
+    }
+    var pairs = { hipsL: [0, 9], hipsR: [0, 11], neck: [1, 2], shL: [3, 4], shR: [6, 7],
+      elbL: [4, 5], elbR: [7, 8], knL: [9, 10], knR: [11, 12] };
+    srcGrp.updateMatrixWorld(true);
+    srcGrp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || o.userData.isWeightOverlay) return;
+      var sw = storedWeights(o.geometry, o.matrixWorld);
+      if (!sw) return;
+      found = true;
+      var pos = o.geometry.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+        var b = i * 13;
+        for (var key in pairs) add(key, v.x, v.y, v.z, sw.w[b + pairs[key][0]] * sw.w[b + pairs[key][1]]);
+        var mk = i * 4;
+        add("wrsL", v.x, v.y, v.z, sw.m[mk] * (1 - sw.m[mk]));
+        add("wrsR", v.x, v.y, v.z, sw.m[mk + 1] * (1 - sw.m[mk + 1]));
+        add("ankL", v.x, v.y, v.z, sw.m[mk + 2] * (1 - sw.m[mk + 2]));
+        add("ankR", v.x, v.y, v.z, sw.m[mk + 3] * (1 - sw.m[mk + 3]));
+      }
+    });
+    if (!found) return null;
+    var j = defaultJoints();
+    function c(key, fb) { var a = acc[key]; return a && a[3] > 1e-6 ? [a[0] / a[3], a[1] / a[3], a[2] / a[3]] : fb; }
+    var hL = c("hipsL", null), hR = c("hipsR", null);
+    if (hL && hR) j.hips = [0, (hL[1] + hR[1]) * 0.5, (hL[2] + hR[2]) * 0.5];
+    var nk = c("neck", j.neck); j.neck = [0, nk[1], nk[2]];
+    ["shL", "shR", "elbL", "elbR", "knL", "knR", "wrsL", "wrsR", "ankL", "ankR"].forEach(function (k) { j[k] = c(k, j[k]); });
+    return j;
+  }
+
   function autoDetectJoints(srcGrp) {
+    var jw = jointsFromWeights(srcGrp);
+    if (jw) return jw;
     var j = defaultJoints();
     var verts = [], minY = 1e9, maxY = -1e9, v = new THREE.Vector3();
     srcGrp.updateMatrixWorld(true);
@@ -486,9 +572,19 @@ LVS.AutoRigger = (function () {
       var sIdx = new Float32Array(nV * 4), sWgt = new Float32Array(nV * 4);
       var flatW = new Float32Array(nV * 13);
       var owners = new Int16Array(nV);
+      var stored = storedWeights(geo, null);
 
       for (var i = 0; i < nV; i++) {
         v.fromBufferAttribute(pos, i);
+        if (stored) {
+          for (var bs = 0; bs < 13; bs++) _wScratch[bs] = stored.w[i * 13 + bs];
+          applyCoreEdits(v.x, v.y, v.z, _wScratch, coreEdits);
+          var ob = 0;
+          for (var bo = 1; bo < 13; bo++) if (_wScratch[bo] > _wScratch[ob]) ob = bo;
+          owners[i] = ob;
+          for (var bt = 0; bt < 13; bt++) flatW[i * 13 + bt] = _wScratch[bt];
+          continue;
+        }
         var cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
         applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
         owners[i] = cw.owner;
@@ -496,7 +592,8 @@ LVS.AutoRigger = (function () {
       }
 
       // Cap Laplacian smoothing to <= 35000 vertices to keep mobile RAM safe
-      if (nV <= 35000) {
+      // (stored weights are already smooth)
+      if (nV <= 35000 && !stored) {
         var topo = buildAdjacency(geo, new THREE.Matrix4());
         var nextW = new Float32Array(nV * 13);
         for (var pass = 0; pass < 2; pass++) {
@@ -558,10 +655,19 @@ LVS.AutoRigger = (function () {
     var armRestAngleL = Math.atan2(j.elbL[1] - j.shL[1], Math.abs(j.elbL[0] - j.shL[0]) || 0.01);
     var armRestAngleR = Math.atan2(j.elbR[1] - j.shR[1], Math.abs(j.elbR[0] - j.shR[0]) || 0.01);
 
+    // how far the bind-pose arm leans forward (hands held in front of the
+    // thighs): the animator cancels it so the swing is centred on the side
+    function pitch(sh, wr) {
+      var dx = wr[0] - sh[0], dy = wr[1] - sh[1], dz = wr[2] - sh[2];
+      return Math.atan2(dz, Math.sqrt(dx * dx + dy * dy) || 0.01);
+    }
+    var armRestPitchL = pitch(j.shL, j.wrsL), armRestPitchR = pitch(j.shR, j.wrsR);
+
     return {
       root: root, bones: bones, skeleton: skeleton, skinnedMeshes: skinnedMeshes,
       restQuats: restQuats, hipsRestY: j.hips[1],
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
+      armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false
     };
   }
@@ -641,11 +747,18 @@ LVS.AutoRigger = (function () {
       var pos = o.geometry.attributes.position;
       var attr = ov.geometry.attributes.aWeightCol;
       var arr = attr.array;
+      var stored = storedWeights(o.geometry, o.matrixWorld);
       for (var i = 0; i < pos.count; i++) {
         var off = i * 4;
         v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        var cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
+        var cw;
+        if (stored) {
+          var ob = 0;
+          for (var bs = 0; bs < 13; bs++) { _wScratch[bs] = stored.w[i * 13 + bs]; if (_wScratch[bs] > _wScratch[ob]) ob = bs; }
+          cw = { w: _wScratch, owner: ob };
+        } else cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
         applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+        if (stored) { var ob2 = 0; for (var bq = 1; bq < 13; bq++) if (cw.w[bq] > cw.w[ob2]) ob2 = bq; cw.owner = ob2; }
 
         if (selBone >= 13 && ebList[selBone - 13]) {
           var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - 13]);
@@ -733,6 +846,7 @@ LVS.AutoRigger = (function () {
   return {
     BONE_NAMES: BONE_NAMES, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
     computeCoreWeights: computeCoreWeights, extraBoneWeight: extraBoneWeight, applyCoreEdits: applyCoreEdits,
+    storedWeights: storedWeights, jointsFromWeights: jointsFromWeights,
     buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,
     applySkinnedHighlight: applySkinnedHighlight, pickSkinnedBone: pickSkinnedBone,
     floodBone: floodBone, growBone: growBone, shrinkBone: shrinkBone, clearBone: clearBone, mirrorBone: mirrorBone,

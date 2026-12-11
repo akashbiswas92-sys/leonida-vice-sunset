@@ -322,7 +322,7 @@ LVS.Main = (function () {
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       src.userData.baseBody = true;   // unclothed base body: the wardrobe dresses her
-      src.userData.heroScale = 0.95;  // normalised 1.75 (with hair) → ~1.66 m
+      src.userData.heroScale = 0.943; // normalised 1.75 (with hair) → ~1.65 m, like the women in the crowd
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
       // installRig fixes leg weights, dresses and scales every rig it gets
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });

@@ -45,8 +45,11 @@ LVS.Animator = (function () {
   }
 
   function applyClipFrame(rig, f, t, mode, restPose) {
-    var targetDropL = Math.min(0, -0.95 - (rig.armRestAngleL || -0.6));
-    var targetDropR = Math.min(0, -0.95 - (rig.armRestAngleR || -0.6));
+    // bring the upper arms down to ~77° below horizontal, whatever the
+    // model's bind pose (T-pose, A-pose): swinging an arm that still sticks
+    // out sideways lifts it towards horizontal at the front of each stride
+    var targetDropL = Math.min(0, -1.35 - (rig.armRestAngleL || -0.6));
+    var targetDropR = Math.min(0, -1.35 - (rig.armRestAngleR || -0.6));
     var clavL = Math.max(-0.31, Math.min(0.17, targetDropL * 0.22));
     var clavR = Math.max(-0.17, Math.min(0.31, -targetDropR * 0.22));
     var dropL = targetDropL - clavL;
@@ -57,10 +60,11 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 1, f.spineX || f.spineTiltX || 0, f.spineY || 0, f.spineTiltZ || 0, restPose);
     applyRestAndDelta(rig, 2, f.headPitch || 0, f.headY || f.headYaw || 0, 0, restPose);
     applyRestAndDelta(rig, 3, 0, 0, clavL, restPose);
-    applyRestAndDelta(rig, 4, f.uArmLX || 0, 0, dropL + (f.uArmLZ || 0), restPose);
+    var pitchL = rig.armRestPitchL || 0, pitchR = rig.armRestPitchR || 0;
+    applyRestAndDelta(rig, 4, (f.uArmLX || 0) + pitchL, 0, dropL + (f.uArmLZ || 0), restPose);
     applyRestAndDelta(rig, 5, f.fArmLX !== undefined ? f.fArmLX : -0.15, 0, 0, restPose);
     applyRestAndDelta(rig, 6, 0, 0, clavR, restPose);
-    applyRestAndDelta(rig, 7, f.uArmRX || 0, 0, dropR + (f.uArmRZ || 0), restPose);
+    applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, 0, dropR + (f.uArmRZ || 0), restPose);
     applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, 0, 0, restPose);
     applyRestAndDelta(rig, 9, f.thLX || 0, 0, 0, restPose);
     applyRestAndDelta(rig, 10, Math.max(0, f.shLX || 0), 0, 0, restPose);
@@ -105,8 +109,8 @@ LVS.Animator = (function () {
         f.spineY = -sw * 0.10;
         f.thLX = sw * legA; f.shLX = Math.max(0, -cw * legA * 1.15);
         f.thRX = -sw * legA; f.shRX = Math.max(0, cw * legA * 1.15);
-        f.uArmLX = -sw * armA; f.fArmLX = -0.25 - Math.max(0, -sw * 0.35);
-        f.uArmRX = sw * armA; f.fArmRX = -0.25 - Math.max(0, sw * 0.35);
+        f.uArmLX = -sw * armA; f.fArmLX = -0.18 - Math.max(0, -sw * 0.22);
+        f.uArmRX = sw * armA; f.fArmRX = -0.18 - Math.max(0, sw * 0.22);
       } else if (mode === "jump") {
         f.hipsY = 0.08; f.spineX = 0.1; f.thLX = -0.45; f.shLX = 0.7; f.thRX = -0.25; f.shRX = 0.45;
         f.uArmLX = -0.5; f.uArmRX = -0.5;

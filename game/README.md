@@ -161,10 +161,24 @@ face, a baked 1024 px skin texture (tone, pores, blush, lips, brows, lash
 line, darker roots under the hair) and a modelled hair cap with a low bun
 whose hairline is alpha-cut into strands. The whole file is about 1 MB.
 
-At boot she is auto-rigged through the same pipeline as **Load 3D**. The
+She also carries MakeHuman's hand-made skin weights (CC0), mapped onto the
+game's 13 bones and stored as custom vertex attributes (`_LVSW0`–`_LVSW4`,
+normalised bytes). When a model has them, the rigger uses them instead of
+its capsule weights, and places every joint where its two bones share
+vertices. The Rig Studio heatmap and Flip use them too, and painting edits
+still apply on top. She stands 1.65 m tall, like the women in the crowd.
+At boot she is rigged through the same pipeline as **Load 3D**. The
 **👗 Outfit** button cycles six outfits (Blue casual, Summer dress, Kurti, Sport,
 All black, Sunset) and **None**, which removes the clothes. The choice is
 saved, and it survives Re-Rig, Rest Pose and Flip.
+
+Rigging fixes that help any imported model:
+- The importer centres a model on its torso core only. In an A-pose, the
+  dense finger geometry of the hands used to drag the centre forwards, so
+  every bone sat in front of the body.
+- Normals are averaged across UV seams, so there are no light lines on the skin.
+- The walk lowers the arms to about 77° below horizontal and cancels a
+  bind pose's forward arm lean, so the swing stays centred at the sides.
 
 ## Fast loading on phones
 

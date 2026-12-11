@@ -152,6 +152,27 @@ LVS.Character = (function () {
     return c;
   }
 
+  /* Vertices split at a UV seam get separate normals from
+     computeVertexNormals, which shows as a hard line across the skin.
+     Average the normals of vertices sharing a position. */
+  function weldNormals(g) {
+    var pos = g.attributes.position, nrm = g.attributes.normal;
+    if (!pos || !nrm) return;
+    var acc = {}, keys = new Array(pos.count), i, k, a;
+    for (i = 0; i < pos.count; i++) {
+      k = Math.round(pos.getX(i) * 1e4) + "," + Math.round(pos.getY(i) * 1e4) + "," + Math.round(pos.getZ(i) * 1e4);
+      keys[i] = k;
+      a = acc[k] || (acc[k] = [0, 0, 0]);
+      a[0] += nrm.getX(i); a[1] += nrm.getY(i); a[2] += nrm.getZ(i);
+    }
+    for (i = 0; i < pos.count; i++) {
+      a = acc[keys[i]];
+      var l = Math.sqrt(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]) || 1;
+      nrm.setXYZ(i, a[0] / l, a[1] / l, a[2] / l);
+    }
+    nrm.needsUpdate = true;
+  }
+
   function normalizeModel(loadedScene) {
     window.showToast("Processing geometry…", 2000);
     loadedScene.updateMatrixWorld(true);
@@ -196,6 +217,19 @@ LVS.Character = (function () {
     });
     var cx = scnt > 0 ? sx / scnt : (minX + maxX) * 0.5;
     var cz = scnt > 0 ? sz / scnt : (minZ + maxZ) * 0.5;
+    // Second pass on the torso core only. Arms and hands hanging in this
+    // height band (A-pose, hands in front of the thighs) are dense with
+    // finger geometry and dragged the centre forwards, so every bone landed
+    // in front of the body and the rigger bound the limbs to the spine.
+    var core = 0.09 * rawH, sx2 = 0, sz2 = 0, n2 = 0;
+    baked.forEach(function (item) {
+      var pos = item.geo.attributes.position;
+      for (var i = 0; i < pos.count; i++) {
+        var py = pos.getY(i);
+        if (py >= tMinY && py <= tMaxY && Math.abs(pos.getX(i) - cx) < core) { sx2 += pos.getX(i); sz2 += pos.getZ(i); n2++; }
+      }
+    });
+    if (n2 > 50) { cx = sx2 / n2; cz = sz2 / n2; }
 
     var rawGroup = new THREE.Group();
     baked.forEach(function (item) {
@@ -212,6 +246,7 @@ LVS.Character = (function () {
       g.computeBoundingBox();
       g.computeBoundingSphere();
       g.computeVertexNormals();
+      weldNormals(g);
       rawGroup.add(new THREE.Mesh(g, item.mat));
     });
     rawGroup.userData.height = 1.75;
