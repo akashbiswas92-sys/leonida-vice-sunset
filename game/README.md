@@ -43,7 +43,9 @@ js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
 js/10-mocapstudio.js  video motion-capture studio (MediaPipe pose)
 js/11-controls.js     keyboard, touch joystick, HUD buttons, minimap
-js/12-main.js         engine boot, render loop, camera, player update
+js/12-main.js         engine boot, render loop, camera, player update,
+                      hero wardrobe, loading progress pill
+sw.js                 service worker: caches assets on the device
 ```
 
 Module order matters: every file attaches one namespace to the global `LVS`
@@ -151,6 +153,33 @@ placeholder stays.
   tapered glasshouse and pillars, clear-coat paint, lathe-turned tyres with
   5-spoke alloys, wraparound lamps and a soft contact shadow.
 
+## The hero (`assets/hero.glb`)
+
+The playable hero is an unclothed woman built from MakeHuman's CC0 base mesh:
+a young female morph with mixed ethnicity, the high-poly eyes fitted to the
+face, a baked 1024 px skin texture (tone, pores, blush, lips, brows, lash
+line, darker roots under the hair) and a modelled hair cap with a low bun
+whose hairline is alpha-cut into strands. The whole file is about 1 MB.
+
+At boot she is auto-rigged through the same pipeline as **Load 3D**. The
+**👗 Outfit** button cycles six outfits (Blue casual, Summer dress, Kurti, Sport,
+All black, Sunset) and **None**, which removes the clothes. The choice is
+saved, and it survives Re-Rig, Rest Pose and Flip.
+
+## Fast loading on phones
+
+- The total download dropped from about 42 MB to about 18 MB. The hero went
+  from 13 MB to 1 MB. The crowd's walk/run/idle clips went from 6.5 MB of FBX
+  to 184 KB of gzipped three.js JSON. Faces are now 1024 px, ground normal maps
+  512 px, and tree and AC-unit textures were shrunk, with the tree mesh quantized.
+- Ground textures swap in only once all three maps have arrived, so the
+  ground never renders black while it loads.
+- Trees and street props wait until the hero is in (or 8 s), so the ground,
+  sky and hero get the bandwidth first.
+- `sw.js` caches models and textures on the device (refreshed in the
+  background) and the pinned three.js builds, so a second visit is instant.
+- A "Loading city n/N" pill shows progress and hides itself when done.
+
 ### Asset credits
 
 | Asset | Source | Licence |
@@ -158,6 +187,7 @@ placeholder stays.
 | Sky HDRI, asphalt, pavers, plaster, sand, concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
+| Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.

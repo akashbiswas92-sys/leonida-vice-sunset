@@ -265,5 +265,11 @@
   <script src="js/11-controls.js"></script>
   <script src="js/11b-editor.js"></script>
   <script src="js/12-main.js"></script>
+  <script>
+    // cache models/textures on the device so the next visit loads instantly
+    if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
+      window.addEventListener("load", function () { navigator.serviceWorker.register("sw.js").catch(function () {}); });
+    }
+  </script>
 </body>
 </html>

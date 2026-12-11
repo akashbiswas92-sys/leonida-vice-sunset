@@ -18,27 +18,39 @@ LVS.WorldAssets = (function () {
 
   var texLoader = null, maxAniso = 4;
 
-  function tex(file, rx, ry, srgb) {
-    var t = texLoader.load(BASE + file);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(rx || 1, ry || rx || 1);
-    t.anisotropy = maxAniso;
-    if (srgb) t.encoding = THREE.sRGBEncoding;
-    return t;
+  function texP(file, rx, ry, srgb) {
+    return new Promise(function (resolve, reject) {
+      texLoader.load(BASE + file, function (t) {
+        t.wrapS = t.wrapT = THREE.RepeatWrapping;
+        t.repeat.set(rx || 1, ry || rx || 1);
+        t.anisotropy = maxAniso;
+        if (srgb) t.encoding = THREE.sRGBEncoding;
+        resolve(t);
+      }, undefined, reject);
+    });
   }
 
-  /* Apply a scanned PBR set (colour, normal, roughness) to a material. */
+  /* Apply a scanned PBR set (colour, normal, roughness) to a material.
+     The maps are swapped in together only once all three have arrived:
+     assigning a texture before its image loads renders it black, which on
+     a slow phone connection left the whole ground black for seconds. */
   function pbr(mat, name, rx, ry, normalStrength) {
-    if (!mat) return;
-    if (mat.map && mat.map.dispose) mat.map.dispose();
-    mat.map = tex(name + "_diff.jpg", rx, ry, true);
-    mat.normalMap = tex(name + "_nor.jpg", rx, ry, false);
-    var ns = normalStrength || 1;
-    mat.normalScale = new THREE.Vector2(ns, ns);
-    mat.roughnessMap = tex(name + "_rough.jpg", rx, ry, false);
-    mat.roughness = 1;
-    mat.color = new THREE.Color(0xffffff);
-    mat.needsUpdate = true;
+    if (!mat) return Promise.resolve();
+    return Promise.all([
+      texP(name + "_diff.jpg", rx, ry, true),
+      texP(name + "_nor.jpg", rx, ry, false),
+      texP(name + "_rough.jpg", rx, ry, false)
+    ]).then(function (t) {
+      if (mat.map && mat.map.dispose) mat.map.dispose();
+      mat.map = t[0];
+      mat.normalMap = t[1];
+      var ns = normalStrength || 1;
+      mat.normalScale = new THREE.Vector2(ns, ns);
+      mat.roughnessMap = t[2];
+      mat.roughness = 1;
+      mat.color = new THREE.Color(0xffffff);
+      mat.needsUpdate = true;
+    }).catch(function (e) { if (window.console) console.warn("Surface " + name + " failed:", e && e.type); });
   }
 
   function loadGLB(file) {
@@ -290,10 +302,22 @@ LVS.WorldAssets = (function () {
     maxAniso = Math.min(8, st.renderer.capabilities.getMaxAnisotropy ? st.renderer.capabilities.getMaxAnisotropy() : 4);
     skyAndLight(scene, st, refs);
     surfaces(refs);
-    var done = Promise.all([
-      trees(scene, refs).catch(function (e) { if (window.console) console.warn("Trees failed:", e && e.message); }),
-      props(scene, refs)
-    ]);
+    // Trees and props are decoration: on a phone connection the ground,
+    // sky and hero come first, so these wait until the hero is in (or 8 s).
+    var t0 = Date.now();
+    var heroFirst = new Promise(function (resolve) {
+      (function poll() {
+        var p = st.player;
+        if ((p && p.customSrc && p.rig) || Date.now() - t0 > 8000) resolve();
+        else setTimeout(poll, 250);
+      })();
+    });
+    var done = heroFirst.then(function () {
+      return Promise.all([
+        trees(scene, refs).catch(function (e) { if (window.console) console.warn("Trees failed:", e && e.message); }),
+        props(scene, refs)
+      ]);
+    });
     st.worldAssetsReady = done.then(function () { st.worldAssetsLoaded = true; });
     return st.worldAssetsReady;
   }

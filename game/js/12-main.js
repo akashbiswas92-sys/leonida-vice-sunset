@@ -79,9 +79,9 @@ LVS.Main = (function () {
     { name: "Sunset",       shirt: 0xc4503a, pants: 0xd9d4c8, shoes: 0x8a5a34, sleeve: 0.16, pantLen: 1.0 }
   ];
 
-  /* The bundled hero is a bare base body, so it is always dressed.
-     A model the player loads keeps its own clothes until they pick an
-     outfit ("Original" is part of its cycle). */
+  /* The bundled hero is a bare base body: she starts dressed, and "No
+     outfit" (index -1) is part of her cycle. A model the player loads
+     keeps its own clothes until they pick an outfit ("Original" is -1). */
   function isBaseBody() {
     var src = LVS.State.state.player.customSrc;
     return !!(src && src.userData.baseBody);
@@ -90,7 +90,7 @@ LVS.Main = (function () {
   function outfitIndex() {
     var raw = localStorage.getItem(outfitKey());
     var i = raw === null ? (isBaseBody() ? 0 : -1) : parseInt(raw, 10);
-    if (isNaN(i) || i >= OUTFITS.length || (i < 0 && isBaseBody())) i = isBaseBody() ? 0 : -1;
+    if (isNaN(i) || i >= OUTFITS.length || i < -1) i = isBaseBody() ? 0 : -1;
     return i;
   }
   function currentOutfit() { var i = outfitIndex(); return i >= 0 ? OUTFITS[i] : null; }
@@ -104,7 +104,7 @@ LVS.Main = (function () {
     rig._cloth = [];
   }
 
-  /* The scanned hero is an unclothed base body: dress it in clothing
+  /* The bundled hero is an unclothed base body: dress her in clothing
      cloned from its own skinned surface (same weights, puffed out along
      the normals) so the clothes deform with every step. */
   function dressHero(rig, j, outfit) {
@@ -242,11 +242,11 @@ LVS.Main = (function () {
   function cycleOutfit() {
     var p = LVS.State.state.player;
     if (!p.rig || p.rig.isProcedural || !p.joints) return;
-    var lo = isBaseBody() ? 0 : -1, n = OUTFITS.length - lo;
-    var i = ((outfitIndex() - lo + 1) % n) + lo;
+    var n = OUTFITS.length + 1;
+    var i = ((outfitIndex() + 1 + 1) % n) - 1;
     localStorage.setItem(outfitKey(), String(i));
     if (i < 0) removeCloth(p.rig); else dressHero(p.rig, p.joints, OUTFITS[i]);
-    if (window.showToast) window.showToast("Outfit: " + (i < 0 ? "Original" : OUTFITS[i].name), 1400);
+    if (window.showToast) window.showToast("Outfit: " + (i < 0 ? (isBaseBody() ? "None" : "Original") : OUTFITS[i].name), 1400);
   }
 
   /* The auto-rigger lets inner-thigh vertices catch the OPPOSITE leg's
@@ -283,8 +283,36 @@ LVS.Main = (function () {
     });
   }
 
-  /* The bundled hero: a realistic scanned character (assets/hero.glb),
-     auto-rigged headlessly through the same pipeline as "Load 3D". */
+  /* A small "Loading 12/31" pill fed by three's default loading manager
+     (every texture, GLB and FBX goes through it). It hides itself when the
+     queue empties and comes back if more assets start loading. */
+  function loadingPill() {
+    var mgr = THREE.DefaultLoadingManager, el = null, hideT = 0;
+    function show(done, total) {
+      if (!el) {
+        el = document.createElement("div");
+        el.id = "load-pill";
+        el.style.cssText = "position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:2100;" +
+          "background:rgba(27,30,39,0.82);color:#fff;border-radius:16px;padding:6px 14px;" +
+          "font:600 12px system-ui;pointer-events:none;transition:opacity .4s;";
+        document.body.appendChild(el);
+      }
+      clearTimeout(hideT);
+      el.style.opacity = "1";
+      el.textContent = "Loading city " + done + "/" + total;
+    }
+    mgr.onStart = function (u, done, total) { show(done, total); };
+    mgr.onProgress = function (u, done, total) { show(done, total); };
+    mgr.onLoad = function () {
+      if (!el) return;
+      el.textContent = "Ready";
+      hideT = setTimeout(function () { el.style.opacity = "0"; }, 700);
+    };
+  }
+
+  /* The bundled hero (assets/hero.glb): an unclothed woman built from
+     MakeHuman's CC0 base mesh, auto-rigged headlessly through the same
+     pipeline as "Load 3D" and dressed by the wardrobe. */
   function loadDefaultHero() {
     var st = LVS.State.state;
     var heroUrl = location.origin + location.pathname.replace(/[^\/]*$/, "") + "assets/hero.glb";
@@ -293,8 +321,8 @@ LVS.Main = (function () {
       if (p.customSrc) { LVS.Character.disposeObject(src); return; } // user already loaded their own
       p.customSrc = src;
       var joints = LVS.AutoRigger.autoDetectJoints(src);
-      src.userData.baseBody = true;   // bare scan: always wear an outfit
-      src.userData.heroScale = 0.97;  // normalised 1.75 → ~1.70 m
+      src.userData.baseBody = true;   // unclothed base body: the wardrobe dresses her
+      src.userData.heroScale = 0.95;  // normalised 1.75 (with hair) → ~1.66 m
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
       // installRig fixes leg weights, dresses and scales every rig it gets
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
@@ -437,6 +465,7 @@ LVS.Main = (function () {
     st.scene = new THREE.Scene();
     st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
 
+    loadingPill();
     LVS.World.build(st.scene, st);
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);

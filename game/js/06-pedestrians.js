@@ -171,8 +171,10 @@ LVS.Pedestrians = (function () {
     { key: "cop2",    dir: "Police_Male_05", g: "m", h: 1.79, police: true }
   ];
   var ANIM_FILES = {
-    m: { walk: "m_walk_neutral.fbx", run: "m_walk_fast_01.fbx", idle: "m_idle_breathe_01.fbx" },
-    f: { walk: "f_walk_neutral.fbx", run: "f_walk_fast_01.fbx", idle: "f_idle_breathe_01.fbx" }
+    // rotation-only clips converted from the RocketBox FBX animations to
+    // three.js JSON (tiny once the server gzips them)
+    m: { walk: "m_walk_neutral.json", run: "m_walk_fast_01.json", idle: "m_idle_breathe_01.json" },
+    f: { walk: "f_walk_neutral.json", run: "f_walk_fast_01.json", idle: "f_idle_breathe_01.json" }
   };
 
   function loadFbxUrl(url) {
@@ -259,8 +261,11 @@ LVS.Pedestrians = (function () {
       var names = ["walk", "run", "idle"], genders = ["m", "f"];
       return Promise.all(genders.map(function (g) {
         return Promise.all(names.map(function (n) {
-          return loadFbxUrl(PEOPLE_BASE + "anims/" + ANIM_FILES[g][n]).then(function (f) {
-            return (f.animations && f.animations[0]) ? prepClip(f.animations[0], boneSet, g + "_" + n) : null;
+          return fetch(PEOPLE_BASE + "anims/" + ANIM_FILES[g][n]).then(function (r) {
+            if (!r.ok) throw new Error(r.status);
+            return r.json();
+          }).then(function (j) {
+            return prepClip(THREE.AnimationClip.parse(j), boneSet, g + "_" + n);
           }).catch(function () { return null; });
         }));
       })).then(function (res) {
