@@ -112,6 +112,49 @@ LVS.Animator = (function () {
     return out;
   }
 
+  var EXTRA0 = 23;
+  /* Hands, fingers and feet (bones 13-22). Bones are built unrotated, so
+     their local axes are the rig's: curling about z folds the fingers
+     towards the palm whether the arm hangs or is held out (L -, R +).
+     Feet: undo most of the leg's pitch so soles stay near flat, and let the
+     toes bend back at push-off. A clip frame may name any of these
+     (handLX, fingL, thumbL, footLX, toesLX ...) to take over. */
+  /* Like applyRestAndDelta, but the delta is a turn of ang about axis ax
+     (given in the bone's unrotated frame, i.e. rig space at bind). */
+  var _ax = null, _qa = null;
+  function applyRestAxis(rig, idx, ax, ang, restPose) {
+    if (!ax) { applyRestAndDelta(rig, idx, 0, 0, 0, restPose); return; }
+    applyRestAndDelta(rig, idx, 0, 0, 0, restPose);
+    var b = rig.bones[idx]; if (!b || !ang) return;
+    if (!_ax) { _ax = new THREE.Vector3(); _qa = new THREE.Quaternion(); }
+    _qa.setFromAxisAngle(_ax.set(ax[0], ax[1], ax[2]), ang);
+    b.quaternion.multiply(_qa);
+  }
+  /* Hands, fingers and feet (bones 13-22). The rig measures each hand's
+     palm side when it is built (rig.detail), so fingers fold into the palm
+     whichever way the model holds its hands. Feet undo most of the leg's
+     pitch so soles stay near flat; toes bend back at push-off. A clip frame
+     may set any of: handL, handR (wrist flex), fingL, fingR, thumbL, thumbR,
+     footLX, footRX, toesLX, toesRX (radians). */
+  function poseHandsFeet(rig, f, t, mode, restPose) {
+    var dL = rig.detail && rig.detail.L.hand, dR = rig.detail && rig.detail.R.hand;
+    var fist = mode === "sprint" ? 1.2 : (mode === "emote" ? 0.1 : (mode === "walk" ? 0.4 : 0.3));
+    var breathe = Math.sin(t * 1.3) * 0.03;
+    var pick = function (k, d) { return f[k] !== undefined ? f[k] : d; };
+    var fingL = pick("fingL", fist + breathe), fingR = pick("fingR", fist - breathe);
+    applyRestAxis(rig, 13, dL && dL.curl, pick("handL", 0.12), restPose);
+    applyRestAxis(rig, 14, dR && dR.curl, pick("handR", 0.12), restPose);
+    applyRestAxis(rig, 15, dL && dL.curl, fingL, restPose);
+    applyRestAxis(rig, 16, dL && dL.thumbCurl, pick("thumbL", fist * 0.5), restPose);
+    applyRestAxis(rig, 17, dR && dR.curl, fingR, restPose);
+    applyRestAxis(rig, 18, dR && dR.thumbCurl, pick("thumbR", fist * 0.5), restPose);
+    var pL = (f.thLX || 0) + (f.shLX || 0), pR = (f.thRX || 0) + (f.shRX || 0);
+    applyRestAndDelta(rig, 19, pick("footLX", -pL * 0.75), 0, 0, restPose);
+    applyRestAndDelta(rig, 20, pick("footRX", -pR * 0.75), 0, 0, restPose);
+    applyRestAndDelta(rig, 21, pick("toesLX", -Math.max(0, f.thLX || 0) * 0.6), 0, 0, restPose);
+    applyRestAndDelta(rig, 22, pick("toesRX", -Math.max(0, f.thRX || 0) * 0.6), 0, 0, restPose);
+  }
+
   function applyClipFrame(rig, f, t, mode, restPose) {
     // bring the upper arms down to ~77° below horizontal, whatever the
     // model's bind pose (T-pose, A-pose): swinging an arm that still sticks
@@ -149,11 +192,13 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 12, Math.max(0, f.shRX || 0), 0, 0, restPose);
     if (rig.ankOffL && !api.noLegGuard) legClearance(rig, f, restPose);
 
+    if (rig.bones.length > 22) poseHandsFeet(rig, f, t, mode, restPose);
+
     var exList = rig.extraBones || [];
     var swayAmp = (mode === "sprint" ? 0.24 : (mode === "walk" ? 0.13 : 0.04));
     for (var e = 0; e < exList.length; e++) {
       var sw = (exList[e].sway !== undefined ? exList[e].sway : 0.35) * swayAmp;
-      applyRestAndDelta(rig, 13 + e, Math.sin(t * 7 + e) * sw, Math.cos(t * 5 + e) * sw * 0.6, 0, restPose);
+      applyRestAndDelta(rig, EXTRA0 + e, Math.sin(t * 7 + e) * sw, Math.cos(t * 5 + e) * sw * 0.6, 0, restPose);
     }
     if (rig.skeleton) rig.skeleton.update();
   }

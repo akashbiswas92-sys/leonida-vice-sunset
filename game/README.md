@@ -41,7 +41,7 @@ js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
-js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
+js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
@@ -220,6 +220,36 @@ Rigging fixes that help any imported model:
 - Normals are averaged across UV seams, so there are no light lines on the skin.
 - The walk lowers the arms to about 77° below horizontal and cancels a
   bind pose's forward arm lean, so the swing stays centred at the sides.
+
+## Hands, fingers and feet
+
+Every rigged character (the hero, Zia, Ria, Anya and any model you load)
+now has 10 more bones, built automatically on top of the 13 core bones:
+
+| Bone | Parent | Where it goes |
+|---|---|---|
+| L/R Hand | forearm | the wrist, found 17.5 cm back from the fingertips |
+| L/R Fingers | hand | the knuckles, 45% along the hand |
+| L/R Thumb | hand | the base of the thumb, found as the part of the palm that sticks out furthest, forward or up |
+| L/R Foot | shin | the ankle |
+| L/R Toes | foot | the ball of the foot, 70% of the way to the toe tip |
+
+- **Weights:** the forearm and shin weights are split onto these bones by
+  where each vertex sits, so the painting tools still work on the core bones
+  and the split follows your paint.
+- **Fingers:** the rig measures which way each palm faces, so the fingers
+  curl into the palm in any rest pose (T-pose, A-pose, or arms down). They
+  rest half-closed when idle, relax when walking and close to a fist when
+  sprinting.
+- **Feet:** the feet stay close to flat through the stride, and the toes bend
+  at push-off.
+- **Rig Studio:** step 2 (Rest Pose) lists all of the new bones and mirrors
+  them left/right. Step 1 paints only the core and extra bones; the hand and
+  foot bones take their share from the forearm and shin. Extra bones are now
+  numbered from 23. Saved rigs from before this change are moved over
+  automatically.
+- **Mocap clips:** a clip can drive these channels directly with `handL`,
+  `fingL`, `thumbL`, `footLX` and `toesLX`, and the same names with R.
 
 ## Rig Studio and MoCap studio controls
 

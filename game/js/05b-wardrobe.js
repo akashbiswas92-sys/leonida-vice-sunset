@@ -182,6 +182,7 @@ LVS.Wardrobe = (function () {
         if (w > bw) { bw = w; best = Math.round(si.array[i * 4 + k]); }
       }
       side[i] = p[0] >= 0 ? 1 : -1;
+      best = LVS.AutoRigger.coreOf(best);   // hand/finger/foot/toe bones count as their limb
       if (best === 2) { reg[i] = 3; continue; }
       if (best === 4 || best === 5 || best === 7 || best === 8) {
         var L = best <= 5;

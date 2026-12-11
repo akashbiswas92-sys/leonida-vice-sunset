@@ -9,7 +9,8 @@ LVS.RigStudio = (function () {
   ];
   var LINKS = [["hips","neck"],["neck","shL"],["shL","elbL"],["elbL","wrsL"],["neck","shR"],["shR","elbR"],["elbR","wrsR"],["hips","knL"],["knL","ankL"],["hips","knR"],["knR","ankR"]];
   var MIRROR_PAIR = { shL:"shR", shR:"shL", elbL:"elbR", elbR:"elbL", wrsL:"wrsR", wrsR:"wrsL", knL:"knR", knR:"knL", ankL:"ankR", ankR:"ankL" };
-  var RP_MIRROR = { 3:6, 6:3, 4:7, 7:4, 5:8, 8:5, 9:11, 11:9, 10:12, 12:10 };
+  var RP_MIRROR = null; // filled from LVS.AutoRigger.ALL_MIRROR (core + hands/feet)
+  var EX0 = 23;      // first extra bone; 13-22 are hands, fingers, thumbs, feet, toes
 
   function create(onSave) {
     var scene = new THREE.Scene();
@@ -85,8 +86,8 @@ LVS.RigStudio = (function () {
     }
 
     function updateGizmo() {
-      if (step !== 1 || selBone < 13 || !extraBones[selBone - 13]) { gizmo.visible = false; return; }
-      var eb = extraBones[selBone - 13], rad = eb.impactRadius || 0.085;
+      if (step !== 1 || selBone < EX0 || !extraBones[selBone - EX0]) { gizmo.visible = false; return; }
+      var eb = extraBones[selBone - EX0], rad = eb.impactRadius || 0.085;
       var a = new THREE.Vector3(eb.root[0], eb.root[1], eb.root[2]);
       var b = new THREE.Vector3(eb.tip[0], eb.tip[1], eb.tip[2]);
       var dir = new THREE.Vector3().subVectors(b, a);
@@ -186,7 +187,7 @@ LVS.RigStudio = (function () {
           el.dataset.ex = idx; el.dataset.end = end;
           el.innerHTML = '<span class="rig-pin-lbl">Ex' + (idx + 1) + (end === "root" ? " R" : " T") + "</span>";
           el.addEventListener("pointerdown", function (e) {
-            e.stopPropagation(); selBone = 13 + idx;
+            e.stopPropagation(); selBone = EX0 + idx;
             beginPinDrag(e, "expin", idx + ":" + end, eb[end]);
             syncDrawerUI(); updateVisuals();
           });
@@ -219,11 +220,15 @@ LVS.RigStudio = (function () {
       if (step !== 1) { dr.style.display = "none"; gizmo.visible = false; requestAnimationFrame(updateFrustum); return; }
       dr.style.display = "block";
       var tabs = $("bone-tabs"); tabs.innerHTML = "";
-      var total = 13 + extraBones.length;
-      for (var i = 0; i < total; i++) {
+      // painting works on the 13 core bones and extras; hands and feet are
+      // split off the forearm and shin automatically when the rig is built
+      var paintable = [];
+      for (var pi = 0; pi < 13; pi++) paintable.push(pi);
+      for (var pe = 0; pe < extraBones.length; pe++) paintable.push(EX0 + pe);
+      paintable.forEach(function (i) {
         var btn = document.createElement("button");
         btn.type = "button"; btn.className = "tbtn" + (i === selBone ? " on" : "");
-        btn.textContent = i < 13 ? LVS.AutoRigger.BONE_NAMES[i] : ("Extra " + (i - 12));
+        btn.textContent = boneName(i);
         btn.onclick = (function (idx) {
           return function (e) {
             e.stopPropagation();
@@ -232,7 +237,7 @@ LVS.RigStudio = (function () {
           };
         })(i);
         tabs.appendChild(btn);
-      }
+      });
       // while painting, the joint pins step aside so strokes reach the body
       var pc = $("rig-pins"); if (pc) pc.classList.toggle("painting", !!paintMode);
       var tb = $("bone-tool-badge");
@@ -241,7 +246,7 @@ LVS.RigStudio = (function () {
         if (paintMode) tb.textContent = (paintMode === "paint" ? "🖌 " : "🧹 ") + boneName(activeIdx0());
       }
       var activeIdx = selBone >= 0 ? selBone : 0;
-      var isEx = activeIdx >= 13 && extraBones[activeIdx - 13];
+      var isEx = activeIdx >= EX0 && extraBones[activeIdx - EX0];
       $("be-paint").className = "tbtn" + (paintMode === "paint" ? " on" : "");
       $("be-paint").textContent = "🖌 Paint: " + (paintMode === "paint" ? "ON" : "OFF");
       $("be-erase").className = "tbtn" + (paintMode === "erase" ? " on" : "");
@@ -250,7 +255,7 @@ LVS.RigStudio = (function () {
       $("be-sway-wrap").style.display = isEx ? "flex" : "none";
       var sl = $("be-imp");
       if (isEx) {
-        var eb = extraBones[activeIdx - 13];
+        var eb = extraBones[activeIdx - EX0];
         sl.min = 0.02; sl.max = 0.24; sl.step = 0.005; sl.value = eb.impactRadius;
         $("be-imp-val").textContent = eb.impactRadius.toFixed(3) + "m";
         $("be-sway").value = eb.sway; $("be-sway-val").textContent = Math.round(eb.sway * 100) + "%";
@@ -266,11 +271,11 @@ LVS.RigStudio = (function () {
     function syncRestPoseUI() {
       var bar = $("rp-parts-bar"); if (!bar) return;
       bar.innerHTML = "";
-      var total = 13 + extraBones.length;
+      var total = EX0 + extraBones.length;
       for (var i = 0; i < total; i++) {
         var btn = document.createElement("button");
         btn.type = "button"; btn.className = "tbtn" + (i === rpSel ? " on" : "");
-        btn.textContent = i < 13 ? LVS.AutoRigger.BONE_NAMES[i] : ("Extra " + (i - 12));
+        btn.textContent = boneName(i);
         btn.onclick = (function (idx) { return function () { rpSel = idx; syncRestPoseUI(); updateVisuals(); }; })(i);
         bar.appendChild(btn);
       }
@@ -501,8 +506,9 @@ LVS.RigStudio = (function () {
     }
 
     function editTarget(b) {
-      if (b >= 13) {
-        var eb = extraBones[b - 13];
+      if (b >= 13 && b < EX0) return null;   // hands/feet are not painted
+      if (b >= EX0) {
+        var eb = extraBones[b - EX0];
         if (!eb) return null;
         if (!eb.amt) eb.amt = new Map();
         return eb;
@@ -586,7 +592,7 @@ LVS.RigStudio = (function () {
       var p = hit.point;
       dab(p.x, p.y, p.z, selBone);
       if (xMirror) {
-        var mb = selBone < 13 && LVS.AutoRigger.CORE_MIRROR[selBone] !== undefined ? LVS.AutoRigger.CORE_MIRROR[selBone] : selBone;
+        var mb = selBone < EX0 && LVS.AutoRigger.ALL_MIRROR[selBone] !== undefined ? LVS.AutoRigger.ALL_MIRROR[selBone] : selBone;
         if (posing()) {
           var mp = mirrorPosed(p);
           if (mp && Math.abs(mp.bindX) > brushR * 0.5) dab(mp.x, mp.y, mp.z, mb);
@@ -732,7 +738,7 @@ LVS.RigStudio = (function () {
       syncDrawerUI(); updateVisuals();
       if (paintMode) window.showToast && window.showToast((paintMode === "paint" ? "Painting " : "Erasing ") + boneName(selBone) + " · drag on the body, two fingers to move the view");
     }
-    function boneName(b) { return b < 13 ? LVS.AutoRigger.BONE_NAMES[b] : "Extra " + (b - 12); }
+    function boneName(b) { return LVS.AutoRigger.boneName(b); }
     function boneOp(fn) {
       if (selBone < 0) selBone = 0;
       if (!cloneGrp) return;
@@ -760,15 +766,15 @@ LVS.RigStudio = (function () {
       rebuildPins(); syncDrawerUI(); updateVisuals();
     });
     on("be-del", "click", function () {
-      if (selBone >= 13) {
-        extraBones.splice(selBone - 13, 1);
-        selBone = Math.max(-1, selBone - 1);
+      if (selBone >= EX0) {
+        extraBones.splice(selBone - EX0, 1);
+        selBone = selBone - 1 >= EX0 ? selBone - 1 : -1;
         rebuildPins(); syncDrawerUI(); updateVisuals();
       }
     });
     function setDrawerImpact(v) {
       if (selBone < 0) selBone = 0;
-      if (selBone >= 13 && extraBones[selBone - 13]) extraBones[selBone - 13].impactRadius = Math.max(0.02, Math.min(0.24, v));
+      if (selBone >= EX0 && extraBones[selBone - EX0]) extraBones[selBone - EX0].impactRadius = Math.max(0.02, Math.min(0.24, v));
       else coreImpact[selBone] = Math.max(0.35, Math.min(1.80, v));
       syncDrawerUI(); updateVisuals();
     }
@@ -777,8 +783,8 @@ LVS.RigStudio = (function () {
     on("be-imp-plus", "click", function () { setDrawerImpact(+$("be-imp").value + (+$("be-imp").step)); });
     on("be-brush", "input", function (e) { brushR = +e.target.value; $("be-brush-val").textContent = brushR.toFixed(2) + "m"; if (brushRing.visible) brushRing.scale.setScalar(brushR); });
     on("be-sway", "input", function (e) {
-      if (selBone >= 13 && extraBones[selBone - 13]) {
-        extraBones[selBone - 13].sway = +e.target.value;
+      if (selBone >= EX0 && extraBones[selBone - EX0]) {
+        extraBones[selBone - EX0].sway = +e.target.value;
         $("be-sway-val").textContent = Math.round(+e.target.value * 100) + "%";
       }
     });
@@ -802,7 +808,7 @@ LVS.RigStudio = (function () {
         impactRadius: 0.085, brushRadius: 0.036, sway: 0.35,
         paintedKeys: new Set(), erasedKeys: new Set(), amt: new Map()
       });
-      selBone = 13 + extraBones.length - 1;
+      selBone = EX0 + extraBones.length - 1;
       $("bone-edit-drawer").classList.remove("collapsed");
       $("bone-drawer-toggle").textContent = "▼";
       rebuildPins(); syncDrawerUI(); updateVisuals();
@@ -811,6 +817,7 @@ LVS.RigStudio = (function () {
     function setRP(axis, val) {
       if (!restPose[rpSel]) restPose[rpSel] = { rx: 0, ry: 0, rz: 0 };
       restPose[rpSel][axis] = val;
+      RP_MIRROR = RP_MIRROR || LVS.AutoRigger.ALL_MIRROR;
       if (rpMirror && RP_MIRROR[rpSel] !== undefined) {
         var m = RP_MIRROR[rpSel];
         if (!restPose[m]) restPose[m] = { rx: 0, ry: 0, rz: 0 };

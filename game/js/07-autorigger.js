@@ -7,6 +7,21 @@ LVS.AutoRigger = (function () {
     [9, 0, 10], [10, 9], [11, 0, 12], [12, 11]
   ];
   var CORE_MIRROR = { 3:6, 6:3, 4:7, 7:4, 5:8, 8:5, 9:11, 11:9, 10:12, 12:10 };
+  /* Detail bones (fixed, after the 13 core bones): hands, fingers, thumbs,
+     feet and toes. Their weights are split off the forearm / shin weights
+     at build time, so painting stays on the 13 core bones. Extra bones
+     start after them, at EXTRA0. */
+  var NCORE = 13, EXTRA0 = 23;
+  var DETAIL_NAMES = ["L Hand", "R Hand", "L Fingers", "L Thumb", "R Fingers", "R Thumb", "L Foot", "R Foot", "L Toes", "R Toes"];
+  var DETAIL_CORE = { 13: 5, 14: 8, 15: 5, 16: 5, 17: 8, 18: 8, 19: 10, 20: 12, 21: 10, 22: 12 }; // the core bone each one splits from
+  var ALL_MIRROR = Object.assign({ 13: 14, 14: 13, 15: 17, 17: 15, 16: 18, 18: 16, 19: 20, 20: 19, 21: 22, 22: 21 }, CORE_MIRROR);
+  function boneName(i) {
+    if (i < NCORE) return BONE_NAMES[i];
+    if (i < EXTRA0) return DETAIL_NAMES[i - NCORE];
+    return "Extra " + (i - EXTRA0 + 1);
+  }
+  // the core bone a skin index belongs to (detail bones map to their limb)
+  function coreOf(b) { return b >= NCORE && b < EXTRA0 ? DETAIL_CORE[b] : b; }
   var PART_COLORS = [
     [250,198,56],[42,226,252],[252,110,198],
     [182,138,252],[252,100,130],[36,242,216],
@@ -526,8 +541,8 @@ LVS.AutoRigger = (function () {
   }
 
   function getBoneEditSet(boneIdx, extraBones, coreEdits) {
-    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
-      var eb = extraBones[boneIdx - 13];
+    if (boneIdx >= EXTRA0 && extraBones[boneIdx - EXTRA0]) {
+      var eb = extraBones[boneIdx - EXTRA0];
       if (!eb.paintedKeys) eb.paintedKeys = new Set();
       if (!eb.erasedKeys) eb.erasedKeys = new Set();
       if (!eb.amt) eb.amt = new Map();
@@ -544,14 +559,14 @@ LVS.AutoRigger = (function () {
   function boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits) {
     var pos = o.geometry.attributes.position, v = new THREE.Vector3();
     var topo = buildAdjacency(o.geometry, o.matrixWorld);
-    var stored = boneIdx < 13 ? storedWeights(o.geometry, o.matrixWorld) : null;
+    var stored = boneIdx < NCORE ? storedWeights(o.geometry, o.matrixWorld) : null;
     var keyW = new Map();
     for (var i = 0; i < pos.count; i++) {
       var k = topo.vKeys[i];
       if (keyW.has(k)) continue;
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       var wVal;
-      if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
+      if (boneIdx >= EXTRA0) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - EXTRA0]);
       else {
         if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[i * 13 + b];
         else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
@@ -609,8 +624,8 @@ LVS.AutoRigger = (function () {
   }
 
   function clearBone(boneIdx, extraBones, coreEdits) {
-    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
-      var eb = extraBones[boneIdx - 13];
+    if (boneIdx >= EXTRA0 && extraBones[boneIdx - EXTRA0]) {
+      var eb = extraBones[boneIdx - EXTRA0];
       eb.paintedKeys = new Set(); eb.erasedKeys = new Set(); eb.amt = new Map();
     } else {
       delete coreEdits[boneIdx];
@@ -628,8 +643,8 @@ LVS.AutoRigger = (function () {
   }
 
   function mirrorBone(boneIdx, extraBones, coreImpact, coreEdits) {
-    if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
-      var s = extraBones[boneIdx - 13], me = mirrorEdit(s);
+    if (boneIdx >= EXTRA0 && extraBones[boneIdx - EXTRA0]) {
+      var s = extraBones[boneIdx - EXTRA0], me = mirrorEdit(s);
       extraBones.push({
         root: [-s.root[0], s.root[1], s.root[2]],
         tip: [-s.tip[0], s.tip[1], s.tip[2]],
@@ -637,7 +652,7 @@ LVS.AutoRigger = (function () {
         impactRadius: s.impactRadius, brushRadius: s.brushRadius, sway: s.sway,
         paintedKeys: me.paintedKeys, erasedKeys: me.erasedKeys, amt: me.amt
       });
-      return 13 + extraBones.length - 1;
+      return EXTRA0 + extraBones.length - 1;
     }
     var m = CORE_MIRROR[boneIdx];
     if (m !== undefined) {
@@ -661,7 +676,7 @@ LVS.AutoRigger = (function () {
     });
     v.fromBufferAttribute(pos, best).applyMatrix4(o.matrixWorld);
     var ebList = extraBones || [];
-    for (var e = 0; e < ebList.length; e++) if (extraBoneWeight(v.x, v.y, v.z, ebList[e]) > 0.5) return 13 + e;
+    for (var e = 0; e < ebList.length; e++) if (extraBoneWeight(v.x, v.y, v.z, ebList[e]) > 0.5) return EXTRA0 + e;
     var stored = storedWeights(geo, o.matrixWorld);
     if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[best * 13 + b];
     else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
@@ -669,6 +684,137 @@ LVS.AutoRigger = (function () {
     var ob = 0;
     for (var b2 = 1; b2 < 13; b2++) if (_wScratch[b2] > _wScratch[ob]) ob = b2;
     return ob;
+  }
+
+  /* Hands and feet, measured on the mesh (rig orientation, +z = forward).
+     Hand: axis = forearm direction, tip = furthest point along it near the
+     wrist; knuckles at 45% of the hand, thumb root just forward of the
+     palm base. Foot: toe = most forward point below the ankle, ball at 70%
+     of the way from ankle to toe, at the sole. */
+  function detailJoints(srcGrp, j, flipped) {
+    var out = { L: {}, R: {} }, v = new THREE.Vector3(), HAND = 0.175;
+    var sides = [["L", j.elbL, j.wrsL, j.ankL, [j.shL[0] * 0.52, j.hips[1], j.hips[2]], j.knL],
+                 ["R", j.elbR, j.wrsR, j.ankR, [j.shR[0] * 0.52, j.hips[1], j.hips[2]], j.knR]];
+    var H = sides.map(function (sd) {
+      var ax = sd[2][0] - sd[1][0], ay = sd[2][1] - sd[1][1], az = sd[2][2] - sd[1][2], al = Math.sqrt(ax * ax + ay * ay + az * az) || 1;
+      return { a: [ax / al, ay / al, az / al], fa: al, tip: 0, toeZ: -1e9, minY: 1e9, toeX: 0, n: 0,
+        thU: [0, 0, 0], thP: 0, thS: 0, thSc: 0 };
+    });
+    function segDist(p, s0, s1) {
+      var dx = s1[0] - s0[0], dy = s1[1] - s0[1], dz = s1[2] - s0[2], l2 = dx * dx + dy * dy + dz * dz || 1;
+      var t = Math.max(0, Math.min(1, ((p.x - s0[0]) * dx + (p.y - s0[1]) * dy + (p.z - s0[2]) * dz) / l2));
+      var ex = p.x - s0[0] - dx * t, ey = p.y - s0[1] - dy * t, ez = p.z - s0[2] - dz * t;
+      return Math.sqrt(ex * ex + ey * ey + ez * ez);
+    }
+    function eachVert(fn) {
+      srcGrp.traverse(function (o) {
+        if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+        var pos = o.geometry.attributes.position;
+        for (var i = 0; i < pos.count; i++) {
+          v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+          if (flipped) { v.x = -v.x; v.z = -v.z; }
+          fn(v);
+        }
+      });
+    }
+    srcGrp.updateMatrixWorld(true);
+    // pass 1: fingertips (furthest point along the forearm line, from the
+    // elbow, that belongs to the arm rather than a thigh it rests against)
+    // and toes
+    eachVert(function (p) {
+      for (var k = 0; k < 2; k++) {
+        var e = sides[k][1], an = sides[k][3], h = H[k], a = h.a;
+        var dx = p.x - e[0], dy = p.y - e[1], dz = p.z - e[2], sAx = dx * a[0] + dy * a[1] + dz * a[2];
+        if (sAx > h.fa * 0.6 && sAx < h.fa + 0.35 && sAx > h.tip) {
+          var px = dx - a[0] * sAx, py = dy - a[1] * sAx, pz = dz - a[2] * sAx, pd = Math.sqrt(px * px + py * py + pz * pz);
+          if (pd < 0.09) {
+            var leg = Math.min(segDist(p, sides[k][4], sides[k][5]), segDist(p, sides[1 - k][4], sides[1 - k][5]));
+            if (pd < leg * 0.6) h.tip = sAx;
+          }
+        }
+        if (p.y < an[1] + 0.03 && Math.abs(p.x - an[0]) < 0.1 && Math.abs(p.z - an[2]) < 0.3) {
+          if (p.z > h.toeZ) { h.toeZ = p.z; h.toeX = p.x; }
+          if (p.y < h.minY) h.minY = p.y;
+          h.n++;
+        }
+      }
+    });
+    // the hand runs HAND metres back from the fingertips (never past 60% of
+    // the forearm), whatever the wrist pin says
+    H.forEach(function (h, k) {
+      var e = sides[k][1], a = h.a;
+      if (!(h.tip > 0)) h.tip = h.fa + HAND * 0.97;
+      var s0 = Math.max(h.fa * 0.6, h.tip - HAND);
+      h.len = Math.max(0.08, h.tip - s0);
+      h.w = [e[0] + a[0] * s0, e[1] + a[1] * s0, e[2] + a[2] * s0];
+    });
+    // pass 2: the thumb is what sticks out furthest sideways from the
+    // palm half of the hand
+    eachVert(function (p) {
+      for (var k = 0; k < 2; k++) {
+        var h = H[k], a = h.a, w = h.w;
+        var dx = p.x - w[0], dy = p.y - w[1], dz = p.z - w[2], sAx = dx * a[0] + dy * a[1] + dz * a[2];
+        if (sAx < 0.035 || sAx > h.len * 0.6) continue;
+        var px = dx - a[0] * sAx, py = dy - a[1] * sAx, pz = dz - a[2] * sAx, pd = Math.sqrt(px * px + py * py + pz * pz);
+        if (pd > 0.11 || pd < 1e-4) continue;
+        // in both rest poses (arms down, palms in; T-pose, palms down or
+        // forward) the thumb points forward or up, never back or down
+        var sc = pd * (1 + 0.6 * (py * 0.51 + pz * 0.86) / pd);
+        if (sc > h.thSc) {
+          var leg = Math.min(segDist(p, sides[k][4], sides[k][5]), segDist(p, sides[1 - k][4], sides[1 - k][5]));
+          if (pd < leg * 0.6) { h.thSc = sc; h.thP = pd; h.thS = sAx; h.thU = [px / pd, py / pd, pz / pd]; }
+        }
+      }
+    });
+    sides.forEach(function (sd, k) {
+      var h = H[k], w = h.w, an = sd[3], a = h.a, len = h.len;
+      var at = function (f) { return [w[0] + a[0] * len * f, w[1] + a[1] * len * f, w[2] + a[2] * len * f]; };
+      if (!(h.thP > 0.035)) { h.thU = [0, 0, 1]; h.thP = 0.06; h.thS = len * 0.35; }   // no clear thumb: assume forward
+      var u = h.thU, th = at(0.15);
+      th = [th[0] + u[0] * 0.022, th[1] + u[1] * 0.022, th[2] + u[2] * 0.022];
+      if (!(h.n > 4)) { h.toeZ = an[2] + 0.16; h.minY = Math.max(0, an[1] - 0.07); h.toeX = an[0]; }
+      var ballZ = an[2] + (h.toeZ - an[2]) * 0.7;
+      // palm faces n (L: a x u, R: u x a); fingers curl about a x n, the thumb about u x n
+      var cr = function (p, q) { return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; };
+      var nz = function (p) { var l = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
+      var n = nz(k === 0 ? cr(a, u) : cr(u, a));
+      out[sd[0]] = {
+        hand: { w: w, a: a, len: len, knuck: at(0.45), thumb: th, sK: len * 0.45, u: u, thP: h.thP, thS: h.thS,
+          palm: n, curl: nz(cr(a, n)), thumbCurl: nz(cr(u, n)) },
+        foot: { ank: an.slice(), ball: [an[0] + (h.toeX - an[0]) * 0.7, h.minY + 0.025, ballZ], ballZ: ballZ, soleY: h.minY }
+      };
+    });
+    return out;
+  }
+  function smooth01(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  /* Split one core limb weight into forearm/hand/fingers/thumb or
+     shin/foot/toes by where the vertex sits. */
+  function splitDetail(b, wv, p, dj, pairs) {
+    if (b === 5 || b === 8) {
+      var L = b === 5, hd = (L ? dj.L : dj.R).hand, a = hd.a;
+      var dx = p.x - hd.w[0], dy = p.y - hd.w[1], dz = p.z - hd.w[2], sAx = dx * a[0] + dy * a[1] + dz * a[2];
+      var fh = smooth01(-0.02, 0.015, sAx);                 // past the wrist: hand
+      if (fh <= 0.001) { pairs.push([b, wv]); return; }
+      var ff = smooth01(hd.sK - 0.015, hd.sK + 0.015, sAx);  // past the knuckles: fingers
+      // towards the thumb, past the palm's edge and short of the thumb tip: thumb
+      var u = hd.u, fu = (dx - a[0] * sAx) * u[0] + (dy - a[1] * sAx) * u[1] + (dz - a[2] * sAx) * u[2];
+      var lo = Math.max(0.022, hd.thP * 0.42);
+      var ft = sAx < hd.thS + 0.03 ? smooth01(lo, lo + 0.015, fu) * smooth01(hd.thS + 0.03, hd.thS + 0.005, sAx) : 0;
+      var hw = wv * fh, fing = hw * ff * (1 - ft), thumb = hw * ft, palm = hw - fing - thumb;
+      if (wv - hw > 0.005) pairs.push([b, wv - hw]);
+      if (palm > 0.005) pairs.push([L ? 13 : 14, palm]);
+      if (fing > 0.005) pairs.push([L ? 15 : 17, fing]);
+      if (thumb > 0.005) pairs.push([L ? 16 : 18, thumb]);
+      return;
+    }
+    var LF = b === 10, ft2 = (LF ? dj.L : dj.R).foot;
+    var ffo = smooth01(ft2.ank[1] + 0.012, ft2.ank[1] - 0.025, p.y);   // below the ankle: foot
+    if (ffo <= 0.001) { pairs.push([b, wv]); return; }
+    var fto = smooth01(ft2.ballZ - 0.012, ft2.ballZ + 0.015, p.z) * smooth01(ft2.ank[1] - 0.02, ft2.ank[1] - 0.05, p.y);
+    var fw = wv * ffo, toes = fw * fto, foot = fw - toes;
+    if (wv - fw > 0.005) pairs.push([b, wv - fw]);
+    if (foot > 0.005) pairs.push([LF ? 19 : 20, foot]);
+    if (toes > 0.005) pairs.push([LF ? 21 : 22, toes]);
   }
 
   function buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits) {
@@ -699,8 +845,16 @@ LVS.AutoRigger = (function () {
     var bThighR = mkBone("thighR", [j.shR[0] * 0.52, j.hips[1], j.hips[2]], bHips);
     var bShinR = mkBone("shinR", j.knR, bThighR);
 
+    // detail bones: hands (fingers, thumb) and feet (toes), measured from the mesh
+    var dj = detailJoints(srcGrp, j, flipped);
+    var bHandL = mkBone("handL", dj.L.hand.w, bFArmL), bHandR = mkBone("handR", dj.R.hand.w, bFArmR);
+    mkBone("fingersL", dj.L.hand.knuck, bHandL); mkBone("thumbL", dj.L.hand.thumb, bHandL);
+    mkBone("fingersR", dj.R.hand.knuck, bHandR); mkBone("thumbR", dj.R.hand.thumb, bHandR);
+    var bFootL = mkBone("footL", j.ankL, bShinL), bFootR = mkBone("footR", j.ankR, bShinR);
+    mkBone("toesL", dj.L.foot.ball, bFootL); mkBone("toesR", dj.R.foot.ball, bFootR);
+
     ebList.forEach(function (eb, idx) {
-      var pIdx = (eb.parentBone >= 0 && eb.parentBone < 13) ? eb.parentBone : 0;
+      var pIdx = (eb.parentBone >= 0 && eb.parentBone < EXTRA0) ? eb.parentBone : 0;
       mkBone("extra_" + idx, eb.root, bones[pIdx]);
     });
 
@@ -772,11 +926,16 @@ LVS.AutoRigger = (function () {
         var pairs = [], exMax = 0, exBone = -1;
         for (var e = 0; e < ebList.length; e++) {
           var ew = extraBoneWeight(v.x, v.y, v.z, ebList[e]);
-          if (ew > exMax) { exMax = ew; exBone = 13 + e; }
+          if (ew > exMax) { exMax = ew; exBone = EXTRA0 + e; }
         }
         if (exMax > 0.01) pairs.push([exBone, exMax]);
         var rem = Math.max(0, 1 - exMax), base3 = i3 * 13;
-        for (var b5 = 0; b5 < 13; b5++) if (flatW[base3 + b5] > 0.005) pairs.push([b5, flatW[base3 + b5] * rem]);
+        for (var b5 = 0; b5 < 13; b5++) {
+          var wv = flatW[base3 + b5] * rem;
+          if (wv <= 0.005) continue;
+          if (b5 === 5 || b5 === 8 || b5 === 10 || b5 === 12) splitDetail(b5, wv, v, dj, pairs);
+          else pairs.push([b5, wv]);
+        }
         pairs.sort(function (a, b) { return b[1] - a[1]; });
         var top = pairs.slice(0, 4), tot = 0;
         for (var s = 0; s < top.length; s++) tot += top[s][1];
@@ -835,7 +994,7 @@ LVS.AutoRigger = (function () {
     // the waist and hips of a fuller figure. Rotate each arm's vertices down
     // about the shoulder against a map of the body's sideways extent.
     function armHangLimit(L) {
-      var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5] : [7, 8];
+      var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5, 13, 15, 16] : [7, 8, 14, 17, 18], othB = L ? [7, 8, 14, 17, 18] : [4, 5, 13, 15, 16];
       var Y0 = -0.2, Z0 = -0.6, CS = 0.01, NY = 240, NZ = 120;
       var ext = new Float32Array(NY * NZ).fill(-1e9), arm = [];
       skinnedMeshes.forEach(function (sm) {
@@ -847,7 +1006,7 @@ LVS.AutoRigger = (function () {
           if (sw.getW(q) > bw) { ob = si.getW(q); }
           var x = ps.getX(q), y = ps.getY(q), z = ps.getZ(q);
           if (armB.indexOf(ob) >= 0) { arm.push(x, y, z); continue; }
-          if (ob >= 4 && ob <= 8 && ob !== 6) continue;       // the other arm
+          if (othB.indexOf(ob) >= 0) continue;               // the other arm
           var cy = Math.floor((y - Y0) / CS), cz = Math.floor((z - Z0) / CS);
           if (cy < 0 || cy >= NY || cz < 0 || cz >= NZ) continue;
           var k = cy * NZ + cz;
@@ -900,7 +1059,7 @@ LVS.AutoRigger = (function () {
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
       armHangL: armHangL, armHangR: armHangR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
-      extraBones: ebList, isProcedural: false
+      extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0
     };
   }
 
@@ -992,8 +1151,8 @@ LVS.AutoRigger = (function () {
         applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
         if (stored) { var ob2 = 0; for (var bq = 1; bq < 13; bq++) if (cw.w[bq] > cw.w[ob2]) ob2 = bq; cw.owner = ob2; }
 
-        if (selBone >= 13 && ebList[selBone - 13]) {
-          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - 13]);
+        if (selBone >= EXTRA0 && ebList[selBone - EXTRA0]) {
+          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - EXTRA0]);
           if (ew > 0.04) { count++; extraHeatRGBA(ew, arr, off); }
           else { arr[off + 3] = 0; }
         } else if (selBone >= 0 && selBone < 13) {
@@ -1048,7 +1207,7 @@ LVS.AutoRigger = (function () {
       hlMesh.visible = (hlBone >= 0);
       if (hlBone < 0) return;
 
-      var isEx = hlBone >= 13;
+      var isEx = hlBone >= EXTRA0;
       var r = isEx ? 255 : 32, g = isEx ? 215 : 235, b = isEx ? 24 : 255;
       var sIdx = sm.geometry.attributes.skinIndex.array;
       var sWgt = sm.geometry.attributes.skinWeight.array;
@@ -1080,7 +1239,7 @@ LVS.AutoRigger = (function () {
   }
 
   return {
-    BONE_NAMES: BONE_NAMES, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
+    BONE_NAMES: BONE_NAMES, NCORE: NCORE, EXTRA0: EXTRA0, ALL_MIRROR: ALL_MIRROR, boneName: boneName, coreOf: coreOf, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
     computeCoreWeights: computeCoreWeights, extraBoneWeight: extraBoneWeight, applyCoreEdits: applyCoreEdits,
     storedWeights: storedWeights, jointsFromWeights: jointsFromWeights,
     buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,

@@ -57,7 +57,7 @@ LVS.Main = (function () {
     var key = rigKey(src); if (!key) return;
     var ce = {};
     Object.keys(d.coreEdits || {}).forEach(function (k) { if (d.coreEdits[k]) ce[k] = packEdit(d.coreEdits[k]); });
-    var out = { v: 1, joints: d.joints, restPose: d.restPose || {}, coreImpact: d.coreImpact || {}, flipped: !!d.flipped, coreEdits: ce,
+    var out = { v: 2, joints: d.joints, restPose: d.restPose || {}, coreImpact: d.coreImpact || {}, flipped: !!d.flipped, coreEdits: ce,
       extraBones: (d.extraBones || []).map(function (eb) {
         var o = packEdit(eb);
         o.root = eb.root; o.tip = eb.tip; o.parentBone = eb.parentBone; o.impactRadius = eb.impactRadius; o.brushRadius = eb.brushRadius; o.sway = eb.sway;
@@ -73,7 +73,15 @@ LVS.Main = (function () {
       if (!o || !o.joints) return null;
       var ce = {};
       Object.keys(o.coreEdits || {}).forEach(function (k) { ce[k] = unpackEdit(o.coreEdits[k], LVS.AutoRigger.copyEdit(null)); });
-      return { joints: o.joints, restPose: o.restPose || {}, coreImpact: o.coreImpact || {}, flipped: !!o.flipped, coreEdits: ce,
+      // v1 rigs numbered extra bones from 13; hands and feet now sit at 13-22
+      var rp = o.restPose || {};
+      if (!(o.v >= 2)) {
+        var rp2 = {};
+        Object.keys(rp).forEach(function (k) { var n = +k; rp2[n >= 13 ? n + 10 : n] = rp[k]; });
+        rp = rp2;
+        (o.extraBones || []).forEach(function (eb) { if (eb.parentBone >= 13) eb.parentBone += 10; });
+      }
+      return { joints: o.joints, restPose: rp, coreImpact: o.coreImpact || {}, flipped: !!o.flipped, coreEdits: ce,
         extraBones: (o.extraBones || []).map(function (eb) {
           return unpackEdit(eb, { root: eb.root, tip: eb.tip, parentBone: eb.parentBone, impactRadius: eb.impactRadius, brushRadius: eb.brushRadius, sway: eb.sway });
         }) };
@@ -314,13 +322,14 @@ LVS.Main = (function () {
         if (pos.getY(i) > legY) continue;
         var x = pos.getX(i);
         var a, b;
-        if (x > 0.015) { a = 11; b = 12; }
-        else if (x < -0.015) { a = 9; b = 10; }
+        var c, d;   // the other leg's foot and toes
+        if (x > 0.015) { a = 11; b = 12; c = 20; d = 22; }
+        else if (x < -0.015) { a = 9; b = 10; c = 19; d = 21; }
         else continue;
         var tot = 0, k, bi;
         for (k = 0; k < 4; k++) {
           bi = getI[k](i);
-          if (bi === a || bi === b) setWf[k](i, 0);
+          if (bi === a || bi === b || bi === c || bi === d) setWf[k](i, 0);
           tot += getW[k](i);
         }
         if (tot < 1e-5) { si.setX(i, 0); setWf[0](i, 1); tot = 1; }
@@ -608,7 +617,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, playerChanged: playerChanged };
+    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {
