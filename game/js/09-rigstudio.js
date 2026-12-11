@@ -41,17 +41,40 @@ LVS.RigStudio = (function () {
     [gCylW, gCapAW, gCapBW, gCylF, gCapAF, gCapBF].forEach(function (m) { m.raycast = function () {}; gizmo.add(m); });
     scene.add(gizmo);
 
+    // brush cursor: a ring lying on the surface under the pointer
+    var brushRing = new THREE.Mesh(
+      new THREE.RingGeometry(0.86, 1, 40),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.9, depthTest: false, side: THREE.DoubleSide })
+    );
+    var brushDot = new THREE.Mesh(new THREE.CircleGeometry(0.08, 12),
+      new THREE.MeshBasicMaterial({ color: 0xffffff, depthTest: false, side: THREE.DoubleSide }));
+    brushRing.add(brushDot);
+    brushRing.renderOrder = 999; brushDot.renderOrder = 999;
+    brushRing.visible = false; brushRing.raycast = function () {}; brushDot.raycast = function () {};
+    scene.add(brushRing);
+    function showBrush(hit) {
+      if (!hit || step !== 1 || !paintMode) { brushRing.visible = false; return; }
+      var n = hit.face ? hit.face.normal.clone().transformDirection(hit.object.matrixWorld) : new THREE.Vector3(0, 0, 1);
+      brushRing.position.copy(hit.point).addScaledVector(n, 0.002);
+      brushRing.quaternion.setFromUnitVectors(new THREE.Vector3(0, 0, 1), n);
+      brushRing.scale.setScalar(brushR);
+      brushRing.material.color.set(paintMode === "erase" ? 0x7dd3fc : 0xffd34d);
+      brushDot.material.color.copy(brushRing.material.color);
+      brushRing.visible = true;
+    }
+
     var camera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.05, 30);
-    var step = 1, yaw = 0, zoom = 1.0, mirror = true, rpMirror = true, showParts = false;
-    var paintMode = null, selBone = -1, rpSel = 4, brushR = 0.036;
+    var step = 1, mirror = true, rpMirror = true, showParts = false;
+    var paintMode = null, selBone = -1, rpSel = 4, brushR = 0.036, brushStr = 0.5, xMirror = true;
+    var undoStack = [], stroke = null, meshCache = [], visPending = false;
     var srcGrp = null, cloneGrp = null, poseRig = null, charH = 1.75, charMidY = 0.88;
     var joints = LVS.AutoRigger.defaultJoints(), extraBones = [], coreImpact = {}, coreEdits = {}, restPose = {}, flipped = false;
     var ray = new THREE.Raycaster(), ptr = new THREE.Vector2();
-    var dragMode = null, dragKey = null, lastX = 0, pinchD = 0;
+    var dragMode = null, dragKey = null;
     var dragPlane = new THREE.Plane(), dragOffset = new THREE.Vector3();
 
     function updateStudioLights() {
-      var rad = yaw * Math.PI / 180;
+      var rad = nav.yaw * Math.PI / 180;
       var rKey = rad + 32 * Math.PI / 180;
       var rFill = rad - 48 * Math.PI / 180;
       var rRim = rad + Math.PI;
@@ -78,16 +101,21 @@ LVS.RigStudio = (function () {
     function updateFrustum() {
       var stg = $("rig-stage"); if (!stg) return;
       var w = Math.max(100, stg.clientWidth), h = Math.max(100, stg.clientHeight);
-      var aspect = w / h, halfH = ((charH * 0.62) / zoom), halfW = halfH * aspect;
-      camera.left = -halfW; camera.right = halfW; camera.top = halfH; camera.bottom = -halfH;
-      var rad = yaw * Math.PI / 180;
-      camera.position.set(Math.sin(rad) * 5, charMidY, Math.cos(rad) * 5);
-      camera.lookAt(0, charMidY, 0);
+      var e = halfExtents(nav.zoom);
+      camera.left = -e.w; camera.right = e.w; camera.top = e.h; camera.bottom = -e.h;
+      LVS.StudioNav.aim(camera, nav, charMidY, 5);
       camera.updateProjectionMatrix();
-      camera.updateMatrixWorld(true);
       updateStudioLights();
-      var dEl = $("rig-deg"); if (dEl) dEl.textContent = Math.round(((yaw % 360) + 360) % 360) + "°";
+      var dEl = $("rig-deg");
+      if (dEl) dEl.textContent = Math.round(((nav.yaw % 360) + 360) % 360) + "°" + (Math.abs(nav.pitch) > 1 ? " " + (nav.pitch > 0 ? "↓" : "↑") + Math.round(Math.abs(nav.pitch)) + "°" : "");
       projectPins();
+    }
+
+    function halfExtents(z) {
+      var stg = $("rig-stage");
+      var w = stg ? Math.max(100, stg.clientWidth) : 400, h = stg ? Math.max(100, stg.clientHeight) : 600;
+      var halfH = (charH * 0.62) / z;
+      return { w: halfH * w / h, h: halfH };
     }
 
     function worldToScreen(pt) {
@@ -183,6 +211,7 @@ LVS.RigStudio = (function () {
       }
     }
 
+    function activeIdx0() { return selBone >= 0 ? selBone : 0; }
     function syncDrawerUI() {
       var dr = $("bone-edit-drawer"); if (!dr) return;
       if (step !== 1) { dr.style.display = "none"; gizmo.visible = false; requestAnimationFrame(updateFrustum); return; }
@@ -202,10 +231,12 @@ LVS.RigStudio = (function () {
         })(i);
         tabs.appendChild(btn);
       }
+      // while painting, the joint pins step aside so strokes reach the body
+      var pc = $("rig-pins"); if (pc) pc.classList.toggle("painting", !!paintMode);
       var tb = $("bone-tool-badge");
       if (tb) {
         tb.style.display = paintMode ? "inline-block" : "none";
-        if (paintMode) tb.textContent = paintMode === "paint" ? "🖌 Paint" : "🧹 Erase";
+        if (paintMode) tb.textContent = (paintMode === "paint" ? "🖌 " : "🧹 ") + boneName(activeIdx0());
       }
       var activeIdx = selBone >= 0 ? selBone : 0;
       var isEx = activeIdx >= 13 && extraBones[activeIdx - 13];
@@ -249,6 +280,7 @@ LVS.RigStudio = (function () {
 
     function setStep(s) {
       step = s;
+      brushRing.visible = false;
       $("rig-tab-1").className = "stab" + (s === 1 ? " active" : "");
       $("rig-tab-2").className = "stab" + (s === 2 ? " active" : "");
       $("rig-step1-tools").style.display = s === 1 ? "flex" : "none";
@@ -264,26 +296,118 @@ LVS.RigStudio = (function () {
       syncDrawerUI(); updateVisuals(); requestAnimationFrame(updateFrustum);
     }
 
-    function paintAt(hit) {
-      if (!hit || !cloneGrp || !paintMode) return;
-      if (selBone < 0) selBone = 0;
-      var br2 = brushR * brushR, p = hit.point, v = new THREE.Vector3();
-      var isEx = selBone >= 13 && extraBones[selBone - 13];
-      var tgt = isEx ? extraBones[selBone - 13] : (coreEdits[selBone] = coreEdits[selBone] || { paintedKeys: new Set(), erasedKeys: new Set() });
+    /* World positions + weld keys of every body vertex, so a brush dab
+       doesn't redo the matrix maths for the whole mesh. */
+    function buildMeshCache() {
+      meshCache = [];
+      if (!cloneGrp) return;
+      cloneGrp.updateMatrixWorld(true);
+      var v = new THREE.Vector3();
       cloneGrp.traverse(function (o) {
         if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
-        var pos = o.geometry.attributes.position;
+        var pos = o.geometry.attributes.position, wp = new Float32Array(pos.count * 3), keys = new Array(pos.count);
         for (var i = 0; i < pos.count; i++) {
           v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-          var dx = v.x - p.x, dy = v.y - p.y, dz = v.z - p.z;
-          if (dx * dx + dy * dy + dz * dz <= br2) {
-            var k = LVS.AutoRigger.weldKey(v.x, v.y, v.z);
-            if (paintMode === "paint") { tgt.paintedKeys.add(k); tgt.erasedKeys.delete(k); }
-            else { tgt.erasedKeys.add(k); tgt.paintedKeys.delete(k); }
-          }
+          wp[i * 3] = v.x; wp[i * 3 + 1] = v.y; wp[i * 3 + 2] = v.z;
+          keys[i] = LVS.AutoRigger.weldKey(v.x, v.y, v.z);
         }
+        meshCache.push({ wp: wp, keys: keys });
       });
-      updateVisuals();
+    }
+
+    function editTarget(b) {
+      if (b >= 13) {
+        var eb = extraBones[b - 13];
+        if (!eb) return null;
+        if (!eb.amt) eb.amt = new Map();
+        return eb;
+      }
+      if (!coreEdits[b]) coreEdits[b] = LVS.AutoRigger.newEdit();
+      if (!coreEdits[b].amt) coreEdits[b].amt = new Map();
+      return coreEdits[b];
+    }
+
+    // ---- undo: snapshots of every bone's painted edits ----
+    function snapshot() {
+      var AR = LVS.AutoRigger, core = {};
+      Object.keys(coreEdits).forEach(function (k) { core[k] = AR.copyEdit(coreEdits[k]); });
+      return {
+        core: core, impact: Object.assign({}, coreImpact),
+        extras: extraBones.map(function (eb) { return AR.copyEdit(eb); })
+      };
+    }
+    function pushUndo() {
+      undoStack.push(snapshot());
+      if (undoStack.length > 30) undoStack.shift();
+      syncUndoBtn();
+    }
+    function undo() {
+      var sn = undoStack.pop();
+      if (!sn) return;
+      coreEdits = sn.core; coreImpact = sn.impact;
+      sn.extras.forEach(function (ed, i) {
+        var eb = extraBones[i];
+        if (eb) { eb.paintedKeys = ed.paintedKeys; eb.erasedKeys = ed.erasedKeys; eb.amt = ed.amt; }
+      });
+      syncUndoBtn(); syncDrawerUI(); updateVisuals();
+    }
+    function syncUndoBtn() {
+      var b = $("be-undo");
+      if (b) { b.disabled = !undoStack.length; b.style.opacity = undoStack.length ? "1" : "0.45"; }
+    }
+
+    /* Soft brush. Within one stroke each vertex keeps the strongest dab it
+       got (no build-up from going over the same spot), so Strength sets
+       how far the stroke moves the weight: 100% at the centre owns the
+       vertex outright, 50% moves it half way. With "Paint both sides" the
+       same stroke lands on the mirror bone at the mirrored spot. */
+    function beginStroke() {
+      if (selBone < 0) selBone = 0;
+      pushUndo();
+      stroke = { mode: paintMode, state: new Map() };
+    }
+    function endStroke() { stroke = null; }
+
+    function dab(cx, cy, cz, b) {
+      var ed = editTarget(b);
+      if (!ed) return;
+      var st = stroke.state.get(ed);
+      if (!st) { st = { base: new Map(), max: new Map() }; stroke.state.set(ed, st); }
+      var AR = LVS.AutoRigger, r = brushR, r2 = r * r, erase = stroke.mode === "erase";
+      for (var m = 0; m < meshCache.length; m++) {
+        var wp = meshCache[m].wp, keys = meshCache[m].keys, n = keys.length;
+        for (var i = 0; i < n; i++) {
+          var dx = wp[i * 3] - cx, dy = wp[i * 3 + 1] - cy, dz = wp[i * 3 + 2] - cz;
+          var d2 = dx * dx + dy * dy + dz * dz;
+          if (d2 > r2) continue;
+          var t = 1 - d2 / r2, f = t * t * brushStr;
+          var k = keys[i];
+          if (!st.base.has(k)) st.base.set(k, AR.editAmt(ed, k));
+          var prev = st.max.get(k) || 0;
+          if (f <= prev) continue;
+          st.max.set(k, f);
+          var base = st.base.get(k), a;
+          if (erase) { var bn = Math.min(base, 0); a = bn - f * (1 + bn); }
+          else { var bp = Math.max(base, 0); a = bp + f * (1 - bp); }
+          AR.setAmt(ed, k, a);
+        }
+      }
+    }
+
+    function paintAt(hit) {
+      if (!hit || !cloneGrp || !paintMode || !stroke) return;
+      var p = hit.point;
+      dab(p.x, p.y, p.z, selBone);
+      if (xMirror && Math.abs(p.x) > brushR * 0.5) {
+        var mb = selBone < 13 && LVS.AutoRigger.CORE_MIRROR[selBone] !== undefined ? LVS.AutoRigger.CORE_MIRROR[selBone] : selBone;
+        dab(-p.x, p.y, p.z, mb);
+      }
+      requestVisuals();
+    }
+    function requestVisuals() {
+      if (visPending) return;
+      visPending = true;
+      requestAnimationFrame(function () { visPending = false; updateVisuals(); });
     }
 
     function raycastStage(clientX, clientY) {
@@ -299,23 +423,53 @@ LVS.RigStudio = (function () {
     }
 
     var stg = $("rig-stage");
-    if (stg) {
-      var downX = 0, downY = 0;
-      stg.addEventListener("pointerdown", function (e) {
-        if (e.target.closest(".stage-bar-l,.stage-bar-r")) return;
-        downX = lastX = e.clientX; downY = e.clientY;
-        if (step === 1 && paintMode) {
-          var h = raycastStage(e.clientX, e.clientY);
-          if (h) { dragMode = "paint"; paintAt(h); return; }
+    var nav = LVS.StudioNav.create(stg, {
+      yaw: 0, zoomMin: 0.5, zoomMax: 8,
+      isActive: function () { return LVS.State.state.appMode === "rig"; },
+      ignore: ".stage-bar-l,.stage-bar-r,.rig-pin",
+      halfExtents: halfExtents,
+      onChange: function () { updateFrustum(); syncViewBtns(); },
+      // a press on the body with Paint/Erase on paints instead of orbiting
+      claim: function (e) {
+        if (step !== 1 || !paintMode) return false;
+        var h = raycastStage(e.clientX, e.clientY);
+        if (!h) return false;
+        dragMode = "paint"; beginStroke(); paintAt(h); showBrush(h);
+        return true;
+      },
+      onClaimCancel: function () { if (dragMode === "paint") { dragMode = null; endStroke(); brushRing.visible = false; } },
+      onHover: function (e) {
+        if (step === 1 && paintMode && !dragMode && e.pointerType === "mouse") showBrush(raycastStage(e.clientX, e.clientY));
+      },
+      onTap: function (e) {
+        var h = raycastStage(e.clientX, e.clientY);
+        if (!h) return;
+        if (step === 1) {
+          selBone = LVS.AutoRigger.pickBoneAtHit(h, joints, extraBones, coreImpact, coreEdits);
+          syncDrawerUI(); updateVisuals();
+        } else if (step === 2) {
+          var b = LVS.AutoRigger.pickSkinnedBone(h);
+          if (b >= 0) { rpSel = b; syncRestPoseUI(); updateVisuals(); }
         }
-        dragMode = "orbit";
+      }
+    });
+    function syncViewBtns() {
+      document.querySelectorAll("[data-rv]").forEach(function (x) {
+        var p = x.dataset.rp ? +x.dataset.rp : 0;
+        x.classList.toggle("on", Math.abs(((nav.yaw - +x.dataset.rv) % 360 + 360) % 360) < 0.5 && Math.abs(nav.pitch - p) < 0.5);
       });
+      var mv = $("rig-move"); if (mv) mv.classList.toggle("on", nav.move);
+    }
+    if (stg) {
+      var hint = document.createElement("div");
+      hint.className = "stage-hint";
+      hint.textContent = "Drag: turn · Two fingers: zoom & move · Tap: pick part";
+      stg.appendChild(hint);
       window.addEventListener("pointermove", function (e) {
         if (!dragMode || LVS.State.state.appMode !== "rig") return;
-        if (dragMode === "orbit") {
-          yaw -= (e.clientX - lastX) * 0.55; lastX = e.clientX; updateFrustum();
-        } else if (dragMode === "paint") {
-          var h = raycastStage(e.clientX, e.clientY); if (h) paintAt(h);
+        if (dragMode === "paint") {
+          var h = raycastStage(e.clientX, e.clientY);
+          if (h) { paintAt(h); showBrush(h); }
         } else if (dragMode === "pin" || dragMode === "expin") {
           var rc = stg.getBoundingClientRect();
           ptr.set(((e.clientX - rc.left) / rc.width) * 2 - 1, -((e.clientY - rc.top) / rc.height) * 2 + 1);
@@ -331,49 +485,35 @@ LVS.RigStudio = (function () {
             var sp = dragKey.split(":"), eb = extraBones[+sp[0]];
             if (eb) eb[sp[1]] = [pt.x, ny, pt.z];
           }
-          projectPins(); updateVisuals();
+          projectPins(); requestVisuals();
         }
       });
       window.addEventListener("pointerup", function (e) {
-        if (dragMode === "orbit" && Math.hypot(e.clientX - downX, e.clientY - downY) < 6) {
-          var h = raycastStage(e.clientX, e.clientY);
-          if (h) {
-            if (step === 1) {
-              selBone = LVS.AutoRigger.computeCoreWeights(h.point.x, h.point.y, h.point.z, joints, coreImpact).owner;
-              syncDrawerUI(); updateVisuals();
-            } else if (step === 2) {
-              var b = LVS.AutoRigger.pickSkinnedBone(h);
-              if (b >= 0) { rpSel = b; syncRestPoseUI(); updateVisuals(); }
-            }
-          }
-        }
+        if (dragMode === "paint") { endStroke(); if (e.pointerType !== "mouse") brushRing.visible = false; }
         dragMode = null; dragKey = null;
       });
-      stg.addEventListener("touchmove", function (e) {
-        if (e.touches.length === 2) {
-          var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          if (pinchD > 0) { zoom = Math.max(0.6, Math.min(3.0, zoom * (d / pinchD))); updateFrustum(); }
-          pinchD = d;
-        }
-      }, { passive: true });
-      stg.addEventListener("touchend", function () { pinchD = 0; });
+      window.addEventListener("keydown", function (e) {
+        if (LVS.State.state.appMode !== "rig") return;
+        if ((e.ctrlKey || e.metaKey) && (e.key === "z" || e.key === "Z")) { e.preventDefault(); undo(); }
+      });
     }
 
     on("rig-tab-1", "click", function () { setStep(1); });
     on("rig-tab-2", "click", function () { setStep(2); });
     document.querySelectorAll("[data-rv]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        document.querySelectorAll("[data-rv]").forEach(function (x) { x.classList.remove("on"); });
-        b.classList.add("on"); yaw = +b.dataset.rv; updateFrustum();
-      });
+      b.addEventListener("click", function () { nav.setView(+b.dataset.rv, b.dataset.rp ? +b.dataset.rp : 0); });
     });
-    on("rig-zin", "click", function () { zoom = Math.min(3.0, zoom * 1.2); updateFrustum(); });
-    on("rig-zout", "click", function () { zoom = Math.max(0.6, zoom / 1.2); updateFrustum(); });
-    on("rig-zfit", "click", function () { zoom = 1.0; updateFrustum(); });
+    on("rig-zin", "click", function () { nav.zoomBy(1.25); });
+    on("rig-zout", "click", function () { nav.zoomBy(1 / 1.25); });
+    on("rig-zfit", "click", function () { nav.fit(); });
+    on("rig-move", "click", function () {
+      nav.move = !nav.move; syncViewBtns();
+      if (nav.move && paintMode) { paintMode = null; brushRing.visible = false; syncDrawerUI(); }
+    });
     on("rig-flip", "click", function () {
       flipped = !flipped;
       if (cloneGrp) { cloneGrp.rotation.y = flipped ? Math.PI : 0; cloneGrp.updateMatrixWorld(true); }
-      projectPins(); updateVisuals();
+      buildMeshCache(); projectPins(); updateVisuals();
     });
     on("rig-auto", "click", function () { if (cloneGrp) { joints = LVS.AutoRigger.autoDetectJoints(cloneGrp); rebuildPins(); updateVisuals(); } });
     on("rig-mirror", "click", function () { mirror = !mirror; $("rig-mirror").className = "tbtn" + (mirror ? " on" : ""); $("rig-mirror").textContent = "🪞 Mirror L/R: " + (mirror ? "ON" : "OFF"); });
@@ -385,14 +525,38 @@ LVS.RigStudio = (function () {
       $("bone-drawer-toggle").textContent = col ? "▲" : "▼";
       requestAnimationFrame(updateFrustum);
     });
-    on("be-paint", "click", function () { if (selBone < 0) selBone = 0; paintMode = paintMode === "paint" ? null : "paint"; syncDrawerUI(); updateVisuals(); });
-    on("be-erase", "click", function () { if (selBone < 0) selBone = 0; paintMode = paintMode === "erase" ? null : "erase"; syncDrawerUI(); updateVisuals(); });
-    on("be-flood", "click", function () { if (selBone < 0) selBone = 0; if (cloneGrp) { LVS.AutoRigger.floodBone(cloneGrp, selBone, joints, extraBones, coreImpact, coreEdits); updateVisuals(); } });
-    on("be-grow", "click", function () { if (selBone < 0) selBone = 0; if (cloneGrp) { LVS.AutoRigger.growBone(cloneGrp, selBone, joints, extraBones, coreImpact, coreEdits); updateVisuals(); } });
-    on("be-shrink", "click", function () { if (selBone < 0) selBone = 0; if (cloneGrp) { LVS.AutoRigger.shrinkBone(cloneGrp, selBone, joints, extraBones, coreImpact, coreEdits); updateVisuals(); } });
-    on("be-clear", "click", function () { if (selBone >= 0) { LVS.AutoRigger.clearBone(selBone, extraBones, coreEdits); updateVisuals(); } });
+    function setPaint(m) {
+      if (selBone < 0) selBone = 0;
+      paintMode = paintMode === m ? null : m;
+      if (paintMode) { nav.move = false; syncViewBtns(); }
+      brushRing.visible = false;
+      syncDrawerUI(); updateVisuals();
+      if (paintMode) window.showToast && window.showToast((paintMode === "paint" ? "Painting " : "Erasing ") + boneName(selBone) + " · drag on the body, two fingers to move the view");
+    }
+    function boneName(b) { return b < 13 ? LVS.AutoRigger.BONE_NAMES[b] : "Extra " + (b - 12); }
+    function boneOp(fn) {
+      if (selBone < 0) selBone = 0;
+      if (!cloneGrp) return;
+      pushUndo();
+      LVS.AutoRigger[fn](cloneGrp, selBone, joints, extraBones, coreImpact, coreEdits);
+      updateVisuals();
+    }
+    on("be-paint", "click", function () { setPaint("paint"); });
+    on("be-erase", "click", function () { setPaint("erase"); });
+    on("be-flood", "click", function () { boneOp("floodBone"); });
+    on("be-grow", "click", function () { boneOp("growBone"); });
+    on("be-shrink", "click", function () { boneOp("shrinkBone"); });
+    on("be-undo", "click", undo);
+    on("be-xmirror", "click", function () {
+      xMirror = !xMirror;
+      $("be-xmirror").className = "tbtn" + (xMirror ? " on" : "");
+      $("be-xmirror").textContent = "⇋ Paint both sides: " + (xMirror ? "ON" : "OFF");
+    });
+    on("be-str", "input", function (e) { brushStr = +e.target.value; $("be-str-val").textContent = Math.round(brushStr * 100) + "%"; });
+    on("be-clear", "click", function () { if (selBone >= 0) { pushUndo(); LVS.AutoRigger.clearBone(selBone, extraBones, coreEdits); updateVisuals(); } });
     on("be-mirror", "click", function () {
       if (selBone < 0) return;
+      pushUndo();
       selBone = LVS.AutoRigger.mirrorBone(selBone, extraBones, coreImpact, coreEdits);
       rebuildPins(); syncDrawerUI(); updateVisuals();
     });
@@ -412,7 +576,7 @@ LVS.RigStudio = (function () {
     on("be-imp", "input", function (e) { setDrawerImpact(+e.target.value); });
     on("be-imp-minus", "click", function () { setDrawerImpact(+$("be-imp").value - (+$("be-imp").step)); });
     on("be-imp-plus", "click", function () { setDrawerImpact(+$("be-imp").value + (+$("be-imp").step)); });
-    on("be-brush", "input", function (e) { brushR = +e.target.value; $("be-brush-val").textContent = brushR.toFixed(2) + "m"; });
+    on("be-brush", "input", function (e) { brushR = +e.target.value; $("be-brush-val").textContent = brushR.toFixed(2) + "m"; if (brushRing.visible) brushRing.scale.setScalar(brushR); });
     on("be-sway", "input", function (e) {
       if (selBone >= 13 && extraBones[selBone - 13]) {
         extraBones[selBone - 13].sway = +e.target.value;
@@ -437,7 +601,7 @@ LVS.RigStudio = (function () {
       extraBones.push({
         root: r, tip: t, parentBone: (selBone >= 0 && selBone < 13) ? selBone : 0,
         impactRadius: 0.085, brushRadius: 0.036, sway: 0.35,
-        paintedKeys: new Set(), erasedKeys: new Set()
+        paintedKeys: new Set(), erasedKeys: new Set(), amt: new Map()
       });
       selBone = 13 + extraBones.length - 1;
       $("bone-edit-drawer").classList.remove("collapsed");
@@ -504,7 +668,8 @@ LVS.RigStudio = (function () {
         return {
           root: eb.root.slice(), tip: eb.tip.slice(), parentBone: eb.parentBone,
           impactRadius: eb.impactRadius, brushRadius: eb.brushRadius, sway: eb.sway,
-          paintedKeys: new Set(eb.paintedKeys || []), erasedKeys: new Set(eb.erasedKeys || [])
+          paintedKeys: new Set(eb.paintedKeys || []), erasedKeys: new Set(eb.erasedKeys || []),
+          amt: new Map(eb.amt || [])
         };
       }) : [];
       coreImpact = existing && existing.coreImpact ? Object.assign({}, existing.coreImpact) : {};
@@ -512,14 +677,18 @@ LVS.RigStudio = (function () {
       if (existing && existing.coreEdits) {
         Object.keys(existing.coreEdits).forEach(function (k) {
           var ed = existing.coreEdits[k];
-          if (ed) coreEdits[k] = { paintedKeys: new Set(ed.paintedKeys || []), erasedKeys: new Set(ed.erasedKeys || []) };
+          if (ed) coreEdits[k] = LVS.AutoRigger.copyEdit(ed);
         });
       }
       restPose = existing && existing.restPose ? JSON.parse(JSON.stringify(existing.restPose)) : {};
       flipped = !!(existing && existing.flipped);
       cloneGrp.rotation.y = flipped ? Math.PI : 0;
-      selBone = -1; paintMode = null;
+      selBone = -1; paintMode = null; undoStack = []; stroke = null;
+      cloneGrp.updateMatrixWorld(true);
+      buildMeshCache(); syncUndoBtn();
+      nav.yaw = 0; nav.pitch = 0; nav.move = false; nav.zoom = 1; nav.panX = 0; nav.panY = 0;
       LVS.State.setMode("rig");
+      syncViewBtns();
       rebuildPins();
       setStep(startStep || 1);
     }

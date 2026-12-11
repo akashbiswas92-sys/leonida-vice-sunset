@@ -190,6 +190,19 @@
     }
     .vbtn.on { background: rgba(56, 224, 255, 0.28); color: #fff; }
     .deg-lbl { font-size: 10px; font-weight: 800; color: #ffd479; padding: 0 4px; }
+    .stage-bar-l { flex-wrap: wrap; max-width: calc(100% - 16px); }
+    .stage-bar-r { top: 46px; }
+    @media (min-width: 720px) { .stage-bar-l { max-width: calc(100% - 230px); } .stage-bar-r { top: 8px; } }
+    .stage-hint {
+      position: absolute; left: 50%; bottom: 6px; transform: translateX(-50%); z-index: 20;
+      font-size: 10px; font-weight: 700; color: rgba(230,222,255,0.72); white-space: nowrap;
+      background: rgba(14,9,30,0.6); padding: 3px 9px; border-radius: 999px; pointer-events: none;
+    }
+    /* the game's floating buttons (Outfit / Edit / Minds) and their panels
+       belong to the game screen only; in the studios they covered the zoom bar */
+    body:not([data-mode="game"]) #btn-outfit, body:not([data-mode="game"]) #btn-editor,
+    body:not([data-mode="game"]) #btn-minds, body:not([data-mode="game"]) #minds-panel,
+    body:not([data-mode="game"]) #editor-panel { display: none !important; }
 
     /* Rig 2D Overlay Pins (34px comfortable touch hit area) */
     #rig-svg { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
@@ -275,3 +288,5 @@
     .mc-act { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
     .btn-cap { padding: 10px 6px; border-radius: 11px; border: none; background: linear-gradient(90deg, #ff4090, #ff8838); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
     .btn-pos { padding: 10px 6px; border-radius: 11px; border: none; background: linear-gradient(90deg, #2b75ff, #38c9ff); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
+
+#rig-pins.painting .rig-pin { pointer-events: none; opacity: 0.3; }

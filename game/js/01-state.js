@@ -20,6 +20,7 @@ LVS.State = (function () {
 
   function setMode(mode) {
     state.appMode = mode;
+    if (document.body) document.body.setAttribute("data-mode", mode);
     var map = {
       "title-screen": mode === "title" ? "flex" : "none",
       "hud-top": mode === "game" ? "flex" : "none",

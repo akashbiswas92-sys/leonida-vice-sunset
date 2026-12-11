@@ -16,6 +16,7 @@ LVS.AutoRigger = (function () {
   // Module-level scratch to avoid per-vertex allocations
   var _wScratch = new Float32Array(13);
   var _dScratch = new Float32Array(13);
+  var _swCache = new WeakMap();
 
   function defaultJoints() {
     return {
@@ -35,6 +36,17 @@ LVS.AutoRigger = (function () {
      shoulders. Returns {w: n*13, m: n*4} already in rig orientation
      (mirrored L<->R when the model faces the other way), or null. */
   function storedWeights(geo, matWorld) {
+    if (!geo.attributes._lvsw0) return null;
+    // decoded once per geometry and orientation (painting redraws often)
+    var ck = matWorld ? Array.prototype.join.call(matWorld.elements, ",") : "-";
+    var cache = _swCache.get(geo);
+    if (!cache) { cache = {}; _swCache.set(geo, cache); }
+    if (cache[ck]) return cache[ck];
+    var keys = Object.keys(cache);
+    if (keys.length > 3) delete cache[keys[0]];
+    return (cache[ck] = decodeStoredWeights(geo, matWorld));
+  }
+  function decodeStoredWeights(geo, matWorld) {
     var at = [];
     for (var k = 0; k < 5; k++) {
       at.push(geo.attributes["_lvsw" + k]);
@@ -317,11 +329,44 @@ LVS.AutoRigger = (function () {
     return { w: w, owner: bestB };
   }
 
-  // Extra bone: erasedKeys ? 0 : max(capsuleWeight, paintedKeys ? 1 : 0)
+  /* Painted weight edits. Each bone's edit record holds
+       amt: Map(weldKey -> a), a in [-1, 1]
+     a > 0 pulls the vertex towards that bone (a = 1: fully owned),
+     a < 0 pushes it away (a = -1: none of that bone). The old binary
+     paintedKeys / erasedKeys sets still count as +1 / -1. */
+  var BONE_PARENT = [-1, 0, 1, 1, 3, 4, 1, 6, 7, 0, 9, 0, 11];
+
+  function editAmt(ed, k) {
+    if (!ed) return 0;
+    if (ed.amt && ed.amt.has(k)) return ed.amt.get(k);
+    if (ed.erasedKeys && ed.erasedKeys.has(k)) return -1;
+    if (ed.paintedKeys && ed.paintedKeys.has(k)) return 1;
+    return 0;
+  }
+  function setAmt(ed, k, a) {
+    if (!ed.amt) ed.amt = new Map();
+    if (ed.paintedKeys) ed.paintedKeys.delete(k);
+    if (ed.erasedKeys) ed.erasedKeys.delete(k);
+    a = Math.max(-1, Math.min(1, a));
+    if (Math.abs(a) < 0.004) ed.amt.delete(k); else ed.amt.set(k, a);
+  }
+  function hasEdits(ed) {
+    return !!ed && ((ed.amt && ed.amt.size) || (ed.paintedKeys && ed.paintedKeys.size) || (ed.erasedKeys && ed.erasedKeys.size));
+  }
+  function newEdit() { return { paintedKeys: new Set(), erasedKeys: new Set(), amt: new Map() }; }
+  function copyEdit(ed) {
+    var c = newEdit();
+    if (!ed) return c;
+    if (ed.paintedKeys) ed.paintedKeys.forEach(function (k) { c.paintedKeys.add(k); });
+    if (ed.erasedKeys) ed.erasedKeys.forEach(function (k) { c.erasedKeys.add(k); });
+    if (ed.amt) ed.amt.forEach(function (v, k) { c.amt.set(k, v); });
+    return c;
+  }
+
+  // Extra bone: capsule weight, raised (a > 0) or cut (a < 0) by painting
   function extraBoneWeight(px, py, pz, eb) {
-    var k = weldKey(px, py, pz);
-    if (eb.erasedKeys && eb.erasedKeys.has(k)) return 0.0;
-    var painted = (eb.paintedKeys && eb.paintedKeys.has(k)) ? 1.0 : 0.0;
+    var a = editAmt(eb, weldKey(px, py, pz));
+    if (a <= -1) return 0.0;
     var r = eb.root, t = eb.tip;
     var vx = t[0] - r[0], vy = t[1] - r[1], vz = t[2] - r[2];
     var len = Math.sqrt(vx * vx + vy * vy + vz * vz) || 0.12;
@@ -335,23 +380,42 @@ LVS.AutoRigger = (function () {
       var dist = Math.hypot(px - (r[0] + nx * cl), py - (r[1] + ny * cl), pz - (r[2] + nz * cl));
       if (dist <= rad) capW = Math.max(0, 1 - (dist / rad) * (dist / rad));
     }
-    return Math.max(capW, painted);
+    return a >= 0 ? Math.max(capW, a) : capW * (1 + a);
   }
 
+  /* Blend the painted edits into a normalised 13-bone weight vector.
+     Painting bone b by a moves weight from the other bones to b in
+     proportion (w_b -> w_b + (1 - w_b) a); erasing hands b's weight to
+     the other bones that already share the vertex, or to b's parent. */
   function applyCoreEdits(px, py, pz, w, coreEdits) {
     if (!coreEdits) return;
-    var k = weldKey(px, py, pz), changed = false;
+    var k = null;
     for (var b = 0; b < 13; b++) {
       var ed = coreEdits[b];
-      if (!ed) continue;
-      if (ed.erasedKeys && ed.erasedKeys.has(k)) { w[b] = 0; changed = true; }
-      else if (ed.paintedKeys && ed.paintedKeys.has(k)) { w[b] = Math.max(w[b], 0.96); changed = true; }
-    }
-    if (changed) {
-      var sum = 0;
-      for (var i = 0; i < 13; i++) sum += w[i];
-      if (sum > 1e-6) for (var j = 0; j < 13; j++) w[j] /= sum;
-      else w[0] = 1;
+      if (!hasEdits(ed)) continue;
+      if (k === null) k = weldKey(px, py, pz);
+      var a = editAmt(ed, k);
+      if (!a) continue;
+      var sum = 0, i;
+      for (i = 0; i < 13; i++) sum += w[i];
+      if (sum < 1e-6) { w[0] = 1; sum = 1; }
+      for (i = 0; i < 13; i++) w[i] /= sum;
+      var wb = w[b], rest = 1 - wb;
+      if (a > 0) {
+        var nb = wb + (1 - wb) * a;
+        if (rest > 1e-6) { var sc = (1 - nb) / rest; for (i = 0; i < 13; i++) if (i !== b) w[i] *= sc; }
+        w[b] = nb;
+      } else {
+        var cut = wb * -a;
+        if (cut < 1e-6) continue;
+        w[b] = wb - cut;
+        if (rest > 0.02) { for (i = 0; i < 13; i++) if (i !== b) w[i] += cut * w[i] / rest; }
+        else {
+          var p = BONE_PARENT[b];
+          if (p < 0) p = 1;  // hips hands over to the spine
+          w[p] += cut;
+        }
+      }
     }
   }
 
@@ -387,139 +451,145 @@ LVS.AutoRigger = (function () {
       var eb = extraBones[boneIdx - 13];
       if (!eb.paintedKeys) eb.paintedKeys = new Set();
       if (!eb.erasedKeys) eb.erasedKeys = new Set();
+      if (!eb.amt) eb.amt = new Map();
       return eb;
     }
-    if (!coreEdits[boneIdx]) coreEdits[boneIdx] = { paintedKeys: new Set(), erasedKeys: new Set() };
+    if (!coreEdits[boneIdx]) coreEdits[boneIdx] = newEdit();
+    if (!coreEdits[boneIdx].amt) coreEdits[boneIdx].amt = new Map();
     return coreEdits[boneIdx];
   }
 
+  /* The weight a bone currently has at every welded vertex of a mesh:
+     the model's own weights when it carries them, otherwise the analytic
+     ones, with the edits applied. Returns {topo, keyW: Map(key -> w)}. */
+  function boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits) {
+    var pos = o.geometry.attributes.position, v = new THREE.Vector3();
+    var topo = buildAdjacency(o.geometry, o.matrixWorld);
+    var stored = boneIdx < 13 ? storedWeights(o.geometry, o.matrixWorld) : null;
+    var keyW = new Map();
+    for (var i = 0; i < pos.count; i++) {
+      var k = topo.vKeys[i];
+      if (keyW.has(k)) continue;
+      v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
+      var wVal;
+      if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
+      else {
+        if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[i * 13 + b];
+        else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+        applyCoreEdits(v.x, v.y, v.z, _wScratch, coreEdits);
+        wVal = _wScratch[boneIdx];
+      }
+      keyW.set(k, wVal);
+    }
+    return { topo: topo, keyW: keyW };
+  }
+  function eachBodyMesh(grp, fn) {
+    grp.updateMatrixWorld(true);
+    grp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      fn(o);
+    });
+  }
+
+  // Fill: everything this bone mostly owns becomes fully its own
   function floodBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
     var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
-    var v = new THREE.Vector3();
-    srcGrp.updateMatrixWorld(true);
-    srcGrp.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
-      var pos = o.geometry.attributes.position;
-      var topo = buildAdjacency(o.geometry, o.matrixWorld);
-      var seeds = [];
-      for (var i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        var wVal = 0;
-        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
-        else {
-          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
-          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
-          wVal = cw.w[boneIdx];
-        }
-        if (wVal > 0.15) seeds.push(topo.vKeys[i]);
-      }
-      var vis = new Set(seeds), q = seeds.slice(), steps = 0;
-      while (q.length && steps < 4000) {
-        var cur = q.shift(); steps++;
-        ed.paintedKeys.add(cur); ed.erasedKeys.delete(cur);
-        var nbs = topo.adj.get(cur);
-        if (!nbs) continue;
-        nbs.forEach(function (nb) {
-          if (!vis.has(nb)) { vis.add(nb); q.push(nb); }
-        });
-      }
+    eachBodyMesh(srcGrp, function (o) {
+      var r = boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits);
+      r.keyW.forEach(function (w, k) { if (w > 0.4) setAmt(ed, k, 1); });
     });
   }
 
+  // Grow: the ring of vertices just outside the bone's area joins it
   function growBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
-    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
-    var v = new THREE.Vector3(), toAdd = [];
-    srcGrp.updateMatrixWorld(true);
-    srcGrp.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
-      var pos = o.geometry.attributes.position;
-      var topo = buildAdjacency(o.geometry, o.matrixWorld);
-      var activeKeys = new Set();
-      for (var i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        var wVal = 0;
-        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
-        else {
-          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
-          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
-          wVal = cw.w[boneIdx];
-        }
-        if (wVal > 0.08) activeKeys.add(topo.vKeys[i]);
-      }
-      activeKeys.forEach(function (k) {
-        var nbs = topo.adj.get(k);
-        if (nbs) nbs.forEach(function (nb) { if (!activeKeys.has(nb)) toAdd.push(nb); });
+    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits), toAdd = new Set();
+    eachBodyMesh(srcGrp, function (o) {
+      var r = boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits);
+      r.keyW.forEach(function (w, k) {
+        if (w <= 0.3) return;
+        var nbs = r.topo.adj.get(k);
+        if (nbs) nbs.forEach(function (nb) { if ((r.keyW.get(nb) || 0) <= 0.3) toAdd.add(nb); });
       });
     });
-    toAdd.forEach(function (k) { ed.paintedKeys.add(k); ed.erasedKeys.delete(k); });
+    toAdd.forEach(function (k) { setAmt(ed, k, Math.max(editAmt(ed, k), 0.75)); });
   }
 
+  // Shrink: the bone's outermost ring of vertices lets go of it
   function shrinkBone(srcGrp, boneIdx, joints, extraBones, coreImpact, coreEdits) {
-    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits);
-    var v = new THREE.Vector3(), toRem = [];
-    srcGrp.updateMatrixWorld(true);
-    srcGrp.traverse(function (o) {
-      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
-      var pos = o.geometry.attributes.position;
-      var topo = buildAdjacency(o.geometry, o.matrixWorld);
-      var activeKeys = new Set();
-      for (var i = 0; i < pos.count; i++) {
-        v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
-        var wVal = 0;
-        if (boneIdx >= 13) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - 13]);
-        else {
-          var cw = computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
-          applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
-          wVal = cw.w[boneIdx];
-        }
-        if (wVal > 0.08) activeKeys.add(topo.vKeys[i]);
-      }
-      activeKeys.forEach(function (k) {
-        var nbs = topo.adj.get(k);
-        if (!nbs) return;
-        var border = false;
-        nbs.forEach(function (nb) { if (!activeKeys.has(nb)) border = true; });
-        if (border) toRem.push(k);
+    var ed = getBoneEditSet(boneIdx, extraBones, coreEdits), toRem = new Set();
+    eachBodyMesh(srcGrp, function (o) {
+      var r = boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits);
+      r.keyW.forEach(function (w, k) {
+        if (w <= 0.3) return;
+        var nbs = r.topo.adj.get(k), border = false;
+        if (nbs) nbs.forEach(function (nb) { if ((r.keyW.get(nb) || 0) <= 0.3) border = true; });
+        if (border) toRem.add(k);
       });
     });
-    toRem.forEach(function (k) { ed.paintedKeys.delete(k); ed.erasedKeys.add(k); });
+    toRem.forEach(function (k) { setAmt(ed, k, -1); });
   }
 
   function clearBone(boneIdx, extraBones, coreEdits) {
     if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
-      extraBones[boneIdx - 13].paintedKeys.clear();
-      extraBones[boneIdx - 13].erasedKeys.clear();
+      var eb = extraBones[boneIdx - 13];
+      eb.paintedKeys = new Set(); eb.erasedKeys = new Set(); eb.amt = new Map();
     } else {
       delete coreEdits[boneIdx];
     }
   }
 
+  function mirrorKey(k) { var p = k.split(","); return (-p[0]) + "," + p[1] + "," + p[2]; }
+  function mirrorEdit(ed) {
+    var c = newEdit();
+    if (!ed) return c;
+    if (ed.paintedKeys) ed.paintedKeys.forEach(function (k) { c.paintedKeys.add(mirrorKey(k)); });
+    if (ed.erasedKeys) ed.erasedKeys.forEach(function (k) { c.erasedKeys.add(mirrorKey(k)); });
+    if (ed.amt) ed.amt.forEach(function (v, k) { c.amt.set(mirrorKey(k), v); });
+    return c;
+  }
+
   function mirrorBone(boneIdx, extraBones, coreImpact, coreEdits) {
     if (boneIdx >= 13 && extraBones[boneIdx - 13]) {
-      var s = extraBones[boneIdx - 13];
+      var s = extraBones[boneIdx - 13], me = mirrorEdit(s);
       extraBones.push({
         root: [-s.root[0], s.root[1], s.root[2]],
         tip: [-s.tip[0], s.tip[1], s.tip[2]],
         parentBone: CORE_MIRROR[s.parentBone] !== undefined ? CORE_MIRROR[s.parentBone] : s.parentBone,
         impactRadius: s.impactRadius, brushRadius: s.brushRadius, sway: s.sway,
-        paintedKeys: new Set(), erasedKeys: new Set()
+        paintedKeys: me.paintedKeys, erasedKeys: me.erasedKeys, amt: me.amt
       });
       return 13 + extraBones.length - 1;
     }
     var m = CORE_MIRROR[boneIdx];
     if (m !== undefined) {
       coreImpact[m] = coreImpact[boneIdx] || 1.0;
-      if (coreEdits[boneIdx]) {
-        coreEdits[m] = { paintedKeys: new Set(), erasedKeys: new Set() };
-        coreEdits[boneIdx].paintedKeys.forEach(function (k) {
-          var p = k.split(","); coreEdits[m].paintedKeys.add((-p[0]) + "," + p[1] + "," + p[2]);
-        });
-        coreEdits[boneIdx].erasedKeys.forEach(function (k) {
-          var p = k.split(","); coreEdits[m].erasedKeys.add((-p[0]) + "," + p[1] + "," + p[2]);
-        });
-      }
+      if (coreEdits[boneIdx]) coreEdits[m] = mirrorEdit(coreEdits[boneIdx]);
+      else delete coreEdits[m];
     }
     return boneIdx;
+  }
+
+  /* Which bone owns the vertex nearest to a raycast hit on the unrigged
+     model, using the same weights the rig will be built from. */
+  function pickBoneAtHit(hit, joints, extraBones, coreImpact, coreEdits) {
+    if (!hit || !hit.object || !hit.face) return 0;
+    var o = hit.object, geo = o.geometry, pos = geo.attributes.position, v = new THREE.Vector3();
+    var best = hit.face.a, bd = 1e9;
+    [hit.face.a, hit.face.b, hit.face.c].forEach(function (vi) {
+      v.fromBufferAttribute(pos, vi).applyMatrix4(o.matrixWorld);
+      var d = v.distanceToSquared(hit.point);
+      if (d < bd) { bd = d; best = vi; }
+    });
+    v.fromBufferAttribute(pos, best).applyMatrix4(o.matrixWorld);
+    var ebList = extraBones || [];
+    for (var e = 0; e < ebList.length; e++) if (extraBoneWeight(v.x, v.y, v.z, ebList[e]) > 0.5) return 13 + e;
+    var stored = storedWeights(geo, o.matrixWorld);
+    if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[best * 13 + b];
+    else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+    applyCoreEdits(v.x, v.y, v.z, _wScratch, coreEdits);
+    var ob = 0;
+    for (var b2 = 1; b2 < 13; b2++) if (_wScratch[b2] > _wScratch[ob]) ob = b2;
+    return ob;
   }
 
   function buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits) {
@@ -665,7 +735,7 @@ LVS.AutoRigger = (function () {
 
     return {
       root: root, bones: bones, skeleton: skeleton, skinnedMeshes: skinnedMeshes,
-      restQuats: restQuats, hipsRestY: j.hips[1],
+      restQuats: restQuats, hipsRestY: j.hips[1], hipsRestX: j.hips[0],
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false
@@ -850,7 +920,8 @@ LVS.AutoRigger = (function () {
     buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,
     applySkinnedHighlight: applySkinnedHighlight, pickSkinnedBone: pickSkinnedBone,
     floodBone: floodBone, growBone: growBone, shrinkBone: shrinkBone, clearBone: clearBone, mirrorBone: mirrorBone,
-    weldKey: weldKey
+    weldKey: weldKey, editAmt: editAmt, setAmt: setAmt, copyEdit: copyEdit, newEdit: newEdit,
+    pickBoneAtHit: pickBoneAtHit, CORE_MIRROR: CORE_MIRROR
   };
 })();
   

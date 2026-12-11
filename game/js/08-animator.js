@@ -56,7 +56,8 @@ LVS.Animator = (function () {
     var dropR = -targetDropR - clavR;
 
     rig.bones[0].position.y = rig.hipsRestY + (f.hipsY || 0);
-    applyRestAndDelta(rig, 0, 0, f.hipsYaw || 0, 0, restPose);
+    if (rig.hipsRestX !== undefined) rig.bones[0].position.x = rig.hipsRestX + (f.hipsX || 0);
+    applyRestAndDelta(rig, 0, 0, f.hipsYaw || 0, f.hipsRoll || 0, restPose);
     applyRestAndDelta(rig, 1, f.spineX || f.spineTiltX || 0, f.spineY || 0, f.spineTiltZ || 0, restPose);
     applyRestAndDelta(rig, 2, f.headPitch || 0, f.headY || f.headYaw || 0, 0, restPose);
     applyRestAndDelta(rig, 3, 0, 0, clavL, restPose);
@@ -66,9 +67,9 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 6, 0, 0, clavR, restPose);
     applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, 0, dropR + (f.uArmRZ || 0), restPose);
     applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, 0, 0, restPose);
-    applyRestAndDelta(rig, 9, f.thLX || 0, 0, 0, restPose);
+    applyRestAndDelta(rig, 9, f.thLX || 0, 0, f.thLZ || 0, restPose);
     applyRestAndDelta(rig, 10, Math.max(0, f.shLX || 0), 0, 0, restPose);
-    applyRestAndDelta(rig, 11, f.thRX || 0, 0, 0, restPose);
+    applyRestAndDelta(rig, 11, f.thRX || 0, 0, f.thRZ || 0, restPose);
     applyRestAndDelta(rig, 12, Math.max(0, f.shRX || 0), 0, 0, restPose);
 
     var exList = rig.extraBones || [];

@@ -32,10 +32,10 @@ LVS.MoCapStudio = (function () {
     var grid = new THREE.GridHelper(3.2, 10, 0x38e0ff, 0x2a1b54); grid.position.y = -0.004; scene.add(grid);
 
     var camera = new THREE.PerspectiveCamera(38, 1, 0.05, 50);
-    var mcYaw = 30, mcZoom = 1.0, slot = "walk", returnMode = "game";
+    var slot = "walk", returnMode = "game", nav = null;
     var camIdx = 0, mirror = false, loop = true, speed = 1.0, trimS = 0, trimE = 1;
     var previewRig = null, charH = 1.75, charMidY = 0.88, playT = 0;
-    var drag = false, lastX = 0, pinchD = 0, poseLandmarker = null;
+    var poseLandmarker = null;
 
     function updateMcCamera() {
       var stg = $("mocap-stage"); if (!stg) return;
@@ -43,17 +43,26 @@ LVS.MoCapStudio = (function () {
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       var fovR = camera.fov * Math.PI / 180;
-      var distV = (charH * 0.62) / Math.tan(fovR / 2);
-      var distH = (charH * 0.42) / (Math.tan(fovR / 2) * camera.aspect);
-      var dist = Math.max(distV, distH) / mcZoom;
-      var rad = mcYaw * Math.PI / 180;
-      camera.position.set(Math.sin(rad) * dist, charMidY + charH * 0.04, Math.cos(rad) * dist);
-      camera.lookAt(0, charMidY, 0);
+      var dist = fitDist() / nav.zoom;
+      var rad = nav.yaw * Math.PI / 180;
+      LVS.StudioNav.aim(camera, nav, charMidY, dist);
       var rKey = rad + 32 * Math.PI / 180, rFill = rad - 48 * Math.PI / 180, rRim = rad + Math.PI;
       dlKey.position.set(Math.sin(rKey) * 4.2, 3.6, Math.cos(rKey) * 4.2);
       dlFill.position.set(Math.sin(rFill) * 3.6, 1.5, Math.cos(rFill) * 3.6);
       dlRim.position.set(Math.sin(rRim) * 3.8, 2.8, Math.cos(rRim) * 3.8);
-      var dEl = $("mc-deg"); if (dEl) dEl.textContent = Math.round(((mcYaw % 360) + 360) % 360) + "°";
+      var dEl = $("mc-deg");
+      if (dEl) dEl.textContent = Math.round(((nav.yaw % 360) + 360) % 360) + "°" + (Math.abs(nav.pitch) > 1 ? " " + (nav.pitch > 0 ? "↓" : "↑") + Math.round(Math.abs(nav.pitch)) + "°" : "");
+    }
+    function fitDist() {
+      var fovR = camera.fov * Math.PI / 180;
+      var distV = (charH * 0.62) / Math.tan(fovR / 2);
+      var distH = (charH * 0.42) / (Math.tan(fovR / 2) * camera.aspect);
+      return Math.max(distV, distH);
+    }
+    // half the visible width/height at the character, for zoom-to-cursor and pan
+    function halfExtents(z) {
+      var hh = (fitDist() / z) * Math.tan(camera.fov * Math.PI / 360);
+      return { w: hh * camera.aspect, h: hh };
     }
 
     function release() {
@@ -80,75 +89,239 @@ LVS.MoCapStudio = (function () {
       requestAnimationFrame(updateMcCamera);
     }
 
-    function retargetLandmarks(framesLm) {
-      if (!framesLm.length) return null;
-      var fxSum = 0, fzSum = 0;
-      framesLm.forEach(function (lm) {
-        var shL = lm[11], shR = lm[12], hipL = lm[23], hipR = lm[24], heelL = lm[29], toeL = lm[31], nose = lm[0];
-        if (!shL || !shR || !hipL || !hipR) return;
-        var sx = shL.x - shR.x, sz = (shL.z || 0) - (shR.z || 0);
-        var tx = -sz, tz = sx;
-        if (heelL && toeL) { tx += (toeL.x - heelL.x) * 1.4; tz += ((toeL.z || 0) - (heelL.z || 0)) * 1.4; }
-        if (nose) { tx += (nose.x - (shL.x + shR.x) * 0.5) * 0.6; tz += ((nose.z || 0) - ((shL.z || 0) + (shR.z || 0)) * 0.5) * 0.6; }
-        fxSum += tx; fzSum += tz;
+    /* Video landmarks -> rig clip.
+       Works in the walker's own body frame (built from their hips), so
+       it doesn't matter where the camera stood: straight-on, side or
+       three-quarter. Every bone is measured relative to its parent:
+       hips (yaw, roll, sway, bounce) -> spine/chest (lean, counter-twist,
+       tilt) -> arms; hips -> thighs (forward/back AND across, so a
+       catwalk's crossing steps survive) -> knees. */
+    var CAP_FPS = 20;
+    function retargetLandmarks(samples) {
+      if (!samples.length) return null;
+      var V = THREE.Vector3, PAIRS = [[11, 12], [13, 14], [15, 16], [23, 24], [25, 26], [27, 28], [29, 30], [31, 32], [7, 8], [1, 4], [2, 5], [3, 6], [9, 10], [17, 18], [19, 20], [21, 22]];
+      // optional mirror: swap the person's left and right
+      var frames = samples.map(function (s) {
+        var w = s.world.map(function (p) { return new V(mirror ? -p.x : p.x, p.y, p.z || 0); });
+        var im = s.image.map(function (p) { return { x: mirror ? 1 - p.x : p.x, y: p.y }; });
+        if (mirror) PAIRS.forEach(function (pr) {
+          var t = w[pr[0]]; w[pr[0]] = w[pr[1]]; w[pr[1]] = t;
+          var u = im[pr[0]]; im[pr[0]] = im[pr[1]]; im[pr[1]] = u;
+        });
+        return { w: w, im: im, W: s.W, H: s.H };
       });
-      var clipYaw = Math.atan2(fxSum, fzSum);
-      if (camIdx === 1) clipYaw = 0;
-      else if (camIdx === 2) clipYaw = -Math.PI / 2;
-      else if (camIdx === 3) clipYaw = Math.PI / 2;
-      else if (camIdx === 4) clipYaw = Math.PI;
+      // global frame: x = the walker's left, y = up, z = their forward
+      var Xg = new V();
+      frames.forEach(function (f) {
+        Xg.add(new V().subVectors(f.w[23], f.w[24])).add(new V().subVectors(f.w[11], f.w[12]));
+      });
+      Xg.y = 0; if (Xg.lengthSq() < 1e-8) Xg.set(1, 0, 0); Xg.normalize();
+      var Yg = new V(0, -1, 0), Zg = new V().crossVectors(Xg, Yg).normalize();
+      function rig(p) { return new V(p.dot(Xg), p.dot(Yg), p.dot(Zg)); }
 
-      var cy = Math.cos(-clipYaw), sy = Math.sin(-clipYaw);
-      function rot(p) {
-        var x = p.x * cy - (p.z || 0) * sy, z = p.x * sy + (p.z || 0) * cy;
-        return { x: mirror ? -x : x, y: -p.y, z: z };
+      var qH = new THREE.Quaternion(), qC = new THREE.Quaternion(), qHi = new THREE.Quaternion(), qCi = new THREE.Quaternion();
+      var qS = new THREE.Quaternion(), m4 = new THREE.Matrix4(), eul = new THREE.Euler(0, 0, 0, "YXZ");
+      function basisQ(x, yHint, q) {
+        var z = new V().crossVectors(x, yHint).normalize(), y = new V().crossVectors(z, x).normalize();
+        m4.makeBasis(x, y, z); return q.setFromRotationMatrix(m4);
       }
-      function angX(a, b) { return Math.atan2(b.z - a.z, Math.max(0.05, a.y - b.y)); }
+      function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
+      // a bone that hangs down, turned by Z then X (the animator's Euler
+      // order): x = swing (+ = backwards), z = sideways (+ = towards +x)
+      function hang(d) {
+        d = d.clone().normalize();
+        return { x: Math.atan2(-d.z, -d.y), z: Math.asin(clamp(d.x, -1, 1)) };
+      }
+      function bend(a, b) { return Math.acos(clamp(a.clone().normalize().dot(b.clone().normalize()), -1, 1)); }
 
-      var raw = framesLm.map(function (lm) {
-        var sL = rot(lm[11]), sR = rot(lm[12]), eL = rot(lm[13]), eR = rot(lm[14]), wL = rot(lm[15]), wR = rot(lm[16]);
-        var hL = rot(lm[23]), hR = rot(lm[24]), kL = rot(lm[25]), kR = rot(lm[26]), aL = rot(lm[27]), aR = rot(lm[28]);
-        var thLX = Math.max(-1.1, Math.min(1.1, angX(hL, kL)));
-        var thRX = Math.max(-1.1, Math.min(1.1, angX(hR, kR)));
-        var shLX = Math.max(0, Math.min(1.8, thLX - angX(kL, aL)));
-        var shRX = Math.max(0, Math.min(1.8, thRX - angX(kR, aR)));
-        var uArmLX = Math.max(-2.2, Math.min(1.4, angX(sL, eL)));
-        var uArmRX = Math.max(-2.2, Math.min(1.4, angX(sR, eR)));
+      var out = frames.map(function (f) {
+        var P = f.w.map(rig);
+        var hipL = P[23], hipR = P[24], shL = P[11], shR = P[12];
+        var midH = new V().addVectors(hipL, hipR).multiplyScalar(0.5), midS = new V().addVectors(shL, shR).multiplyScalar(0.5);
+        // hips: yaw + roll from the hip line (pitch can't be read from it)
+        basisQ(new V().subVectors(hipL, hipR).normalize(), new V(0, 1, 0), qH);
+        eul.setFromQuaternion(qH, "YXZ");
+        var hipsYaw = eul.y, hipsRoll = eul.z;
+        qH.setFromEuler(eul.set(0, hipsYaw, hipsRoll, "YXZ"));
+        qHi.copy(qH).invert();
+        // chest: shoulder line + torso direction
+        basisQ(new V().subVectors(shL, shR).normalize(), new V().subVectors(midS, midH).normalize(), qC);
+        qCi.copy(qC).invert();
+        qS.copy(qHi).multiply(qC);
+        eul.setFromQuaternion(qS, "YXZ");
+        var spX = eul.x, spY = eul.y, spZ = eul.z;
+        function inH(a, b) { return new V().subVectors(P[b], P[a]).applyQuaternion(qHi); }
+        function inC(a, b) { return new V().subVectors(P[b], P[a]).applyQuaternion(qCi); }
+        var tL = inH(23, 25), tR = inH(24, 26), sL = inH(25, 27), sR = inH(26, 28);
+        var aL = inC(11, 13), aR = inC(12, 14), fL = inC(13, 15), fR = inC(14, 16);
+        var hTL = hang(tL), hTR = hang(tR), hAL = hang(aL), hAR = hang(aR);
+        // head: ear line yaw, nose-below-ears pitch, both in the chest frame
+        var ears = inC(8, 7), nose = new V().subVectors(P[0], new V().addVectors(P[7], P[8]).multiplyScalar(0.5)).applyQuaternion(qCi);
+        // image-space hip position (metres) for sway and bounce
+        var iH = { x: (f.im[23].x + f.im[24].x) * 0.5 * f.W, y: (f.im[23].y + f.im[24].y) * 0.5 * f.H };
+        var iS = { x: (f.im[11].x + f.im[12].x) * 0.5 * f.W, y: (f.im[11].y + f.im[12].y) * 0.5 * f.H };
+        var mpp = midS.distanceTo(midH) / Math.max(1, Math.hypot(iS.x - iH.x, iS.y - iH.y));
         return {
-          hipsY: 0, spineX: 0.04, spineY: (sL.z - sR.z) * 0.4, headY: 0,
-          thLX: thLX, shLX: shLX, thRX: thRX, shRX: shRX,
-          uArmLX: uArmLX, uArmLZ: 0, fArmLX: -Math.max(0.1, Math.abs(angX(eL, wL) - uArmLX) * 0.6),
-          uArmRX: uArmRX, uArmRZ: 0, fArmRX: -Math.max(0.1, Math.abs(angX(eR, wR) - uArmRX) * 0.6)
+          _ix: iH.x * mpp * Xg.x, _iy: -iH.y * mpp,
+          // gait signals: left ankle height over the right one, and how far
+          // the left ankle / wrist sit behind the right ones
+          _lift: P[27].y - P[28].y, _dA: P[28].z - P[27].z, _dW: P[16].z - P[15].z,
+          hipsYaw: hipsYaw, hipsRoll: clamp(hipsRoll, -0.35, 0.35),
+          spineX: clamp(spX, -0.5, 0.7), spineY: clamp(spY, -0.7, 0.7), spineTiltZ: clamp(spZ, -0.4, 0.4),
+          headYaw: clamp(Math.atan2(-ears.z, ears.x), -0.8, 0.8), headPitch: Math.atan2(-nose.y, Math.max(0.01, nose.z)),
+          thLX: clamp(hTL.x, -1.4, 1.1), thLZ: clamp(hTL.z - 0.05, -0.45, 0.6),
+          thRX: clamp(hTR.x, -1.4, 1.1), thRZ: clamp(-(-hTR.z - 0.05), -0.6, 0.45),
+          shLX: clamp(bend(tL, sL), 0, 2.2), shRX: clamp(bend(tR, sR), 0, 2.2),
+          uArmLX: clamp(hAL.x, -2.4, 1.4), uArmLZ: clamp(hAL.z - 0.22, -0.4, 1.6),
+          uArmRX: clamp(hAR.x, -2.4, 1.4), uArmRZ: clamp(-(-hAR.z - 0.22), -1.6, 0.4),
+          fArmLX: -clamp(bend(aL, fL), 0.05, 2.4), fArmRX: -clamp(bend(aR, fR), 0.05, 2.4)
         };
       });
 
-      for (var pass = 0; pass < 2; pass++) {
-        raw = raw.map(function (f, idx) {
-          var prev = raw[Math.max(0, idx - 1)], next = raw[Math.min(raw.length - 1, idx + 1)], out = {};
-          for (var k in f) out[k] = prev[k] * 0.25 + f[k] * 0.5 + next[k] * 0.25;
-          return out;
-        });
+      // keep yaw continuous
+      for (var u = 1; u < out.length; u++) {
+        var dy = out[u].hipsYaw - out[u - 1].hipsYaw;
+        if (dy > Math.PI) out[u].hipsYaw -= 2 * Math.PI; else if (dy < -Math.PI) out[u].hipsYaw += 2 * Math.PI;
       }
-      var cf = Math.max(1, Math.floor(raw.length * 0.12));
-      if (loop && raw.length > cf * 2) {
-        for (var i = 0; i < cf; i++) {
-          var a = i / cf, end = raw[raw.length - cf + i], st = raw[i];
-          for (var k2 in end) end[k2] = end[k2] * (1 - a) + st[k2] * a;
+      var n0 = out.length, keys = Object.keys(out[0]);
+      // remove slow drift (walking towards/away from the camera, turning)
+      // but keep each channel's average: a catwalk's legs stay crossed
+      if (n0 > 2) keys.forEach(function (k) {
+        var xs = 0, ys = 0, xy = 0, xx = 0;
+        out.forEach(function (f, i) { xs += i; ys += f[k]; xy += i * f[k]; xx += i * i; });
+        var sl = (n0 * xy - xs * ys) / Math.max(1e-9, n0 * xx - xs * xs), mi = xs / n0, my = ys / n0;
+        var centre = /^(_ix|_iy|_lift|_dA|_dW|hipsYaw|headYaw|headPitch)$/.test(k);
+        out.forEach(function (f, i) { f[k] -= sl * (i - mi) + (centre ? my : 0); });
+      });
+      if (n0 <= 2) out.forEach(function (f) { f._ix = 0; f._iy = 0; });
+      // a tilted camera shows up as a constant hip/shoulder tilt and
+      // lopsided legs: keep the movement, centre the tilt, share the
+      // average crossing and arm spread evenly between the two sides
+      function avg(k) { var t = 0; out.forEach(function (f) { t += f[k]; }); return t / n0; }
+      function evenPair(kl, kr) {
+        var ml = avg(kl), mr = avg(kr), m = (ml - mr) / 2;
+        out.forEach(function (f) { f[kl] += m - ml; f[kr] += -m - mr; });
+      }
+      if (n0 > 2) {
+        ["hipsRoll", "spineTiltZ"].forEach(function (k) { var m = avg(k); out.forEach(function (f) { f[k] -= m; }); });
+        evenPair("thLZ", "thRZ"); evenPair("uArmLZ", "uArmRZ");
+      }
+      // how squarely the walker faces the camera (1 = straight on / away):
+      // then depth, and so the forward-back swing, is the AI's weak axis
+      var facing = Math.abs(Zg.z), sideW = 1 - facing * facing;
+      var res = (loop && n0 >= 16) ? foldStride(out, keys, facing, sideW) : null;
+      if (!res) res = linearClip(out, keys);
+      return { frames: res.frames, duration: res.duration, loop: loop, speed: speed, v: 2, stride: res.stride || 0 };
+
+      function finish(f) {
+        f.hipsX = clamp(f._ix, -0.08, 0.08); f.hipsY = clamp(f._iy, -0.07, 0.07);
+        f.hipsYaw = clamp(f.hipsYaw, -0.6, 0.6); f.headYaw = clamp(f.headYaw, -0.6, 0.6); f.headPitch = clamp(f.headPitch, -0.5, 0.5);
+        ["_ix", "_iy", "_lift", "_dA", "_dW"].forEach(function (k) { delete f[k]; });
+        return f;
+      }
+
+      /* Walking is periodic: find the stride from the ankle heights (they
+         alternate cleanly from any viewpoint), fold every stride in the
+         video onto one averaged stride and loop that. */
+      function foldStride(arr, ks, facing, sideW) {
+        var n = arr.length, best = 0, bestL = 0, F = CAP_FPS;
+        var lo = Math.round(0.7 * F), hi = Math.min(Math.round(2.4 * F), Math.floor(n / 1.15));
+        var lift = arr.map(function (f) { return f._lift; });
+        function ac(L) {
+          var sa = 0, sb = 0, sab = 0, saa = 0, sbb = 0, m = n - L;
+          for (var i = 0; i < m; i++) { var x = lift[i], y = lift[i + L]; sa += x; sb += y; sab += x * y; saa += x * x; sbb += y * y; }
+          var cv = sab - sa * sb / m, va = saa - sa * sa / m, vb = sbb - sb * sb / m;
+          return cv / Math.sqrt(Math.max(1e-12, va * vb));
         }
+        var acs = {};
+        for (var L = lo; L <= hi; L++) { acs[L] = ac(L); if (acs[L] > best) { best = acs[L]; bestL = L; } }
+        if (!bestL || best < 0.35) return null;
+        var per = bestL;
+        if (acs[bestL - 1] !== undefined && acs[bestL + 1] !== undefined) {
+          var y0 = acs[bestL - 1], y1 = acs[bestL], y2 = acs[bestL + 1], den = y0 - 2 * y1 + y2;
+          if (Math.abs(den) > 1e-9) per = bestL + clamp(0.5 * (y0 - y2) / den, -0.5, 0.5);
+        }
+        var w = 2 * Math.PI / per, sa2 = 0, sb2 = 0;
+        lift.forEach(function (v, i) { sa2 += v * Math.sin(w * i); sb2 += v * Math.cos(w * i); });
+        // phase: 0 = left foot leaving the ground, pi/2 = left mid-swing,
+        // pi = left heel strike
+        var th = Math.atan2(sb2, sa2);
+        var ph = arr.map(function (f, i) { return w * i + th; });
+        // stride length (ankles) and arm swing (wrists) along the walker's forward
+        var ampA = 0, ampW = 0;
+        arr.forEach(function (f, i) { ampA += f._dA * Math.cos(ph[i]); ampW += f._dW * Math.cos(ph[i]); });
+        ampA *= 2 / n; ampW *= 2 / n;
+        var N = Math.max(12, Math.round(per)), frames = [];
+        for (var j = 0; j <= N; j++) {
+          var pj = 2 * Math.PI * (j % N) / N, o = {}, ws = 0;
+          ks.forEach(function (k) { o[k] = 0; });
+          for (var i = 0; i < n; i++) {
+            var d = ((ph[i] - pj) % (2 * Math.PI) + 3 * Math.PI) % (2 * Math.PI) - Math.PI;
+            var wt = Math.exp(-0.5 * Math.pow(d / (2 * Math.PI / N * 0.9), 2));
+            ws += wt;
+            ks.forEach(function (k) { o[k] += arr[i][k] * wt; });
+          }
+          ks.forEach(function (k) { o[k] /= Math.max(1e-9, ws); });
+          // forward-back swing rebuilt on the measured rhythm and stride:
+          // from the front the AI can't see depth well, from the side it can
+          var A = clamp(Math.asin(clamp(Math.abs(ampA) / 1.64, 0, 0.9)) * 1.15, 0.22, 0.55);
+          var Aw = clamp(Math.asin(clamp(Math.abs(ampW) / 1.1, 0, 0.9)) * 1.1, 0.08, 0.5);
+          var c = Math.cos(pj);
+          var syn = {
+            thLX: A * c, thRX: -A * c,
+            shLX: 0.06 + 1.6 * A * Math.pow(Math.max(0, Math.sin(pj + 0.2)), 1.5),
+            shRX: 0.06 + 1.6 * A * Math.pow(Math.max(0, Math.sin(pj + 0.2 + Math.PI)), 1.5),
+            uArmLX: -Aw * c, uArmRX: Aw * c,
+            fArmLX: -0.15 - 0.5 * Aw * Math.max(0, c), fArmRX: -0.15 - 0.5 * Aw * Math.max(0, -c),
+            hipsYaw: 0.25 * A * c, spineY: -0.4 * A * c, spineX: 0.04
+          };
+          for (var sk in syn) o[sk] = sideW * o[sk] + (1 - sideW) * syn[sk];
+          // and the reverse: from the side, sideways detail is depth
+          var lat = Math.min(1, facing * 1.6);
+          ["thLZ", "thRZ", "hipsRoll", "spineTiltZ", "_ix"].forEach(function (k2) { o[k2] *= lat; });
+          frames.push(finish(o));
+        }
+        return { frames: frames, duration: per / F, stride: per / F };
       }
-      return { frames: raw, duration: Math.max(0.4, raw.length / 15), loop: loop, speed: speed };
+
+      // not a walk (or too short to find a stride): play it as recorded
+      function linearClip(arr, ks) {
+        function smooth(a2) {
+          return a2.map(function (f, idx) {
+            var p = a2[Math.max(0, idx - 1)], nx = a2[Math.min(a2.length - 1, idx + 1)], o = {};
+            for (var k in f) o[k] = p[k] * 0.25 + f[k] * 0.5 + nx[k] * 0.25;
+            return o;
+          });
+        }
+        var cut = smooth(arr), n = cut.length;
+        if (loop && n > 3) {
+          var first = cut[0], last = cut[n - 1], diff = {};
+          for (var k3 in first) diff[k3] = last[k3] - first[k3];
+          cut.forEach(function (f, i) { var a = i / (n - 1); for (var k4 in diff) f[k4] -= diff[k4] * a; });
+        }
+        return { frames: cut.map(finish), duration: Math.max(0.4, (n - 1) / CAP_FPS) };
+      }
     }
 
+    // the "full" pose model is far steadier on limbs than "lite"; fall
+    // back to lite if it can't be fetched
     async function ensurePose() {
       if (poseLandmarker) return poseLandmarker;
       window.showToast("Loading MediaPipe Pose AI…");
-      var mod = await import("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/vision_bundle.mjs");
-      var fileset = await mod.FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm");
-      poseLandmarker = await mod.PoseLandmarker.createFromOptions(fileset, {
-        baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task", delegate: "CPU" },
-        runningMode: "IMAGE", numPoses: 1
-      });
-      return poseLandmarker;
+      var base = "https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14";
+      var mod = await import(base + "/vision_bundle.mjs");
+      var fileset = await mod.FilesetResolver.forVisionTasks(base + "/wasm");
+      var models = ["pose_landmarker_full", "pose_landmarker_lite"];
+      for (var i = 0; i < models.length; i++) {
+        try {
+          poseLandmarker = await mod.PoseLandmarker.createFromOptions(fileset, {
+            baseOptions: { modelAssetPath: "https://storage.googleapis.com/mediapipe-models/pose_landmarker/" + models[i] + "/float16/1/" + models[i] + ".task", delegate: "CPU" },
+            runningMode: "IMAGE", numPoses: 1,
+            minPoseDetectionConfidence: 0.4, minPosePresenceConfidence: 0.4
+          });
+          return poseLandmarker;
+        } catch (err) { if (i === models.length - 1) throw err; }
+      }
     }
 
     // Race-safe seek: listener attached BEFORE setting currentTime, no-op seeks
@@ -167,6 +340,36 @@ LVS.MoCapStudio = (function () {
       });
     }
 
+    /* Pose detection needs pixels: the old code fed the AI the 160x100
+       preview, where a walker far from the camera is ~25 px tall. Frames
+       now go in at up to 640 px, and once the person is found the next
+       frames are cropped around them (so they fill the picture). */
+    var detCanvas = null;
+    function detectFrame(pl, vid, box) {
+      if (!detCanvas) detCanvas = document.createElement("canvas");
+      var W = vid.videoWidth || 640, H = vid.videoHeight || 360;
+      var sx = 0, sy = 0, sw = W, sh = H;
+      if (box) {
+        var side = Math.max(box.w * W, box.h * H) * 1.5;
+        sw = Math.min(W, side); sh = Math.min(H, side);
+        sx = Math.max(0, Math.min(W - sw, box.cx * W - sw / 2));
+        sy = Math.max(0, Math.min(H - sh, box.cy * H - sh / 2));
+      }
+      var sc = Math.min(1, 640 / Math.max(sw, sh));
+      detCanvas.width = Math.max(16, Math.round(sw * sc)); detCanvas.height = Math.max(16, Math.round(sh * sc));
+      detCanvas.getContext("2d").drawImage(vid, sx, sy, sw, sh, 0, 0, detCanvas.width, detCanvas.height);
+      var res = pl.detect(detCanvas);
+      if (!res || !res.worldLandmarks || !res.worldLandmarks[0] || !res.landmarks || !res.landmarks[0]) return null;
+      // image landmarks back into whole-frame 0..1 coordinates
+      var image = res.landmarks[0].map(function (p) { return { x: (sx + p.x * sw) / W, y: (sy + p.y * sh) / H }; });
+      var x0 = 1, x1 = 0, y0 = 1, y1 = 0;
+      image.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); y0 = Math.min(y0, p.y); y1 = Math.max(y1, p.y); });
+      return {
+        world: res.worldLandmarks[0], image: image, W: W, H: H,
+        box: { cx: (x0 + x1) / 2, cy: (y0 + y1) / 2, w: x1 - x0, h: y1 - y0 }
+      };
+    }
+
     async function captureFromVideo(singlePose) {
       var vid = $("mocap-video");
       if (!vid || !vid.duration) { window.showToast("Pick a video first or choose a preset!"); return; }
@@ -174,44 +377,56 @@ LVS.MoCapStudio = (function () {
         var pl = await ensurePose();
         var c = $("mc-vid-canvas"), ctx = c.getContext("2d");
         var t0 = trimS * vid.duration, t1 = Math.max(t0 + 0.1, trimE * vid.duration);
-        var steps = singlePose ? 1 : Math.min(48, Math.max(10, Math.round((t1 - t0) * 12)));
-        var lms = [];
+        var steps = singlePose ? 1 : Math.min(160, Math.max(10, Math.round((t1 - t0) * CAP_FPS) + 1));
+        var samples = [], box = null, found = 0, last = null;
         for (var i = 0; i < steps; i++) {
           // single pose captures the frame the user scrubbed to — no seek needed
-          if (!singlePose) await seekTo(vid, t0 + (i / Math.max(1, steps - 1)) * (t1 - t0));
+          if (!singlePose) await seekTo(vid, t0 + (i / CAP_FPS));
           ctx.drawImage(vid, 0, 0, c.width, c.height);
-          var res = pl.detect(c);
-          if (res && res.worldLandmarks && res.worldLandmarks[0]) lms.push(res.worldLandmarks[0]);
+          var r = detectFrame(pl, vid, box);
+          if (!r && box) r = detectFrame(pl, vid, null);   // lost them: look at the whole frame
+          if (r) { box = r.box; last = r; found++; }
+          else box = null;
+          // keep the timing even when a frame is missed
+          if (r || last) samples.push(r || last);
+          if (!singlePose && i % 4 === 0) window.showToast("Capturing motion… " + Math.round((i + 1) / steps * 100) + "%");
         }
-        if (!lms.length) { window.showToast("No human pose detected in video."); return; }
-        LVS.State.state.mocapClips[slot] = retargetLandmarks(lms);
-        window.showToast("Captured " + lms.length + " frames to " + slot.toUpperCase() + "!");
+        if (!found) { window.showToast("No human pose detected in video."); return; }
+        var clip = retargetLandmarks(samples);
+        LVS.State.state.mocapClips[slot] = clip;
+        playT = 0;
+        window.showToast("Captured " + clip.frames.length + " frames (" + clip.duration.toFixed(1) + "s loop) to " + slot.toUpperCase() + "!");
       } catch (err) { window.showToast("MoCap AI error: " + (err.message || err)); }
     }
 
     var stg = $("mocap-stage");
+    nav = LVS.StudioNav.create(stg, {
+      yaw: 30, zoomMin: 0.5, zoomMax: 6,
+      isActive: function () { return LVS.State.state.appMode === "mocap"; },
+      ignore: ".stage-bar-l,.stage-bar-r",
+      halfExtents: halfExtents,
+      onChange: function () { updateMcCamera(); syncMcViewBtns(); }
+    });
+    function syncMcViewBtns() {
+      document.querySelectorAll("[data-mv]").forEach(function (x) {
+        var p = x.dataset.mp ? +x.dataset.mp : 0;
+        x.classList.toggle("on", Math.abs(((nav.yaw - +x.dataset.mv) % 360 + 360) % 360) < 0.5 && Math.abs(nav.pitch - p) < 0.5);
+      });
+      var mv = $("mc-move"); if (mv) mv.classList.toggle("on", nav.move);
+    }
     if (stg) {
-      stg.addEventListener("pointerdown", function (e) { if (e.target.closest(".stage-bar-l,.stage-bar-r")) return; drag = true; lastX = e.clientX; });
-      window.addEventListener("pointermove", function (e) { if (!drag || LVS.State.state.appMode !== "mocap") return; mcYaw -= (e.clientX - lastX) * 0.55; lastX = e.clientX; updateMcCamera(); });
-      window.addEventListener("pointerup", function () { drag = false; });
-      stg.addEventListener("touchmove", function (e) {
-        if (e.touches.length === 2) {
-          var d = Math.hypot(e.touches[0].clientX - e.touches[1].clientX, e.touches[0].clientY - e.touches[1].clientY);
-          if (pinchD > 0) { mcZoom = Math.max(0.6, Math.min(2.6, mcZoom * (d / pinchD))); updateMcCamera(); }
-          pinchD = d;
-        }
-      }, { passive: true });
-      stg.addEventListener("touchend", function () { pinchD = 0; });
+      var hint = document.createElement("div");
+      hint.className = "stage-hint";
+      hint.textContent = "Drag: turn · Two fingers: zoom & move";
+      stg.appendChild(hint);
     }
     document.querySelectorAll("[data-mv]").forEach(function (b) {
-      b.addEventListener("click", function () {
-        document.querySelectorAll("[data-mv]").forEach(function (x) { x.classList.remove("on"); });
-        b.classList.add("on"); mcYaw = +b.dataset.mv; updateMcCamera();
-      });
+      b.addEventListener("click", function () { nav.setView(+b.dataset.mv, b.dataset.mp ? +b.dataset.mp : 0); });
     });
-    on("mc-zin", "click", function () { mcZoom = Math.min(2.6, mcZoom * 1.2); updateMcCamera(); });
-    on("mc-zout", "click", function () { mcZoom = Math.max(0.6, mcZoom / 1.2); updateMcCamera(); });
-    on("mc-zfit", "click", function () { mcZoom = 1.0; updateMcCamera(); });
+    on("mc-zin", "click", function () { nav.zoomBy(1.25); });
+    on("mc-zout", "click", function () { nav.zoomBy(1 / 1.25); });
+    on("mc-zfit", "click", function () { nav.fit(); });
+    on("mc-move", "click", function () { nav.move = !nav.move; syncMcViewBtns(); });
     document.querySelectorAll("[data-slot]").forEach(function (b) {
       b.addEventListener("click", function () {
         document.querySelectorAll("[data-slot]").forEach(function (x) { x.classList.remove("on"); });
@@ -273,7 +488,7 @@ LVS.MoCapStudio = (function () {
         $("mc-time-lbl").textContent = vid.currentTime.toFixed(1) + "s / " + vid.duration.toFixed(1) + "s";
       }
     }
-    return { scene: scene, camera: camera, open: open, update: update, updateMcCamera: updateMcCamera, release: release };
+    return { scene: scene, camera: camera, open: open, update: update, updateMcCamera: updateMcCamera, release: release, retarget: retargetLandmarks };
   }
 
   return { create: create };

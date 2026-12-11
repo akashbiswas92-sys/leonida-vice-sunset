@@ -113,9 +113,12 @@
         <button class="vbtn" data-rv="90" type="button">Side</button>
         <button class="vbtn" data-rv="180" type="button">Back</button>
         <button class="vbtn" data-rv="35" type="button">3/4</button>
+        <button class="vbtn" data-rv="0" data-rp="89.5" type="button">Top</button>
+        <button class="vbtn" data-rv="0" data-rp="-89.5" type="button">Bottom</button>
         <span id="rig-deg" class="deg-lbl">0°</span>
       </div>
       <div class="stage-bar-r">
+        <button id="rig-move" class="vbtn" type="button" title="One finger moves the view">✋ Move</button>
         <button id="rig-zout" class="vbtn" type="button">−</button>
         <button id="rig-zfit" class="vbtn" type="button">Fit</button>
         <button id="rig-zin" class="vbtn" type="button">+</button>
@@ -141,7 +144,9 @@
             <button id="be-shrink" class="tbtn" type="button">➖ Shrink</button>
             <button id="be-grow" class="tbtn" type="button">➕ Grow</button>
             <button id="be-clear" class="tbtn" type="button">Clear</button>
-            <button id="be-mirror" class="tbtn" type="button">🪞 Mirror</button>
+            <button id="be-undo" class="tbtn" type="button">↶ Undo</button>
+            <button id="be-xmirror" class="tbtn on" type="button">⇋ Paint both sides: ON</button>
+            <button id="be-mirror" class="tbtn" type="button">🪞 Copy to other side</button>
             <button id="be-del" class="tbtn del" type="button" style="display:none;">🗑 Del</button>
           </div>
           <div class="sl-row">
@@ -153,6 +158,7 @@
           </div>
           <div class="sl-grid">
             <div class="sl-row"><span>Brush</span><input id="be-brush" type="range" min="0.012" max="0.120" step="0.004" value="0.036" /><span id="be-brush-val" style="min-width:36px;text-align:right;">0.04m</span></div>
+            <div class="sl-row"><span>Strength</span><input id="be-str" type="range" min="0.05" max="1" step="0.05" value="0.5" /><span id="be-str-val" style="min-width:36px;text-align:right;">50%</span></div>
             <div id="be-sway-wrap" class="sl-row" style="display:none;"><span>Sway</span><input id="be-sway" type="range" min="0" max="1" step="0.05" value="0.35" /><span id="be-sway-val" style="min-width:34px;text-align:right;">35%</span></div>
           </div>
         </div>
@@ -195,9 +201,12 @@
         <button class="vbtn" data-mv="90" type="button">Side</button>
         <button class="vbtn" data-mv="180" type="button">Back</button>
         <button class="vbtn on" data-mv="30" type="button">3/4</button>
+        <button class="vbtn" data-mv="0" data-mp="89.5" type="button">Top</button>
+        <button class="vbtn" data-mv="0" data-mp="-89.5" type="button">Bottom</button>
         <span id="mc-deg" class="deg-lbl">30°</span>
       </div>
       <div class="stage-bar-r">
+        <button id="mc-move" class="vbtn" type="button" title="One finger moves the view">✋ Move</button>
         <button id="mc-zout" class="vbtn" type="button">−</button>
         <button id="mc-zfit" class="vbtn" type="button">Fit</button>
         <button id="mc-zin" class="vbtn" type="button">+</button>
@@ -233,7 +242,7 @@
         <div class="sl-row"><span>Trim E</span><input id="mc-trim-e" type="range" min="0" max="1" step="0.02" value="1" /><span id="mc-te-val">0.0s</span></div>
       </div>
       <div class="tool-row">
-        <button id="mc-cam-btn" class="tbtn on" type="button">🎥 Cam: Auto</button>
+        <button id="mc-cam-btn" class="tbtn on" type="button" style="display:none;">🎥 Cam: Auto</button>
         <button id="mc-mirror-btn" class="tbtn" type="button">🪞 Mirror: OFF</button>
         <button id="mc-loop-btn" class="tbtn on" type="button">🔁 Loop: ON</button>
         <button id="mc-reset-btn" class="tbtn del" type="button">🗑 Reset</button>
@@ -260,6 +269,7 @@
   <script src="js/06b-minds.js"></script>
   <script src="js/07-autorigger.js"></script>
   <script src="js/08-animator.js"></script>
+  <script src="js/08b-studionav.js"></script>
   <script src="js/09-rigstudio.js"></script>
   <script src="js/10-mocapstudio.js"></script>
   <script src="js/11-controls.js"></script>

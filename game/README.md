@@ -40,6 +40,7 @@ js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/07-autorigger.js   13+N bone analytical auto-rigger & weight engine
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
+js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
 js/10-mocapstudio.js  video motion-capture studio (MediaPipe pose)
 js/11-controls.js     keyboard, touch joystick, HUD buttons, minimap
@@ -179,6 +180,41 @@ Rigging fixes that help any imported model:
 - Normals are averaged across UV seams, so there are no light lines on the skin.
 - The walk lowers the arms to about 77° below horizontal and cancels a
   bind pose's forward arm lean, so the swing stays centred at the sides.
+
+## Rig Studio and MoCap studio controls
+
+- Outfit / Edit / Minds float only on the game screen; they no longer cover
+  the studios' zoom bar.
+- Camera (both studios): drag to turn left/right and tilt up/down; **Top**
+  and **Bottom** views; two fingers pinch-zoom (up to 8x, centred on the
+  fingers) and move the view; mouse wheel zooms at the cursor; right/middle
+  or Shift-drag moves; **✋ Move** makes one finger move the view. **Fit**
+  resets zoom and position.
+- Weight painting: a soft brush (Brush size + Strength, with falloff) and a
+  ring cursor on the skin. Painting a bone takes weight from the other bones
+  in proportion; erasing gives it back to the bones that share the vertex,
+  or to the parent. **Paint both sides** mirrors each stroke onto the
+  opposite bone, **↶ Undo** (or Ctrl+Z) steps back, and tapping the body
+  picks the bone that really owns that spot (from the model's own weights).
+  Flood, Grow and Shrink also use the real weights now. Joint pins step aside
+  while Paint or Erase is on, so strokes can't grab them.
+
+## Motion capture from video
+
+- Pose detection gets real pixels: up to 640 px, cropped around the person
+  after the first frame (the old code used the 160x100 preview), the full
+  pose model (lite as a fallback), and 20 samples per second.
+- The retargeter works in the walker's own body frame, so camera angle
+  doesn't matter. Each bone is measured relative to its parent, and the clip
+  now carries hip sway, bounce, roll and twist; shoulder counter-twist and
+  tilt; head turn and nod; and leg crossing (thigh Z), so catwalk steps that
+  land on one line survive.
+- Walks are found from the alternating ankle heights. Every stride in the
+  video is folded into one averaged stride, which loops without a hitch and
+  plays at the real cadence. Straight-on footage gives poor depth, so there
+  the forward/back swing is rebuilt on the measured rhythm and stride length
+  while sideways detail stays measured. From the side it is the other way
+  round.
 
 ## Fast loading on phones
 
