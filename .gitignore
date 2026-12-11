@@ -16,3 +16,6 @@ node_modules/
 
 # the bundled hero character is part of the game
 !game/assets/hero.glb
+
+# scanned world props are part of the game too
+!game/assets/world/*.glb
