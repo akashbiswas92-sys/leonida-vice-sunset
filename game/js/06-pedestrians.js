@@ -151,7 +151,7 @@ LVS.Pedestrians = (function () {
   }
 
   function soldierEntry() {
-    return { key: "soldier", gltf: LVS._humanGLTF, names: { walk: "Walk", idle: "Idle", run: "Run" } };
+    return { key: "soldier", gltf: LVS._humanGLTF, flip: true, names: { walk: "Walk", idle: "Idle", run: "Run" } };
   }
 
   /* ===== Microsoft RocketBox cast (MIT licence) — vendored under
@@ -283,7 +283,9 @@ LVS.Pedestrians = (function () {
   function cloneFromEntry(entry, tint, scaleMul, headScale) {
     var model = THREE.SkeletonUtils.clone(entry.gltf.scene);
     var wrapper = new THREE.Group();
-    model.rotation.y = Math.PI; // these models face -Z; game forward is +Z
+    // Game forward is +Z. RocketBox avatars already face +Z; the Soldier
+    // fallback faces -Z and needs the 180° flip.
+    model.rotation.y = entry.flip ? Math.PI : 0;
     wrapper.add(model);
     model.updateMatrixWorld(true);
     var box = new THREE.Box3().setFromObject(model);
