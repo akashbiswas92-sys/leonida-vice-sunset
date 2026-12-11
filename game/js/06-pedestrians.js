@@ -150,146 +150,107 @@ LVS.Pedestrians = (function () {
     return b;
   }
 
-  /* Retarget the donor's mixamo clips onto another mixamo rig. Non-root
-     bone rotations transfer as-is (same hierarchy), but the Hips root bone
-     lives in the armature node's space, and armature orientations differ
-     between exports — so hips tracks are mapped through the relative
-     armature rotation R and rescaled to the target's units. */
-  function mixamoRetarget(entry, donorGltf) {
-    if (entry.extra) return;
-    entry.extra = {};
-    var dHips = findBone(donorGltf.scene, /Hips$/i);
-    var tHips = findBone(entry.gltf.scene, /Hips$/i);
-    if (!dHips || !tHips) return;
-    donorGltf.scene.updateMatrixWorld(true);
-    entry.gltf.scene.updateMatrixWorld(true);
-    var dP = new THREE.Quaternion(), tP = new THREE.Quaternion();
-    dHips.parent.getWorldQuaternion(dP);
-    tHips.parent.getWorldQuaternion(tP);
-    var R = tP.clone().invert().multiply(dP); // donor armature space -> target armature space
-    var ratio = tHips.position.length() / Math.max(1e-6, dHips.position.length());
-    var restD = dHips.position, restT = tHips.position;
-    var tmpV = new THREE.Vector3(), tmpQ = new THREE.Quaternion();
-    donorGltf.animations.forEach(function (clip) {
-      var n = clip.name.toLowerCase();
-      if (n !== "walk" && n !== "idle" && n !== "run") return;
-      var tracks = [];
-      clip.tracks.forEach(function (tr) {
-        var times = Array.prototype.slice.call(tr.times), k;
-        if (/Hips\.position$/.test(tr.name)) {
-          var pv = [];
-          for (k = 0; k < tr.values.length; k += 3) {
-            tmpV.set(tr.values[k] - restD.x, tr.values[k + 1] - restD.y, tr.values[k + 2] - restD.z)
-              .applyQuaternion(R).multiplyScalar(ratio).add(restT);
-            pv.push(tmpV.x, tmpV.y, tmpV.z);
-          }
-          tracks.push(new THREE.VectorKeyframeTrack(tr.name, times, pv));
-        } else if (/Hips\.quaternion$/.test(tr.name)) {
-          var qv = [];
-          for (k = 0; k < tr.values.length; k += 4) {
-            tmpQ.set(tr.values[k], tr.values[k + 1], tr.values[k + 2], tr.values[k + 3]).premultiply(R);
-            qv.push(tmpQ.x, tmpQ.y, tmpQ.z, tmpQ.w);
-          }
-          tracks.push(new THREE.QuaternionKeyframeTrack(tr.name, times, qv));
-        } else if (/\.(position|scale)$/.test(tr.name)) {
-          // drop: foreign bone offsets would force the donor's limb
-          // proportions onto this body (stretched legs, floating feet)
-        } else tracks.push(tr);
-      });
-      entry.extra[n] = new THREE.AnimationClip("rt_" + clip.name, clip.duration, tracks);
-    });
-  }
-
   function soldierEntry() {
     return { key: "soldier", gltf: LVS._humanGLTF, names: { walk: "Walk", idle: "Idle", run: "Run" } };
   }
 
-  var CHAR_BASE = "https://cdn.jsdelivr.net/gh/nginetechnologies/pack-zoo-mixamo.nplugin@HEAD/Assets/Characters/";
-  var TEX_BASE = "https://media.githubusercontent.com/media/nginetechnologies/pack-zoo-mixamo.nplugin/HEAD/Assets/Characters/";
+  /* ===== Microsoft RocketBox cast (MIT licence) — vendored under
+     assets/people with downscaled textures. All avatars share one Bip01
+     skeleton, so the library's own walk/run/idle clips bind directly. */
+  var PEOPLE_BASE = "assets/people/";
+  var ROSTER = [
+    { key: "male1",   dir: "Male_Adult_01",   g: "m", h: 1.78 },
+    { key: "male4",   dir: "Male_Adult_04",   g: "m", h: 1.73 },
+    { key: "male7",   dir: "Male_Adult_07",   g: "m", h: 1.80 },
+    { key: "female1", dir: "Female_Adult_01", g: "f", h: 1.64 },
+    { key: "female4", dir: "Female_Adult_04", g: "f", h: 1.60 },
+    { key: "female8", dir: "Female_Adult_08", g: "f", h: 1.68 },
+    { key: "boy",     dir: "Male_Child_01",   g: "m", h: 1.24, kid: true },
+    { key: "girl",    dir: "Female_Child_02", g: "f", h: 1.18, kid: true }
+  ];
+  var ANIM_FILES = {
+    m: { walk: "m_walk_neutral.fbx", run: "m_walk_fast_01.fbx", idle: "m_idle_breathe_01.fbx" },
+    f: { walk: "f_walk_neutral.fbx", run: "f_walk_fast_01.fbx", idle: "f_idle_breathe_01.fbx" }
+  };
 
-  /* Prepare a loaded Mixamo-library FBX: restore mixamorig bone names so the
-     donor clips bind, assign LFS-hosted diffuse textures by material name,
-     hide textureless eyelash planes, and soften the Phong response. */
-  function prepFbxCharacter(group, def) {
-    group.traverse(function (o) {
-      if (o.isBone && o.name !== "Root" && o.name.indexOf("mixamorig") !== 0) {
-        o.name = "mixamorig" + o.name;
-      }
+  function loadFbxUrl(url) {
+    return new Promise(function (resolve, reject) {
+      new THREE.FBXLoader().load(url, resolve, undefined, reject);
     });
+  }
+
+  /* Keep only rotation tracks that target real skeleton bones; root
+     translation and helper nodes (Footsteps) are dropped so the clip
+     plays in place and can never distort body proportions. */
+  function prepClip(clip, boneSet, name) {
+    var tracks = [];
+    clip.tracks.forEach(function (tr) {
+      if (!/\.quaternion$/.test(tr.name)) return;
+      var bn = tr.name.split(".")[0];
+      if (!boneSet[bn] || /footsteps/i.test(bn)) return;
+      tracks.push(tr);
+    });
+    return new THREE.AnimationClip(name, clip.duration, tracks);
+  }
+
+  /* Assign the vendored textures (body.jpg / head.jpg / opacity.png)
+     by material name and soften the Phong response. */
+  function prepRocketboxAvatar(group, def) {
     var texLoader = new THREE.TextureLoader();
-    texLoader.setCrossOrigin("anonymous");
+    function tex(file, cb) {
+      texLoader.load(PEOPLE_BASE + def.dir + "/" + file, function (t) {
+        t.encoding = THREE.sRGBEncoding; cb(t);
+      }, undefined, function () {});
+    }
     group.traverse(function (o) {
       if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
       var mats = Array.isArray(o.material) ? o.material : [o.material];
       mats.forEach(function (m) {
-        if (/eyelash|lash/i.test(m.name)) { m.transparent = true; m.opacity = 0; m.needsUpdate = true; return; }
-        var file = def.tex[0][1];
-        for (var ti = 0; ti < def.tex.length; ti++) {
-          if (def.tex[ti][0].test(m.name)) { file = def.tex[ti][1]; break; }
+        if (m.shininess !== undefined) { m.shininess = 8; if (m.specular) m.specular.setHex(0x161616); }
+        if (/opacity/i.test(m.name)) {
+          m.transparent = true; m.alphaTest = 0.45; m.side = THREE.DoubleSide; m.depthWrite = false;
+          tex("opacity.png", function (t) { m.map = t; m.needsUpdate = true; });
+        } else if (/head/i.test(m.name)) {
+          tex("head.jpg", function (t) { m.map = t; m.needsUpdate = true; });
+        } else {
+          tex("body.jpg", function (t) { m.map = t; m.needsUpdate = true; });
         }
-        var t = texLoader.load(TEX_BASE + def.dir + "/textures/" + file);
-        t.encoding = THREE.sRGBEncoding;
-        m.map = t;
-        if (m.shininess !== undefined) { m.shininess = 10; if (m.specular) m.specular.setHex(0x1a1a1a); }
         m.needsUpdate = true;
       });
     });
   }
 
-  /* Load the whole character pool; tolerate individual failures.
-     Realistic civilians from the Mixamo library (FBX + LFS textures),
-     plus Michelle (GLB) and CesiumMan. */
+  /* Load the vendored cast plus its shared animation clips. */
   function loadPool() {
     if (LVS._poolPromise) return LVS._poolPromise;
-    var gltfDefs = [
-      { key: "michelle", mixamo: true, names: {}, urls: [
-        "https://cdn.jsdelivr.net/gh/mrdoob/three.js@r160/examples/models/gltf/Michelle.glb",
-        "https://threejs.org/examples/models/gltf/Michelle.glb"] },
-      { key: "cesium", names: { walk: "animation_0" }, urls: [
-        "https://cdn.jsdelivr.net/gh/KhronosGroup/glTF-Sample-Models@master/2.0/CesiumMan/glTF-Binary/CesiumMan.glb"] }
-    ];
-    var fbxDefs = [
-      // note: the library's "Steve" is a WWII soldier — deliberately excluded
-      { key: "kachujin", dir: "Kachujin", tex: [[/fringe/i, "T_Kachujin_D.png"], [/./, "T_Kachujin_Body_D.png"]] },
-      { key: "kaya", dir: "Kaya", kid: true, tex: [[/./, "T_Kaya_D.jpg"]] },
-      { key: "abe", dir: "Abe", tex: [[/./, "T_Abe_D.png"]] },
-      { key: "shannon", dir: "Shannon", tex: [[/_1/, "T_Shannon_1_D.png"], [/_2/, "T_Shannon_2_D.png"]] }
-    ];
-    function loadGltf(def) {
-      return new Promise(function (resolve) {
-        var li = 0;
-        (function tryNext() {
-          if (li >= def.urls.length) { resolve(null); return; }
-          new THREE.GLTFLoader().load(def.urls[li++], function (g) {
-            def.gltf = g; resolve(def);
-          }, undefined, tryNext);
-        })();
-      });
-    }
-    function loadFbx(def) {
-      return new Promise(function (resolve) {
-        new THREE.FBXLoader().load(CHAR_BASE + def.dir + "/SK_" + def.dir + ".fbx", function (g) {
-          try {
-            prepFbxCharacter(g, def);
-            def.mixamo = true; def.names = {};
-            def.gltf = { scene: g, animations: g.animations || [] };
-            resolve(def);
-          } catch (e) { resolve(null); }
-        }, undefined, function () { resolve(null); });
-      });
-    }
-    LVS._poolPromise = LVS.ensureHumanModel().then(function (donor) {
-      var fbxReady = LVS.ensureFBXLoader().then(function () {
-        return Promise.all(fbxDefs.map(loadFbx));
-      }).catch(function () { return []; });
-      return Promise.all([Promise.all(gltfDefs.map(loadGltf)), fbxReady]).then(function (res) {
-        var pool = [];
-        res[0].concat(res[1]).forEach(function (e) {
-          if (!e) return;
-          if (e.mixamo) mixamoRetarget(e, donor);
-          pool.push(e);
+    LVS._poolPromise = LVS.ensureFBXLoader().then(function () {
+      return Promise.all(ROSTER.map(function (def) {
+        return loadFbxUrl(PEOPLE_BASE + def.dir + "/" + def.dir + ".fbx").then(function (g) {
+          prepRocketboxAvatar(g, def);
+          def.gltf = { scene: g, animations: [] };
+          return def;
+        }).catch(function () { return null; });
+      }));
+    }).then(function (arr) {
+      var pool = arr.filter(function (e) { return !!e; });
+      if (!pool.length) {
+        return LVS.ensureHumanModel().then(function () { return [soldierEntry()]; });
+      }
+      var boneSet = {};
+      pool[0].gltf.scene.traverse(function (o) { if (o.isBone) boneSet[o.name] = 1; });
+      var names = ["walk", "run", "idle"], genders = ["m", "f"];
+      return Promise.all(genders.map(function (g) {
+        return Promise.all(names.map(function (n) {
+          return loadFbxUrl(PEOPLE_BASE + "anims/" + ANIM_FILES[g][n]).then(function (f) {
+            return (f.animations && f.animations[0]) ? prepClip(f.animations[0], boneSet, g + "_" + n) : null;
+          }).catch(function () { return null; });
+        }));
+      })).then(function (res) {
+        var clips = { m: {}, f: {} };
+        genders.forEach(function (g, gi) {
+          names.forEach(function (n, ni) { clips[g][n] = res[gi][ni]; });
         });
-        if (!pool.length) pool.push(soldierEntry());
+        pool.forEach(function (e) { e.clips = clips[e.g] || clips.m; });
         return pool;
       });
     });
@@ -297,9 +258,11 @@ LVS.Pedestrians = (function () {
   }
 
   function clipFor(entry, which) {
+    if (entry.clips) return entry.clips[which] || null;
+    if (!entry.gltf.animations) return null;
     var byName = {}, i;
     for (i = 0; i < entry.gltf.animations.length; i++) byName[entry.gltf.animations[i].name] = entry.gltf.animations[i];
-    return byName[entry.names[which]] || (entry.extra && entry.extra[which]) || null;
+    return (entry.names && byName[entry.names[which]]) || (entry.extra && entry.extra[which]) || null;
   }
 
   /* Clone one pool character: normalised height, +Z forward, optional
@@ -318,7 +281,7 @@ LVS.Pedestrians = (function () {
       model.traverse(function (o) { if (o.isBone) { o.getWorldPosition(tmp); mn = Math.min(mn, tmp.y); mx = Math.max(mx, tmp.y); } });
       hgt = (mx - mn) * 1.12 || 1.7; minY = mn;
     }
-    var s = (1.72 / hgt) * (scaleMul || 1);
+    var s = ((entry.h || 1.72) / hgt) * (scaleMul || 1);
     model.scale.multiplyScalar(s);
     model.position.y = -minY * s;
     if (headScale) { var hb = findBone(model, /Head$/i); if (hb) hb.scale.setScalar(headScale); }
@@ -357,14 +320,15 @@ LVS.Pedestrians = (function () {
     return cloneFromEntry(soldierEntry(), tint, scaleMul, 0);
   }
 
-  /* Player figure: a casual civilian from the pool once it loads. */
+  /* Player figure: an adult civilian from the pool once it loads. */
   function cloneHero() {
     var pool = LVS._pool || [];
     var pick = null;
-    ["abe", "michelle"].some(function (k) {
+    ["male4", "male1", "male7"].some(function (k) {
       pool.some(function (e) { if (e.key === k) pick = e; return !!pick; });
       return !!pick;
     });
+    if (!pick) pool.some(function (e) { if (!e.kid) pick = e; return !!pick; });
     return cloneFromEntry(pick || soldierEntry(), 0, 1.0, 0);
   }
 
@@ -373,19 +337,18 @@ LVS.Pedestrians = (function () {
   function upgradeCrowd(scene, st) {
     loadPool().then(function (pool) {
       LVS._pool = pool;
-      var idlers = pool.filter(function (e) { return !!(e.names.idle || (e.extra && e.extra.idle)); });
-      if (!idlers.length) idlers = pool;
-      var kidSafe = pool.filter(function (e) { return e.kid; });
+      var adults = pool.filter(function (e) { return !e.kid; });
+      var kids = pool.filter(function (e) { return e.kid; });
+      if (!adults.length) adults = pool;
       st.peds.forEach(function (p, i) {
-        var kid = p.kind === "walk" && kidSafe.length && i % 5 === 2;
+        var kid = p.kind === "walk" && kids.length && i % 5 === 2;
         var old = p.kind === "walk" && !kid && i % 7 === 3;
-        var entry = kid ? kidSafe[i % kidSafe.length]
-          : p.kind === "walk" ? pool[i % pool.length] : idlers[i % idlers.length];
-        var scale = kid ? 0.58 + (i % 3) * 0.04 : (old ? 0.92 : 0.95 + (i % 4) * 0.04);
-        var h = cloneFromEntry(entry, 0, scale, kid ? 1.18 : 0);
-        h.root.scale.x = h.root.scale.z = 0.95 + ((i * 7) % 5) * 0.03; // body build
-        if (kid) p.spd = 1.1 + (i % 3) * 0.2;
-        if (old) p.spd = 0.8;
+        var entry = kid ? kids[i % kids.length] : adults[i % adults.length];
+        var scale = kid ? 1.0 : (old ? 0.95 : 0.97 + (i % 4) * 0.025);
+        var h = cloneFromEntry(entry, 0, scale, 0);
+        h.root.scale.x = h.root.scale.z = 0.97 + ((i * 7) % 5) * 0.015; // body build
+        if (kid) p.spd = 1.0 + (i % 3) * 0.2;
+        if (old) p.spd = 0.75;
         h.root.position.copy(p.mesh.position);
         h.root.rotation.y = p.mesh.rotation.y;
         scene.remove(p.mesh);
@@ -393,7 +356,7 @@ LVS.Pedestrians = (function () {
         p.mesh = h.root; p.rig = null; p.human = h;
         var act = p.kind === "walk" ? (h.actions.walk || h.actions.idle) : (h.actions.idle || h.actions.walk);
         if (act) {
-          if (p.kind === "walk") act.timeScale = p.spd / (1.45 * (kid ? 0.75 : 1));
+          if (p.kind === "walk") act.timeScale = p.spd / (kid ? 1.0 : 1.4);
           act.play();
           act.time = Math.random() * act.getClip().duration;
         }
