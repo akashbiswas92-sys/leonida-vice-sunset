@@ -81,8 +81,10 @@ LVS.Main = (function () {
       if (!keep.length) return;
       var puffed = new Float32Array(pos.count * 3);
       for (var i = 0; i < pos.count; i++) {
+        // expand mostly sideways so the fabric hangs loose instead of
+        // inflating the silhouette up/down (painted-on look)
         puffed[i * 3] = pos.getX(i) + nrm.getX(i) * puff;
-        puffed[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * puff;
+        puffed[i * 3 + 1] = pos.getY(i) + nrm.getY(i) * puff * 0.35;
         puffed[i * 3 + 2] = pos.getZ(i) + nrm.getZ(i) * puff;
       }
       var g = new THREE.BufferGeometry();
@@ -99,9 +101,9 @@ LVS.Main = (function () {
       body.parent.add(cloth);
       cloth.bind(body.skeleton, body.bindMatrix);
     }
-    layer(shirt, 0x3b6ea5, 0.013); // blue tee
-    layer(pants, 0x32394a, 0.011); // dark jeans
-    layer(shoes, 0x27221e, 0.012); // shoes
+    layer(shirt, 0x3b6ea5, 0.034); // blue tee, loose fit
+    layer(pants, 0x32394a, 0.022); // dark jeans
+    layer(shoes, 0x27221e, 0.014); // shoes
   }
 
   /* The bundled hero: a realistic scanned character (assets/hero.glb),
@@ -116,6 +118,7 @@ LVS.Main = (function () {
       var joints = LVS.AutoRigger.autoDetectJoints(src);
       var rig = LVS.AutoRigger.buildRiggedCharacter(src, joints, [], {}, false, {});
       dressHero(rig, joints);
+      rig.root.scale.setScalar(1.04); // 1.75 → ~1.82 m, eye-level with the crowd
       installRig({ rig: rig, joints: joints, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
     }).catch(function (err) {
       if (window.console) console.warn("Default hero failed:", err && err.message ? err.message : err);
