@@ -28,11 +28,14 @@ js/00-boot.js         zero-dependency bootstrap, error banner/toast, resilient
                       multi-CDN Three.js + GLTFLoader loader
 js/01-state.js        shared state container + null-safe DOM helpers + mode switch
 js/02-audio.js        procedural Web Audio SFX (steps, engine, siren, rings)
-js/03-physics.js      2D colliders (boxes/circles) for the world, cars and people
+js/03-physics.js      2D colliders (boxes/circles) and floor heights, in a spatial
+                      grid, for the world, cars and people
 js/03-world.js        Mumbai bayfront: lighting/shadows, road, footpaths,
                       buildings, market, sea wall, beach, ocean, palms, rings
 js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
                       + image lighting, PBR ground/plaster, trees, street props
+js/03b-city.js        the city district: street grid, walk-in houses, flats,
+                      shops, hospital, school, police station, park
 js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
                       rickshaws, bus; AI traffic, police chase, helicopter
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
@@ -220,6 +223,55 @@ Rigging fixes that help any imported model:
 - Normals are averaged across UV seams, so there are no light lines on the skin.
 - The walk lowers the arms to about 77° below horizontal and cancels a
   bind pose's forward arm lean, so the swing stays centred at the sides.
+
+## The city district (`js/03b-city.js`)
+
+West of the seafront there is now a whole district, reached on foot (or by
+car) through the alleys between the seafront shops.
+
+**Streets:** Marine Lines Road, Park Road and West Road run north–south,
+with five cross streets. They have zebra crossings at every junction,
+raised paved footpaths, street trees and lamps. The towers that stood
+there have moved further west and now form the skyline behind the
+district.
+
+**Buildings (68, all walk-in):**
+
+| What | How many | Inside |
+|---|---|---|
+| Houses | 32 | living room (sofa, TV, armchair, rug, fan), kitchen (counters, sink, stove, microwave, fridge, dining table for four), bathroom (shower, toilet, basin and mirror, bucket and mug), main bedroom (double bed, nightstands, wardrobe), kids' room (two single beds, study desk) |
+| Blocks of flats | 23 | the ground-floor flat has the same rooms; upper floors are closed for now |
+| Shops | 10 | kirana store, chai café, fashion house (racks, mirrors, changing booth), medical store, bakery (glass display counters); each has a store room and a toilet |
+| City Hospital | 1 | reception and waiting area, three small wards, a big ward, a doctor's office, an exam room, a pharmacy and toilets |
+| City Public School | 1 | three classrooms (blackboard, teacher's desk, 12 student desks each), an office, and a playground with swings, a slide and a court |
+| Police Station | 1 | front desk, office, records room, two barred cells |
+| Shivaji Park | 1 | lawns, a fountain, benches, trees and a playground |
+
+**Going inside:** walk through any door. The roof and any upper floors
+lift away, the camera rises to look down into the rooms, and the
+building's name pops up. Doors stand open; you collide with walls and
+large furniture.
+
+**Furniture:** the sofas, chairs, tables, TVs, shelves, stoves, desks,
+fans, plants, lamps and benches are real models from Poly Haven (CC0, see
+`assets/city/CREDITS.txt`), shrunk for phones. The library has no
+bathroom fittings, fridges, kitchen counters, beds or hospital beds, so
+those are built in code.
+
+**Phone budget:**
+- Each 40 × 60 m stretch of buildings is merged into one mesh per material.
+- Furniture is instanced, and drawn only for the building you're in or
+  standing next to.
+- Trees switch to a low-poly version beyond 55 m.
+- Colliders sit in a spatial grid.
+
+The whole district adds about 150 draw calls and 3.4 MB of assets.
+
+**For the next phases:** `LVS.City.places()` lists every home, shop and
+facility with its door, inside point and rooms (living, kitchen,
+bathroom, bedroom, ward, classroom...). The new population (Phase 2) and
+daily routines (Phase 3) will use it: who lives where, going to work or
+school, cooking, bathing and sleeping at home.
 
 ## Hands, fingers and feet
 

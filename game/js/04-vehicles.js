@@ -546,7 +546,7 @@ LVS.Vehicles = (function () {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
       var ex = LVS.Physics.resolveCircle(
-        Math.max(-16, Math.min(54, v.mesh.position.x - 2.4)),
+        Math.max(-150, Math.min(54, v.mesh.position.x - 2.4)),
         Math.max(-195, Math.min(195, v.mesh.position.z)), 0.4);
       st.player.x = ex.x; st.player.z = ex.z; st.player.y = 0;
       if (st.player.root) st.player.root.visible = true;
@@ -600,7 +600,7 @@ LVS.Vehicles = (function () {
         if (Math.abs(c.speed) > 0.3) c.yaw += turn * 2.0 * dt * (c.speed >= 0 ? 1 : -1);
         c.mesh.rotation.y = c.yaw;
         moveWithCollision(c, dt);
-        c.mesh.position.x = Math.max(-15, Math.min(15, c.mesh.position.x));
+        c.mesh.position.x = Math.max(-150, Math.min(15, c.mesh.position.x));
         c.mesh.position.z = Math.max(-195, Math.min(195, c.mesh.position.z));
         st.player.x = c.mesh.position.x; st.player.z = c.mesh.position.z; st.player.yaw = c.yaw;
         var sp = LVS.State.$("speed-pill"); if (sp) sp.textContent = Math.round(Math.abs(c.speed) * 2.5) + " KMPH";

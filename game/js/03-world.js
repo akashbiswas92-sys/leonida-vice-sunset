@@ -452,17 +452,17 @@ LVS.World = (function () {
       var tw = 14 + (Math.abs(tz) % 10);
       var tower = new THREE.Mesh(unitBox, (Math.abs(tz / 34) % 2 === 0) ? towerMat : towerMat2);
       tower.scale.set(tw, th, 16);
-      tower.position.set(-52 - (Math.abs(tz * 3) % 12), th / 2, tz + 8);
+      tower.position.set(-172 - (Math.abs(tz * 3) % 12), th / 2, tz + 8);   // skyline beyond the city district
       scene.add(tower);
     }
     // under-construction tower with crane silhouette
     var cMat = new THREE.MeshStandardMaterial({ color: 0x8f98a2, roughness: 0.9 });
     var constr = new THREE.Mesh(unitBox, cMat);
-    constr.scale.set(14, 58, 14); constr.position.set(-58, 29, 95); scene.add(constr);
+    constr.scale.set(14, 58, 14); constr.position.set(-178, 29, 95); scene.add(constr);
     var crane1 = new THREE.Mesh(unitBox, new THREE.MeshStandardMaterial({ color: 0xc8b23a }));
-    crane1.scale.set(0.8, 26, 0.8); crane1.position.set(-52, 71, 95); scene.add(crane1);
+    crane1.scale.set(0.8, 26, 0.8); crane1.position.set(-172, 71, 95); scene.add(crane1);
     var crane2 = new THREE.Mesh(unitBox, crane1.material);
-    crane2.scale.set(18, 0.7, 0.7); crane2.position.set(-45, 83, 95); scene.add(crane2);
+    crane2.scale.set(18, 0.7, 0.7); crane2.position.set(-165, 83, 95); scene.add(crane2);
 
     /* ----- street market stalls on the west footpath (COLLIDERS) ----- */
     var crateMat = new THREE.MeshStandardMaterial({ color: 0x9a6b3a, roughness: 0.95 });
@@ -736,6 +736,9 @@ LVS.World = (function () {
       scene.add(ring);
       st.rings.push({ mesh: ring, active: true });
     }
+
+    // the city district west of the seafront (houses, shops, hospital, school...)
+    if (LVS.City) LVS.City.build(scene, st);
   }
 
   /* ---------------- per-frame update ---------------- */
@@ -749,6 +752,9 @@ LVS.World = (function () {
       sun.position.set(px + sunOff[0], sunOff[1], pz + sunOff[2]);
       sunTarget.updateMatrixWorld();
     }
+
+    if (LVS.City) LVS.City.update(dt, st);
+    if (st.worldRefs && st.worldRefs.sky) st.worldRefs.sky.position.set(px, 0, pz);
 
     // sea swell
     if (ocean && oceanBase) {

@@ -4,30 +4,74 @@
    sliding, so nothing phases through buildings, walls, stalls, trees or
    street furniture. Pure 2D (XZ plane) — cheap enough for mobile. */
 LVS.Physics = (function () {
-  var boxes = [];
-  var circles = [];
+  /* Colliders live in a uniform 8 m grid, so a query only looks at the few
+     boxes near it: the city district adds thousands of wall segments and
+     furniture pieces, and every person and car resolves against them each
+     frame. Floors (raised footpaths, building floors) use the same grid. */
+  var CELL = 8;
+  var boxes = [], circles = [], floors = [];
+  var grid = new Map(), cgrid = new Map(), fgrid = new Map();
+  var stamp = 0;
 
-  function clear() { boxes.length = 0; circles.length = 0; }
-
-  function addBox(cx, cz, w, d) {
-    boxes.push({ minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2 });
+  function key(ix, iz) { return (ix + 4096) * 8192 + (iz + 4096); }
+  function insert(g, item, minX, maxX, minZ, maxZ) {
+    var x0 = Math.floor(minX / CELL), x1 = Math.floor(maxX / CELL), z0 = Math.floor(minZ / CELL), z1 = Math.floor(maxZ / CELL);
+    for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
+      var k = key(ix, iz), l = g.get(k);
+      if (!l) { l = []; g.set(k, l); }
+      l.push(item);
+    }
+  }
+  function query(g, minX, maxX, minZ, maxZ, fn) {
+    stamp++;
+    var x0 = Math.floor(minX / CELL), x1 = Math.floor(maxX / CELL), z0 = Math.floor(minZ / CELL), z1 = Math.floor(maxZ / CELL);
+    for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) {
+      var l = g.get(key(ix, iz)); if (!l) continue;
+      for (var i = 0; i < l.length; i++) { var it = l[i]; if (it._s === stamp) continue; it._s = stamp; fn(it); }
+    }
   }
 
-  function addCircle(x, z, r) { circles.push({ x: x, z: z, r: r }); }
+  function clear() { boxes.length = 0; circles.length = 0; floors.length = 0; grid.clear(); cgrid.clear(); fgrid.clear(); }
 
-  /* Height of what you stand on: the two raised footpaths (6.5 wide,
-     top at y=0.17, centred at x=±12.3) — everything else is road level. */
+  function addBox(cx, cz, w, d) {
+    var b = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, _s: 0 };
+    boxes.push(b); insert(grid, b, b.minX, b.maxX, b.minZ, b.maxZ);
+    return b;
+  }
+  function addRect(minX, maxX, minZ, maxZ) { return addBox((minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ); }
+
+  function addCircle(x, z, r) { var c = { x: x, z: z, r: r, _s: 0 }; circles.push(c); insert(cgrid, c, x - r, x + r, z - r, z + r); return c; }
+
+  /* A walkable surface at height y over a rectangle (footpaths, plinths,
+     building floors). The highest one under a point wins. */
+  function addFloor(minX, maxX, minZ, maxZ, y) {
+    var f = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, y: y, _s: 0 };
+    floors.push(f); insert(fgrid, f, minX, maxX, minZ, maxZ);
+    return f;
+  }
+
+  /* Height of what you stand on: the two raised seafront footpaths (6.5
+     wide, top at y=0.17, centred at x=±12.3), any registered floor, else
+     road level. */
   function groundY(x, z) {
-    return (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) ? 0.17 : 0;
+    if (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) return 0.17;
+    var best = 0;
+    var l = fgrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));
+    if (l) for (var i = 0; i < l.length; i++) {
+      var f = l[i];
+      if (x >= f.minX && x <= f.maxX && z >= f.minZ && z <= f.maxZ && f.y > best) best = f.y;
+    }
+    return best;
   }
 
   /* Push a circle of radius r at (x, z) out of every static collider,
      sliding along surfaces. Returns the corrected position and whether
      anything was hit. */
   function resolveCircle(x, z, r) {
-    var hit = false;
-    for (var i = 0; i < boxes.length; i++) {
-      var b = boxes[i];
+    var hit = false, near = [];
+    query(grid, x - r - 0.5, x + r + 0.5, z - r - 0.5, z + r + 0.5, function (b) { near.push(b); });
+    for (var i = 0; i < near.length; i++) {
+      var b = near[i];
       var nx = Math.max(b.minX, Math.min(b.maxX, x));
       var nz = Math.max(b.minZ, Math.min(b.maxZ, z));
       var dx = x - nx, dz = z - nz, d2 = dx * dx + dz * dz;
@@ -48,8 +92,10 @@ LVS.Physics = (function () {
         }
       }
     }
-    for (var j = 0; j < circles.length; j++) {
-      var c = circles[j];
+    var nc = [];
+    query(cgrid, x - r - 2, x + r + 2, z - r - 2, z + r + 2, function (c) { nc.push(c); });
+    for (var j = 0; j < nc.length; j++) {
+      var c = nc[j];
       var ddx = x - c.x, ddz = z - c.z, rr = r + c.r;
       var dd2 = ddx * ddx + ddz * ddz;
       if (dd2 < rr * rr) {
@@ -77,5 +123,6 @@ LVS.Physics = (function () {
     return { x: bx + (dx / d) * rr, z: bz + (dz / d) * rr, depth: rr - d };
   }
 
-  return { clear: clear, addBox: addBox, addCircle: addCircle, resolveCircle: resolveCircle, separate: separate, groundY: groundY };
+  return { clear: clear, addBox: addBox, addRect: addRect, addCircle: addCircle, addFloor: addFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
+    _counts: function () { return { boxes: boxes.length, circles: circles.length, floors: floors.length }; } };
 })();

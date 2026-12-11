@@ -429,7 +429,7 @@ LVS.Main = (function () {
       p.yaw = moveYaw;
       p.x += Math.sin(moveYaw) * spd * dt;
       p.z += Math.cos(moveYaw) * spd * dt;
-      p.x = Math.max(-16, Math.min(54, p.x));
+      p.x = Math.max(-150.4, Math.min(54, p.x));
       p.z = Math.max(-195, Math.min(195, p.z));
       // solid world: slide along buildings, walls, stalls, trees, vehicles
       var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35);
@@ -476,7 +476,12 @@ LVS.Main = (function () {
     var ty = (p.inVehicle ? 1.4 : p.y + 1.45);
     var dist = st.camMode === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6);
     var ang = st.camMode === 2 ? p.yaw : (st.camYaw + Math.PI);
-    st.camera.position.set(tx - Math.sin(ang) * dist, ty + (st.camMode === 1 ? 2.4 : 1.3), tz - Math.cos(ang) * dist);
+    var up = st.camMode === 1 ? 2.4 : 1.3;
+    // indoors the roof lifts off and the camera rises to look down into the rooms
+    var inT = (LVS.City && LVS.City.indoor() && !p.inVehicle) ? 1 : 0;
+    st.camIndoor = (st.camIndoor || 0) + (inT - (st.camIndoor || 0)) * 0.08;
+    dist += (2.6 - dist) * st.camIndoor; up += (5.2 - up) * st.camIndoor;
+    st.camera.position.set(tx - Math.sin(ang) * dist, ty + up, tz - Math.cos(ang) * dist);
     st.camera.lookAt(tx, ty, tz);
   }
 

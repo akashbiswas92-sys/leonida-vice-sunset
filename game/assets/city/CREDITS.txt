@@ -1,0 +1,17 @@
+City district assets — all from Poly Haven (https://polyhaven.com), CC0 (public domain).
+Models were simplified and their textures resized for phones; textures were resized to 512 px.
+
+Models (assets/city/props/):
+  sofa_02, ArmChair_01, modern_coffee_table_01, Television_01, dining_table,
+  painted_wooden_chair_02, plastic_monobloc_chair_01, painted_wooden_nightstand,
+  painted_wooden_cabinet, steel_frame_shelves_01, painted_wooden_shelves,
+  electric_stove, vintage_microwave, metal_office_desk, modern_arm_chair_01,
+  SchoolDesk_01, SchoolChair_01, CashRegister_01, cardboard_box_01,
+  plastic_crate_02, potted_plant_04, ceiling_fan, wall_clock,
+  hanging_picture_frame_01, WetFloorSign_01, medical_box, round_wooden_table_02,
+  painted_wooden_bench, street_lamp_01, planter_box_01, vintage_day_bed,
+  pot_enamel_01
+
+Textures (assets/city/):
+  wood = laminate_floor_02, terrazzo = terrazzo_tiles, tiles = long_white_tiles,
+  plaster = painted_plaster_wall, grass = sparse_grass

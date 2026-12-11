@@ -103,7 +103,7 @@ LVS.Editor = (function () {
       if (o === helper || (helper && helper.children.indexOf(o) >= 0)) continue;
       // climb to the direct scene child
       while (o.parent && o.parent !== st.scene) o = o.parent;
-      if (o === helper) continue;
+      if (o === helper || o.userData.noEdit) continue;
       // skip the ground / road / sea / sky (anything enormous)
       var box = new THREE.Box3().setFromObject(o);
       var size = box.getSize(new THREE.Vector3());
