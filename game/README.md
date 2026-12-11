@@ -323,12 +323,18 @@ just like the hero:
 |---|---|---|---|
 | **Zia** | 1.57 m | Campus | `assets/zia.glb` (the petite scan) |
 | **Ria** | 1.66 m | Linen day | `assets/ria.glb` (the taller scan) |
+| **Anya** | 1.63 m | Silk saree | `assets/anya.glb` (T-pose scan) |
 
 Each has her own wardrobe (outfits tagged `who: "zia"` / `who: "ria"` in
 `js/05b-wardrobe.js`):
 
 - **Zia:** Campus, Sunny skirt, Gym crop, Sundress, Mom jeans, Swim (teal).
 - **Ria:** Linen day, Power suit, Evening black, Weekend, Wrap midi, Swim (black).
+- **Anya:** Silk saree, Cotton saree, Kurti & palazzo, Denim & white, Silk maxi, Studio fit, Swim (coral).
+
+A saree is a cropped blouse, a full-length skirt and a `sash` piece (the
+pallu): a band from the left shoulder across the front to the right hip,
+falling straight down the back.
 
 The hero and characters you add use the original nine. Outfits made from
 photos are available to everyone.

@@ -20,6 +20,7 @@ node_modules/
 # the cast (Zia, Ria) are playable characters, so they ship too
 !game/assets/zia.glb
 !game/assets/ria.glb
+!game/assets/anya.glb
 
 # scanned world props are part of the game too
 !game/assets/world/*.glb

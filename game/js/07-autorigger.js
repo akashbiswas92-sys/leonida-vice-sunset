@@ -209,6 +209,31 @@ LVS.AutoRigger = (function () {
     var armL = detectArm(1), armR = detectArm(-1);
     j.elbL = armL.elb; j.wrsL = armL.wrs; j.elbR = armR.elb; j.wrsR = armR.wrs;
 
+    // T-pose scans: the joints above follow the top of the arm (the shoulder
+    // height comes from the neck), so lowering the arm swung its underside
+    // into the ribs. For near-horizontal arms, move each joint to the
+    // middle of the arm's cross-section. A-pose models are left alone.
+    function centreT(sign) {
+      var sh = sign > 0 ? j.shL : j.shR, wr = sign > 0 ? j.wrsL : j.wrsR, el = sign > 0 ? j.elbL : j.elbR;
+      if (Math.atan2(sh[1] - wr[1], Math.abs(wr[0] - sh[0]) || 0.01) > 0.45) return;
+      function mid(p, dx) {
+        var X = p[0] + sign * dx, lo = 1e9, hi = -1e9, n = 0;
+        for (var i6 = 0; i6 < verts.length; i6 += 3) {
+          if (Math.abs(verts[i6] - X) > 0.012 || Math.abs(verts[i6 + 1] - p[1]) > 0.14) continue;
+          lo = Math.min(lo, verts[i6 + 1]); hi = Math.max(hi, verts[i6 + 1]); n++;
+        }
+        return n >= 6 && hi - lo < 0.2 ? (lo + hi) / 2 : null;
+      }
+      var ms = mid(sh, 0.07), me = mid(el, 0), mw = mid(wr, -0.03);
+      // only a clearly off-centre shoulder (> 4 cm) counts: well-centred
+      // rigs (the bundled hero) keep their joints exactly
+      if (ms === null || Math.abs(ms - sh[1]) <= 0.04) return;
+      if (ms !== null && Math.abs(ms - sh[1]) < 0.1) sh[1] = ms;
+      if (me !== null && Math.abs(me - el[1]) < 0.1) el[1] = me;
+      if (mw !== null && Math.abs(mw - wr[1]) < 0.1) wr[1] = mw;
+    }
+    centreT(1); centreT(-1);
+
     function legSlice(yFrac, sign, minCl, maxCl) {
       var sy = minY + yFrac * H, band = 0.025 * H, sx = 0, sz = 0, cnt = 0;
       for (var i5 = 0; i5 < verts.length; i5 += 3) {
@@ -307,6 +332,13 @@ LVS.AutoRigger = (function () {
       else if (!onArmR && pitR > 0.025 && armDistR <= 0.1) onArmR = true;
       if (Math.abs(pitR) < 0.025) bandR = smoothStep(-0.025, 0.025, pitR) || 1e-4;
     }
+
+    // Out past the shoulder above the waist it's arm, whatever the reach: on
+    // T-pose scans the joints sit along the top edge of the arm, and the
+    // underside (~15 cm below) fell to the Spine, tearing off when the arm
+    // came down (and capping the arm drop at ~26°)
+    if (!onArmL && px > Math.abs(j.shL[0]) + 0.06 && py > j.hips[1] + 0.3 && armDistL <= 0.22 && armDistL <= armDistR) onArmL = true;
+    if (!onArmR && px < -Math.abs(j.shR[0]) - 0.06 && py > j.hips[1] + 0.3 && armDistR <= 0.22 && armDistR < armDistL) onArmR = true;
 
     // Leg membership: original hip-wall test, OR clearly closest to that leg —
     // fixes wide hips/stances where |x| > hipWallX dropped outer thighs to Hips.

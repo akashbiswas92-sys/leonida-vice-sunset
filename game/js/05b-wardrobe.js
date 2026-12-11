@@ -104,7 +104,39 @@ LVS.Wardrobe = (function () {
       { kind: "shoes", style: "sandal", color: 0xc9a877, color2: 0xc9a877 }] },
     { name: "Swim (black)", who: "ria", pieces: [
       { kind: "bikiniTop", color: 0x141416, fabric: "lycra" },
-      { kind: "bikiniBottom", color: 0x141416, fabric: "lycra" }] }
+      { kind: "bikiniBottom", color: 0x141416, fabric: "lycra" }] },
+
+    /* Anya's own wardrobe (who: "anya") */
+    { name: "Silk saree", who: "anya", pieces: [
+      { kind: "top", style: "tee", neck: "scoop", sleeve: 0.2, hem: 0.85, fit: 0.006, color: 0xc9973f, fabric: "satin" },
+      { kind: "skirt", hem: -1.0, flare: 1.1, color: 0xa3123a, color2: 0xd4a541, fabric: "satin" },
+      { kind: "sash", width: 0.1, color: 0xa3123a, color2: 0xd4a541, fabric: "satin" },
+      { kind: "shoes", style: "sandal", color: 0xc9973f, color2: 0xc9973f }] },
+    { name: "Cotton saree", who: "anya", pieces: [
+      { kind: "top", style: "tee", neck: "crew", sleeve: 0.3, hem: 0.85, fit: 0.006, color: 0x1f3b6e, fabric: "cotton" },
+      { kind: "skirt", hem: -1.0, flare: 1.1, color: 0x2f6fae, color2: 0xf2e6c8, fabric: "cotton" },
+      { kind: "sash", width: 0.11, color: 0x2f6fae, color2: 0xf2e6c8, fabric: "cotton" },
+      { kind: "shoes", style: "sandal", color: 0x6b4a2e, color2: 0x6b4a2e }] },
+    { name: "Kurti & palazzo", who: "anya", pieces: [
+      { kind: "top", style: "tee", neck: "v", vDepth: 0.14, sleeve: 0.6, hem: -0.25, fit: 0.02, color: 0xb8325a, color2: 0xe8c36a, fabric: "cotton", print: 1 },
+      { kind: "bottom", style: "trousers", waist: 0.9, leg: 1.0, fit: 0.035, flare: 0.16, color: 0xf1e6cf, fabric: "cotton" },
+      { kind: "shoes", style: "sandal", color: 0xc9973f, color2: 0xc9973f }] },
+    { name: "Denim & white", who: "anya", pieces: [
+      { kind: "top", style: "tee", neck: "scoop", sleeve: 0.25, hem: 0.4, fit: 0.01, color: 0xfbfaf6, fabric: "cotton" },
+      { kind: "bottom", style: "jeans", waist: 0.9, leg: 1.0, fit: 0.012, flare: 0.03, color: 0x4a6a9a, color2: 0xc9973f, fabric: "denim" },
+      { kind: "top", style: "jacket", neck: "v", vDepth: 0.2, sleeve: 1.0, hem: 0.45, fit: 0.03, color: 0x6f8fbf, color2: 0xc9c2b4, fabric: "denim" },
+      { kind: "shoes", style: "sneaker", color: 0xffffff, color2: 0xe6e2da }] },
+    { name: "Silk maxi", who: "anya", pieces: [
+      { kind: "top", style: "plain", neck: "square", sleeve: -1, hem: 0.0, straps: 0.22, fit: 0.007, color: 0x7a2a6e, fabric: "satin" },
+      { kind: "skirt", hem: -0.95, flare: 1.12, color: 0x7a2a6e, fabric: "satin" },
+      { kind: "shoes", style: "sandal", color: 0xc9a877, color2: 0xc9a877 }] },
+    { name: "Studio fit", who: "anya", pieces: [
+      { kind: "top", style: "bra", neck: "scoop", sleeve: -1, hem: 1.0, straps: 0.5, fit: 0.005, color: 0x2c6e6a, fabric: "lycra" },
+      { kind: "bottom", style: "plain", waist: 1.0, leg: 0.92, fit: 0.006, color: 0x1f2a2a, fabric: "lycra" },
+      { kind: "shoes", style: "sneaker", color: 0x2c6e6a, color2: 0xf0f0ee }] },
+    { name: "Swim (coral)", who: "anya", pieces: [
+      { kind: "bikiniTop", color: 0xf07a5f, fabric: "lycra" },
+      { kind: "bikiniBottom", color: 0xf07a5f, fabric: "lycra" }] }
   ];
 
   /* ------------------------------------------------------------ body map */
@@ -312,6 +344,22 @@ LVS.Wardrobe = (function () {
       var p = [x, y, z];
       best = Math.max(best, 0.0065 - Math.min(segDist(p, tip, nk), segDist(p, nk, back)));
       return best;
+    };
+  }
+
+  /* Saree pallu: a band of cloth from the left shoulder diagonally across
+     the front to the right hip, falling straight down the back from the
+     same shoulder. Worn over the blouse (bigger fit). */
+  function sashField(pc, j, mp) {
+    var w = pc.width || 0.1, sh = j.shL, frontZ = j.hips[2];
+    var a = [sh[0] * 0.7, sh[1] + 0.01, 0], bR = [-mp.hipHalf * 0.75, j.hips[1] + 0.02, 0];
+    var backTop = [sh[0] * 0.55, sh[1] + 0.01, 0], backBot = [sh[0] * 0.55, j.hips[1] + 0.1, 0];
+    return function (i, x, y, z) {
+      var reg = mp.reg[i];
+      if (reg !== 0 && !(reg === 1 && mp.along[i] < 0.06 && mp.side[i] > 0)) return -1;
+      var p = [x, y, 0];
+      if (z >= frontZ - 0.02) return w - segDist(p, a, bR);
+      return w * 0.95 - segDist(p, backTop, backBot);
     };
   }
 
@@ -619,8 +667,8 @@ LVS.Wardrobe = (function () {
       puffed[v * 3 + 1] = pos.getY(v) + nrm.getY(v) * f * yk;
       puffed[v * 3 + 2] = pos.getZ(v) + nrm.getZ(v) * f;
     }
-    var smoothed = pc.kind === "top" || pc.kind === "bikiniTop";
-    if (pc.kind === "top") smoothChest(geo, mp, j, puffed, 1.0, 30);
+    var smoothed = pc.kind === "top" || pc.kind === "bikiniTop" || pc.kind === "sash";
+    if (pc.kind === "top" || pc.kind === "sash") smoothChest(geo, mp, j, puffed, 1.0, pc.kind === "sash" ? 45 : 30);
     else if (pc.kind === "bikiniTop") smoothChest(geo, mp, j, puffed, 1.0, 8);
     var g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.BufferAttribute(puffed, 3));
@@ -717,6 +765,7 @@ LVS.Wardrobe = (function () {
       else if (pc.kind === "shoes") field = shoeField(pc, j, mp);
       else if (pc.kind === "bikiniTop") { pc.fit = pc.fit || 0.0035; field = bikiniTopField(pc, j, mp); }
       else if (pc.kind === "bikiniBottom") { pc.fit = pc.fit || 0.0035; field = bikiniBottomField(pc, j, mp); }
+      else if (pc.kind === "sash") { pc.fit = pc.fit || 0.016; field = sashField(pc, j, mp); }
       if (field) shellPiece(rig, body, j, mp, pc, field, pc.kind === "shoes" && pc.style === "sandal" ? null : { arr: hide.arr });
       else if (pc.kind === "skirt") skirtPiece(rig, body, j, mp, pc);
     });

@@ -12,7 +12,8 @@ LVS.Cast = (function () {
   var DEFS = [
     // heights in metres, including the hair bun (models are normalised to 1.75)
     { id: "zia", name: "Zia", file: "assets/zia.glb", height: 1.57, outfit: "Campus", at: [-12.2, 34], dir: -1 },
-    { id: "ria", name: "Ria", file: "assets/ria.glb", height: 1.66, outfit: "Linen day", at: [12.0, 18], dir: 1 }
+    { id: "ria", name: "Ria", file: "assets/ria.glb", height: 1.66, outfit: "Linen day", at: [12.0, 18], dir: 1 },
+    { id: "anya", name: "Anya", file: "assets/anya.glb", height: 1.63, outfit: "Silk saree", at: [-12.0, -24], dir: 1 }
   ];
   var HERO = { id: "hero", name: "Hero" };
   var st = null, recs = {}, order = [], active = "hero", btn = null, panel = null, started = false;
