@@ -191,7 +191,7 @@ LVS.Character = (function () {
     return g;
   }
 
-  function normalizeModel(loadedScene) {
+  function normalizeModel(loadedScene, clips) {
     window.showToast("Processing geometry…", 2000);
     loadedScene.updateMatrixWorld(true);
     var baked = [];
@@ -268,6 +268,11 @@ LVS.Character = (function () {
       rawGroup.add(new THREE.Mesh(g, item.mat));
     });
     rawGroup.userData.height = 1.75;
+    // a model with its own skeleton and clips: keep them to drive the rig
+    if (clips && clips.length && LVS.NativeAnim) {
+      try { rawGroup.userData.nativeAnim = LVS.NativeAnim.capture(loadedScene, clips, { cx: cx, minY: minY, cz: cz, scale: scale }); }
+      catch (e) { if (window.console) console.warn("Native clips skipped:", e.message); }
+    }
     return rawGroup;
   }
 
@@ -321,7 +326,7 @@ LVS.Character = (function () {
         return new Promise(function (resolve, reject) {
           var loader = new THREE.GLTFLoader();
           loader.load(blobUrl, function (gltf) {
-            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0])); }
+            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0], gltf.animations)); }
             catch (e) { reject(e); }
           }, undefined, function (err1) {
             // Automatic fallback: ArrayBuffer -> loader.parse
@@ -329,7 +334,7 @@ LVS.Character = (function () {
               if (!buf || !buf.byteLength) { reject(err1 || new Error("Empty file")); return; }
               loader.parse(buf, "", function (gltf2) {
                 buf = null;
-                try { resolve(normalizeModel(gltf2.scene || gltf2.scenes[0])); }
+                try { resolve(normalizeModel(gltf2.scene || gltf2.scenes[0], gltf2.animations)); }
                 catch (e2) { reject(e2); }
               }, function (err2) { buf = null; reject(err2 || err1); });
             }).catch(function (err2) { reject(err2 || err1); });
@@ -358,7 +363,7 @@ LVS.Character = (function () {
         window.showToast("Reading model…", 4000);
         return new Promise(function (resolve, reject) {
           new THREE.GLTFLoader().load(cleanUrl, function (gltf) {
-            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0])); }
+            try { resolve(normalizeModel(gltf.scene || gltf.scenes[0], gltf.animations)); }
             catch (e) { reject(e); }
           }, undefined, reject);
         });

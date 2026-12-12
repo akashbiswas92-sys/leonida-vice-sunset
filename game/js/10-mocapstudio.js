@@ -74,6 +74,7 @@ LVS.MoCapStudio = (function () {
       var p = LVS.State.state.player;
       if (p.customSrc && p.joints) {
         previewRig = LVS.AutoRigger.buildRiggedCharacter(p.customSrc, p.joints, p.extraBones, p.coreImpact, p.flipped, p.coreEdits);
+        previewRig.native = null;   // preview the recorded clips, not the model's own
       } else {
         previewRig = LVS.Character.createDefaultHero();
       }

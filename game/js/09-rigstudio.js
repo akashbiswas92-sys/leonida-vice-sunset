@@ -381,6 +381,7 @@ LVS.RigStudio = (function () {
       if (poseRig) { scene.remove(poseRig.root); LVS.Character.disposeObject(poseRig.root); poseRig = null; }
       if (s === 2 && srcGrp) {
         poseRig = LVS.AutoRigger.buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits);
+        poseRig.native = null;   // the studio shows the rest pose, not the model's own clips
         scene.add(poseRig.root);
         syncRestPoseUI();
       }
@@ -410,6 +411,7 @@ LVS.RigStudio = (function () {
       var list = srcMeshes();
       if (!list.length || !srcGrp) return null;
       var rig = LVS.AutoRigger.buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits);
+      rig.native = null;
       if (rig.skinnedMeshes.length !== list.length) { LVS.Character.disposeObject(rig.root); return null; }
       LVS.Animator.update(rig, "idle", 0, restPose, null);
       rig.root.updateMatrixWorld(true);

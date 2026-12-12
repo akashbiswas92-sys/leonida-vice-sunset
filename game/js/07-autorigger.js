@@ -1068,7 +1068,7 @@ LVS.AutoRigger = (function () {
       ankle: [innerR(true, 1, 0.03), innerR(false, 1, 0.03)]
     };
 
-    return {
+    var rigOut = {
       legRadii: legRadii,
       root: root, bones: bones, skeleton: skeleton, skinnedMeshes: skinnedMeshes,
       restQuats: restQuats, hipsRestY: j.hips[1], hipsRestX: j.hips[0],
@@ -1083,6 +1083,12 @@ LVS.AutoRigger = (function () {
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0
     };
+    // a model that came with its own skeleton and clips plays them on this rig
+    if (srcGrp.userData.nativeAnim && LVS.NativeAnim) {
+      try { rigOut.native = LVS.NativeAnim.bind(rigOut, srcGrp.userData.nativeAnim, j, flipped); }
+      catch (e) { if (window.console) console.warn("Native clips not bound:", e.message); }
+    }
+    return rigOut;
   }
 
   // High-contrast self-illuminated weight heatmap shader (Three.js r128 safe)

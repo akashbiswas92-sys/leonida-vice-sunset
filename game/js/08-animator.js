@@ -229,6 +229,15 @@ LVS.Animator = (function () {
     }
 
     var clip = mocapClips && mocapClips[mode];
+    // the model's own clips (js/08c-nativeanim.js) for walk, sprint, emote, idle
+    // (they win over the default player clips; 'pose' clips from fights and
+    // daily life are not touched)
+    if (rig.native && LVS.NativeAnim.apply(rig, mode, t)) {
+      var exN = rig.extraBones || [];
+      for (var en = 0; en < exN.length; en++) applyRestAndDelta(rig, (rig.nFixed || 23) + en, 0, 0, 0, restPose);
+      if (rig.skeleton) rig.skeleton.update();
+      return;
+    }
     var f = sampleClip(clip, t * ((clip && clip.speed) || 1));
     if (!f) {
       f = { hipsY: 0, spineX: 0, spineY: 0, headY: 0, uArmLX: 0, uArmLZ: 0, fArmLX: -0.15, uArmRX: 0, uArmRZ: 0, fArmRX: -0.15, thLX: 0, shLX: 0, thRX: 0, shRX: 0 };

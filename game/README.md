@@ -479,6 +479,29 @@ now has 16 more bones, built automatically on top of the 13 core bones:
 - **Mocap clips:** a clip can drive these channels directly with `handL`,
   `fingL`, `thumbL`, `footLX` and `toesLX`, and the same names with R.
 
+## Models with their own animations
+
+A model that arrives with its own skeleton and clips (for example a
+Mixamo-rigged GLB, such as Anya's) plays those clips in the game. The
+game still builds its own rig on the body, so clothes, daily-life poses,
+fights, talking faces and the Rig Studio all keep working; each frame, every
+game bone (fingers and thumbs included) copies how the matching bone in the
+model's own skeleton has turned.
+
+| Game mode | Clip used (first name that matches) |
+|---|---|
+| idle | Idle, Breathing, Alert, Standing |
+| walk | Walking_Woman, then any Walk |
+| sprint | Run, Sprint, Jog |
+| emote (E) | Dance, Wave, Cheer |
+
+Anything else (sitting, sleeping, fighting, jumping) uses the game's own
+poses. The hips keep the clip's bounce and sway but not its forward travel,
+so the character stays where the game moves it. The Rig Studio and MoCap
+studio previews ignore these clips, so they still show the rest pose and your
+recorded clips. Anya's clips: Walking_Woman (walk), Running (sprint), Alert
+(idle) and All_Night_Dance (emote).
+
 ## Rig Studio and MoCap studio controls
 
 - Outfit / Edit / Minds float only on the game screen; they no longer cover
