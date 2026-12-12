@@ -122,10 +122,10 @@ LVS.Animator = (function () {
   /* Like applyRestAndDelta, but the delta is a turn of ang about axis ax
      (given in the bone's unrotated frame, i.e. rig space at bind). */
   var _ax = null, _qa = null;
-  function applyRestAxis(rig, idx, ax, ang, restPose) {
-    if (!ax) { applyRestAndDelta(rig, idx, 0, 0, 0, restPose); return; }
+  function applyRestAxis(rig, idx, ax, ang, restPose, pre) {
     applyRestAndDelta(rig, idx, 0, 0, 0, restPose);
-    var b = rig.bones[idx]; if (!b || !ang) return;
+    if (pre) twist(rig, idx, pre, 0.5);   // palm turn first, so the curl follows the turned hand
+    var b = rig.bones[idx]; if (!b || !ang || !ax) return;
     if (!_ax) { _ax = new THREE.Vector3(); _qa = new THREE.Quaternion(); }
     _qa.setFromAxisAngle(_ax.set(ax[0], ax[1], ax[2]), ang);
     b.quaternion.multiply(_qa);
@@ -136,17 +136,26 @@ LVS.Animator = (function () {
      pitch so soles stay near flat; toes bend back at push-off. A clip frame
      may set any of: handL, handR (wrist flex), fingL, fingR, thumbL, thumbR,
      footLX, footRX, toesLX, toesRX (radians). */
+  // turn bone idx by a share of a palm twist {a: axis in rig space, ang}
+  function twist(rig, idx, tw, share) {
+    var b = rig.bones[idx]; if (!b || !tw) return;
+    if (!_ax) { _ax = new THREE.Vector3(); _qa = new THREE.Quaternion(); }
+    _qa.setFromAxisAngle(_ax.set(tw.a[0], tw.a[1], tw.a[2]), tw.ang * share);
+    b.quaternion.multiply(_qa);
+  }
   function poseHandsFeet(rig, f, t, mode, restPose) {
     var dL = rig.detail && rig.detail.L.hand, dR = rig.detail && rig.detail.R.hand;
     var fist = mode === "sprint" ? 1.2 : (mode === "emote" ? 0.1 : (mode === "walk" ? 0.4 : 0.3));
     var breathe = Math.sin(t * 1.3) * 0.03;
     var pick = function (k, d) { return f[k] !== undefined ? f[k] : d; };
     var fingL = pick("fingL", fist + breathe), fingR = pick("fingR", fist - breathe);
-    applyRestAxis(rig, 13, dL && dL.curl, pick("handL", 0.12), restPose);
-    applyRestAxis(rig, 14, dR && dR.curl, pick("handR", 0.12), restPose);
-    applyRestAxis(rig, 15, dL && dL.curl, fingL, restPose);
+    // skeleton-placed knuckles sit further back in the palm: close them a bit more
+    var kg = rig.nativeWeights ? 1.2 : 1, kg2 = rig.nativeWeights ? 1.5 : 1.25, kg3 = rig.nativeWeights ? 1.05 : 0.85;
+    applyRestAxis(rig, 13, dL && dL.curl, pick("handL", 0.12), restPose, rig.palmTwist && rig.palmTwist.L);
+    applyRestAxis(rig, 14, dR && dR.curl, pick("handR", 0.12), restPose, rig.palmTwist && rig.palmTwist.R);
+    applyRestAxis(rig, 15, dL && dL.curl, fingL * kg, restPose);
     applyRestAxis(rig, 16, dL && dL.thumbCurl, pick("thumbL", fist * 0.5), restPose);
-    applyRestAxis(rig, 17, dR && dR.curl, fingR, restPose);
+    applyRestAxis(rig, 17, dR && dR.curl, fingR * kg, restPose);
     applyRestAxis(rig, 18, dR && dR.thumbCurl, pick("thumbR", fist * 0.5), restPose);
     // thumbs that know where a fist puts them (models with their own
     // skeleton) turn across the fingers instead
@@ -160,13 +169,18 @@ LVS.Animator = (function () {
     // middle and end finger joints follow the knuckles, so a curl closes a fist
     if (rig.bones.length > 28 && (rig.nFixed || 0) >= 29) {
       var thL = pick("thumbL", fist * 0.5), thR = pick("thumbR", fist * 0.5);
-      applyRestAxis(rig, 23, dL && dL.curl, fingL * 1.25, restPose);
-      applyRestAxis(rig, 24, dL && dL.curl, fingL * 0.85, restPose);
+      applyRestAxis(rig, 23, dL && dL.curl, fingL * kg2, restPose);
+      applyRestAxis(rig, 24, dL && dL.curl, fingL * kg3, restPose);
       applyRestAxis(rig, 25, dL && dL.thumbCurl, thL * 0.9, restPose);
-      applyRestAxis(rig, 26, dR && dR.curl, fingR * 1.25, restPose);
-      applyRestAxis(rig, 27, dR && dR.curl, fingR * 0.85, restPose);
+      applyRestAxis(rig, 26, dR && dR.curl, fingR * kg2, restPose);
+      applyRestAxis(rig, 27, dR && dR.curl, fingR * kg3, restPose);
       applyRestAxis(rig, 28, dR && dR.thumbCurl, thR * 0.9, restPose);
     }
+    // the other fingers' own joints (models with their own skeleton)
+    if (rig.natFingers) rig.natFingers.forEach(function (fj) {
+      var L = fj.S === "L", d = L ? dL : dR, amt = L ? fingL : fingR;
+      applyRestAxis(rig, fj.idx, d && d.curl, amt * (fj.seg === 1 ? kg : fj.seg === 2 ? kg2 : kg3), restPose);
+    });
   }
 
   function applyClipFrame(rig, f, t, mode, restPose) {
@@ -194,6 +208,7 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 6, 0, 0, clavR, restPose);
     applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, 0, dropR + (f.uArmRZ || 0), restPose);
     applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, 0, 0, restPose);
+    if (rig.palmTwist) { twist(rig, 5, rig.palmTwist.L, 0.5); twist(rig, 8, rig.palmTwist.R, 0.5); }
     // models built in a wide A-stance: bring the feet under the hips, like the
     // arm drop above. Only clearly wide stances (> ~9° per leg) are touched,
     // so ordinary models, the bundled hero included, keep their own stance

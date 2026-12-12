@@ -120,6 +120,9 @@ LVS.NativeAnim = (function () {
       if (ni !== undefined) map[k] = ni;
     });
     if (map[0] === undefined || map[4] === undefined || map[9] === undefined) return null;
+    var order = [];
+    for (var oi = 0; oi < rig.bones.length && oi < (rig.nFixed || 29); oi++) order.push(oi);
+    (rig.natFingers || []).forEach(function (f) { var ni2 = byName[f.name]; if (ni2 !== undefined) { map[f.idx] = ni2; order.push(f.idx); } });
     var parentIdx = rig.bones.map(function (b) { return rig.bones.indexOf(b.parent); });
     // the rig's bind orientation of each bone, in rig space
     var bindW = rig.bones.map(function () { return new THREE.Quaternion(); });
@@ -141,7 +144,23 @@ LVS.NativeAnim = (function () {
       sample(na, c, 0, buf); var a = buf.hips; sample(na, c, c.duration, buf); var e = buf.hips;
       drift[c.name] = a && e ? [a, e] : null;
     });
-    return { na: na, map: map, parentIdx: parentIdx, bindW: bindW, modes: modes, buf: buf, drift: drift, flipped: !!flipped,
+    // palms that face forward in the model's own rest pose: the game's own
+    // poses turn them down (half in the forearm, half at the wrist), so
+    // arms hang with palms in and punches land palm down
+    if (rig.detail && j && j.elbL) {
+      var tw = {};
+      ["L", "R"].forEach(function (S) {
+        var hp = rig.detail[S] && rig.detail[S].hand && rig.detail[S].hand.palm, e = j["elb" + S], w = j["wrs" + S];
+        if (!hp || !e || !w) return;
+        var a = new THREE.Vector3(w[0] - e[0], w[1] - e[1], w[2] - e[2]).normalize();
+        var p = new THREE.Vector3(hp[0], hp[1], hp[2]), dn = new THREE.Vector3(0, -1, 0);
+        p.addScaledVector(a, -p.dot(a)).normalize(); dn.addScaledVector(a, -dn.dot(a)).normalize();
+        var ang = Math.atan2(new THREE.Vector3().crossVectors(p, dn).dot(a), p.dot(dn));
+        if (Math.abs(ang) > 0.35) tw[S] = { a: [a.x, a.y, a.z], ang: ang };
+      });
+      rig.palmTwist = tw;
+    }
+    return { order: order, na: na, map: map, parentIdx: parentIdx, bindW: bindW, modes: modes, buf: buf, drift: drift, flipped: !!flipped,
       hips0: rig.bones[0].position.clone(), tgt: rig.bones.map(function () { return new THREE.Quaternion(); }),
       clipNames: na.clips.map(function (c) { return c.name; }) };
   }
@@ -155,8 +174,8 @@ LVS.NativeAnim = (function () {
     var T = clip.duration, tt = ((t % T) + T) % T;
     sample(nv.na, clip, tt, nv.buf);
     var B = nv.na.bones, wq = nv.buf.wq, map = nv.map, tgt = nv.tgt, bones = rig.bones;
-    for (var k = 0; k < bones.length && k < (rig.nFixed || 29); k++) {
-      var ni = map[k];
+    for (var oi = 0; oi < nv.order.length; oi++) {
+      var k = nv.order[oi], ni = map[k];
       if (ni === undefined) {   // follows its parent as at bind
         var pk = nv.parentIdx[k];
         _D.copy(pk >= 0 ? tgt[pk] : _q.identity()).multiply(_inv.copy(nv.bindW[pk >= 0 ? pk : k]).invert());
@@ -257,8 +276,7 @@ LVS.NativeAnim = (function () {
     [/^@HandThumb1$/, 16, 18], [/^@HandThumb[234]$/, 25, 28],
     [/^@UpLeg$/, 9, 11], [/^@Leg$/, 10, 12], [/^@Foot$/, 19, 20], [/^@(ToeBase|Toe_End|ToeEnd)$/, 21, 22]
   ];
-  function boneMap(na) {
-    if (na._gmap) return na._gmap;
+  function boneMap(na, extra) {
     var sd = sides(na, false), out = [];
     na.bones.forEach(function (r, i) {
       var nm = r.name, g = -1;
@@ -268,16 +286,17 @@ LVS.NativeAnim = (function () {
         if (nm.indexOf(sd.L) === 0 && e[0].test("@" + nm.slice(sd.L.length))) g = e[1];
         else if (nm.indexOf(sd.R) === 0 && e[0].test("@" + nm.slice(sd.R.length))) g = e[2];
       }
+      if (extra && extra[nm] !== undefined) g = extra[nm];
       out[i] = g;
     });
     // anything else follows its nearest mapped parent
     out.forEach(function (g, i) { var p = na.bones[i].parent; while (out[i] < 0 && p >= 0) { if (out[p] >= 0) out[i] = out[p]; p = na.bones[p].parent; } if (out[i] < 0) out[i] = 0; });
-    return (na._gmap = out);
+    return out;
   }
-  function weightsFor(na, meshNo, nV) {
+  function weightsFor(na, meshNo, nV, extra) {
     var mw = na.meshW && na.meshW[meshNo];
     if (!mw || mw.n !== nV) return null;
-    var map = boneMap(na), I = new Float32Array(nV * 4), W = new Float32Array(nV * 4), acc = {};
+    var map = boneMap(na, extra), I = new Float32Array(nV * 4), W = new Float32Array(nV * 4), acc = {};
     for (var v = 0; v < nV; v++) {
       acc = {};
       for (var q = 0; q < 4; q++) {
@@ -292,5 +311,5 @@ LVS.NativeAnim = (function () {
     return { i: I, w: W };
   }
 
-  return { capture: capture, bind: bind, apply: apply, MAP: MAP, joints: joints, detailFrom: detailFrom, weightsFor: weightsFor };
+  return { sideNames: sides, pointOf: at, capture: capture, bind: bind, apply: apply, MAP: MAP, joints: joints, detailFrom: detailFrom, weightsFor: weightsFor };
 })();

@@ -439,7 +439,9 @@ blood.
 **Animation:** the fight poses are clips for the animator, like the daily
 life poses. The arms are aimed in body space afterwards (elbow forward,
 forearm up to the chin for the guard), so the guard, punches and block
-look right on every rig, including models rigged from a T-pose.
+look right on every rig, including models rigged from a T-pose. The forearm
+and fist are also turned so the palm faces the right way: in towards the face
+on guard and block, and down (knuckles forward) when a punch lands.
 
 ## Hands, fingers and feet
 
@@ -504,6 +506,12 @@ The model's own skeleton also sets up the game rig:
   (all four fingers onto the finger bones, neck and head onto the head), so
   the whole head and neck turn together and the shoulders keep their shape.
   Painting in the Rig Studio does not change these weights.
+- **Fingers:** the index, ring and little fingers get their own three joints
+  each (on top of the fixed finger bones, which the middle finger uses), so
+  every finger bends where it really bends.
+- **Palms:** if the model's rest pose has the palms facing forward, the
+  game's own poses turn them to face down (half in the forearm, half at the
+  wrist), so arms hang with palms in. The model's own clips are unchanged.
 - **Fists:** the curl axes come from the skeleton (knuckle line and palm
   side), and the thumb turns across the fingers, so a fist closes properly.
 

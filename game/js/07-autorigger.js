@@ -885,6 +885,28 @@ LVS.AutoRigger = (function () {
       mkBone("extra_" + idx, eb.root, bones[pIdx]);
     });
 
+    // a model with its own skeleton: the index, ring and little fingers get
+    // their own joints too (after the extras), so each finger bends where it
+    // really bends; the middle finger uses the fixed finger bones
+    var natFingers = [], natMap = {};
+    if (NA && j.native) {
+      var nsd = LVS.NativeAnim.sideNames(NA, flipped);
+      ["L", "R"].forEach(function (S) {
+        ["Index", "Ring", "Pinky"].forEach(function (fg) {
+          var par = bones[S === "L" ? 13 : 14];
+          for (var sg = 1; sg <= 3; sg++) {
+            var nm = nsd[S] + "Hand" + fg + sg, pt = LVS.NativeAnim.pointOf(NA, nm, flipped);
+            if (!pt) break;
+            var nb2 = mkBone("fing_" + S + fg + sg, pt, par);
+            var gi = bones.length - 1;
+            natFingers.push({ idx: gi, S: S, seg: sg, name: nm }); natMap[nm] = gi;
+            if (sg === 3) natMap[nsd[S] + "Hand" + fg + "4"] = gi;
+            par = nb2;
+          }
+        });
+      });
+    }
+
     root.add(bHips);
     root.updateMatrixWorld(true);
     var skeleton = new THREE.Skeleton(bones);
@@ -902,7 +924,7 @@ LVS.AutoRigger = (function () {
 
       var pos = geo.attributes.position, nV = pos.count;
       // the model's own skin weights, moved onto the game's bones
-      var nw = NA && j.native ? LVS.NativeAnim.weightsFor(NA, meshNo, nV, j) : null;
+      var nw = NA && j.native ? LVS.NativeAnim.weightsFor(NA, meshNo, nV, natMap) : null;
       if (nw) {
         usedNative = true;
         if (ebList.length) {
@@ -920,6 +942,9 @@ LVS.AutoRigger = (function () {
         }
       }
       if (nw) {
+        // the per-finger bones belong to the forearm, like the fixed finger bones
+        var bc = {}; natFingers.forEach(function (f) { bc[f.idx] = f.S === "L" ? 5 : 8; });
+        geo.userData.boneCore = bc;
         geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(nw.i, 4));
         geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(nw.w, 4));
         var matsN = Array.isArray(o.material)
@@ -1052,6 +1077,7 @@ LVS.AutoRigger = (function () {
     // about the shoulder against a map of the body's sideways extent.
     function armHangLimit(L) {
       var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5, 13, 15, 16, 23, 24, 25] : [7, 8, 14, 17, 18, 26, 27, 28], othB = L ? [7, 8, 14, 17, 18, 26, 27, 28] : [4, 5, 13, 15, 16, 23, 24, 25];
+      natFingers.forEach(function (f) { ((f.S === "L") === L ? armB : othB).push(f.idx); });
       var Y0 = -0.2, Z0 = -0.6, CS = 0.01, NY = 240, NZ = 120;
       var ext = new Float32Array(NY * NZ).fill(-1e9), arm = [];
       skinnedMeshes.forEach(function (sm) {
@@ -1116,7 +1142,8 @@ LVS.AutoRigger = (function () {
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
       armHangL: armHangL, armHangR: armHangR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
-      extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0, nativeWeights: usedNative
+      extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0, nativeWeights: usedNative,
+      natFingers: usedNative ? natFingers : null
     };
     // a model that came with its own skeleton and clips plays them on this rig
     if (srcGrp.userData.nativeAnim && LVS.NativeAnim) {

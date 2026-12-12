@@ -58,10 +58,12 @@ LVS.Fight = (function () {
      after the animator has posed everything else. Bending a forearm by angle
      only works for rigs whose arms hang in the bind pose; aiming works for all. */
   var DIR = {
-    guard: { u: [0.3, -0.6, 0.75], f: [-0.35, 0.85, 0.4] },
-    block: { u: [0.15, -0.3, 0.95], f: [-0.4, 0.92, 0.05] },
-    punch: { u: [-0.06, 0.1, 1], f: [-0.06, 0.12, 1] },
-    hook: { u: [0.7, 0.05, 0.7], f: [-0.85, 0.12, 0.5] },
+    // u: upper arm, f: forearm, n: which way the palm faces (body space, x
+    // for the left arm; mirrored for the right)
+    guard: { u: [0.3, -0.6, 0.75], f: [-0.35, 0.85, 0.4], n: [-1, 0, -0.45] },
+    block: { u: [0.15, -0.3, 0.95], f: [-0.4, 0.92, 0.05], n: [-0.25, 0, -1] },
+    punch: { u: [-0.06, 0.1, 1], f: [-0.06, 0.12, 1], n: [0, -1, 0] },
+    hook: { u: [0.7, 0.05, 0.7], f: [-0.85, 0.12, 0.5], n: [0, -1, 0] },
     hang: null
   };
   function armsFor(name, t, dur, hitAt) {
@@ -94,6 +96,7 @@ LVS.Fight = (function () {
     var inv = _rq.clone(); inv = inv.invert ? inv.invert() : inv.inverse();
     var hips = new THREE.Vector3(); bn[0].getWorldPosition(hips);
     [["L", 4, 5, 13], ["R", 7, 8, 14]].forEach(function (a) {
+      if (!rig.restQuats) return;
       var sp = spec[a[0]], up = bn[a[1]], fo = bn[a[2]], hand = bn[a[3]];
       if (!up || !fo || !hand) return;
       up.getWorldPosition(_c); _c.sub(hips).applyQuaternion(inv);
@@ -102,8 +105,44 @@ LVS.Fight = (function () {
       _c.set(s * (g.u[0] + (d.u[0] - g.u[0]) * w), g.u[1] + (d.u[1] - g.u[1]) * w, g.u[2] + (d.u[2] - g.u[2]) * w).normalize().applyQuaternion(_rq);
       aimBone(up, fo, _c.clone());
       _c.set(s * (g.f[0] + (d.f[0] - g.f[0]) * w), g.f[1] + (d.f[1] - g.f[1]) * w, g.f[2] + (d.f[2] - g.f[2]) * w).normalize().applyQuaternion(_rq);
-      aimBone(fo, hand, _c.clone());
+      var fDir = _c.clone();
+      aimBone(fo, hand, fDir);
+      // turn the forearm half way and the fist the whole way so the palm
+      // faces n: knuckles forward and palm down at full reach
+      var S = s > 0 ? "L" : "R", nW = new THREE.Vector3(s * (g.n[0] + (d.n[0] - g.n[0]) * w), g.n[1] + (d.n[1] - g.n[1]) * w, g.n[2] + (d.n[2] - g.n[2]) * w).normalize().applyQuaternion(_rq);
+      var knuck = bn[S === "L" ? 15 : 17];
+      if (rig.detail && rig.detail[S] && rig.detail[S].hand.palm) {
+        rollTo(fo, fDir, palmLocal(rig, a[2], S), nW, 0.5);
+        hand.quaternion.copy(rig.restQuats[a[3]]); hand.updateMatrixWorld(true);
+        if (knuck) aimBone(hand, knuck, fDir);
+        rollTo(hand, fDir, palmLocal(rig, a[3], S), nW, 1);
+      }
     });
+  }
+  // the palm's direction in bone k's own frame, from the rig's bind pose
+  function palmLocal(rig, k, S) {
+    var c = rig._palmLoc || (rig._palmLoc = {}), key = k + S;
+    if (c[key]) return c[key];
+    var q = new THREE.Quaternion(), chain = [], b = rig.bones[k];
+    while (b && rig.bones.indexOf(b) >= 0) { chain.unshift(rig.bones.indexOf(b)); b = b.parent; }
+    chain.forEach(function (i) { q.multiply(rig.restQuats[i]); });
+    var p = rig.detail[S].hand.palm;
+    return (c[key] = new THREE.Vector3(p[0], p[1], p[2]).applyQuaternion(q.invert ? q.invert() : q.inverse()));
+  }
+  // turn bone b about axisW (world) so its palm direction comes to nW (frac of the way)
+  var _rw, _rp, _rn, _rx, _rr;
+  function rollTo(b, axisW, pLocal, nW, frac) {
+    if (!_rw) { _rw = new THREE.Quaternion(); _rp = new THREE.Vector3(); _rn = new THREE.Vector3(); _rx = new THREE.Vector3(); _rr = new THREE.Quaternion(); }
+    b.getWorldQuaternion(_rw);
+    _rp.copy(pLocal).applyQuaternion(_rw); _rp.addScaledVector(axisW, -_rp.dot(axisW));
+    _rn.copy(nW).addScaledVector(axisW, -nW.dot(axisW));
+    if (_rp.lengthSq() < 1e-6 || _rn.lengthSq() < 1e-6) return;
+    _rp.normalize(); _rn.normalize();
+    var ang = Math.atan2(_rx.crossVectors(_rp, _rn).dot(axisW), _rp.dot(_rn));
+    _rw.premultiply(_rr.setFromAxisAngle(axisW, ang * frac));
+    b.parent.getWorldQuaternion(_rr);
+    b.quaternion.copy(_rr.invert ? _rr.invert() : _rr.inverse()).multiply(_rw);
+    b.updateMatrixWorld(true);
   }
   var MOVES = [
     { name: "jab", dur: 0.36, hitAt: 0.14, dmg: 9, range: 1.2 },
