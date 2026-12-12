@@ -154,15 +154,27 @@ LVS.Cast = (function () {
       if (!(p.customSrc && p.rig && !p.rig.isProcedural && p.joints && st.peds)) return;
       clearInterval(wait);
       makeButton();
+      DEFS.forEach(function (def) { status[def.id] = "waiting"; });
       DEFS.reduce(function (chain, def) {
-        return chain.then(function () { return load(def); }).catch(function (e) {
-          if (window.console) console.warn("Cast: " + def.name + " failed to load:", e && e.message ? e.message : e);
-        });
+        return chain.then(function () { return tryLoad(def); });
       }, Promise.resolve()).then(loadSaved).then(function () {
         var want = localStorage.getItem("lvs-active-char");
         if (want && want !== "hero" && recs[want] && recs[want].ped) playAs(want, true);
       });
     }, 500);
+  }
+
+  // each built-in cast member's state, shown in the panel until she arrives
+  var status = {};
+  function tryLoad(def) {
+    status[def.id] = "loading"; renderPanel();
+    return load(def).then(function () { delete status[def.id]; renderPanel(); }).catch(function (e) {
+      var tg = e && e.target, msg = e && e.message ? e.message
+        : tg && tg.status ? "download failed (HTTP " + tg.status + ")" : "download failed (network)";
+      status[def.id] = "failed: " + msg.slice(0, 60);
+      if (window.console) console.warn("Cast: " + def.name + " failed to load:", msg);
+      renderPanel();
+    });
   }
 
   /* Swap who the player controls. */
@@ -216,6 +228,7 @@ LVS.Cast = (function () {
   }
 
   /* ---- UI: floating "👥 Cast" button and panel (game screen only) ---- */
+  var panelTimer = 0;
   function makeButton() {
     if (btn) return;
     btn = document.createElement("button");
@@ -233,12 +246,18 @@ LVS.Cast = (function () {
           var b = e.target.closest("[data-c]"); if (!b) return;
           if (b.dataset.c === "close") { panel.style.display = "none"; return; }
           if (b.dataset.c === "add") { addFromPanel(); return; }
+          if (b.dataset.retry) { var dd = DEFS.filter(function (x) { return x.id === b.dataset.retry; })[0]; if (dd) tryLoad(dd); return; }
           if (b.dataset.rm) { if (confirm("Remove " + recs[b.dataset.rm].name + " from the city?")) removeCharacter(b.dataset.rm); return; }
           if (playAs(b.dataset.c)) panel.style.display = "none";
         });
       }
       panel.style.display = panel.style.display === "none" ? "block" : "none";
       renderPanel();
+      // distances and loading progress stay current while the panel is open
+      if (!panelTimer) panelTimer = setInterval(function () {
+        if (!panel || panel.style.display === "none") { clearInterval(panelTimer); panelTimer = 0; return; }
+        renderPanel();
+      }, 1000);
     };
     LVS.State.sideButton(btn, 3);
   }
@@ -258,7 +277,14 @@ LVS.Cast = (function () {
             '<button type="button" data-c="' + id + '" style="padding:6px 12px;border-radius:14px;border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d);color:#fff;font:600 12px system-ui;cursor:pointer">Play</button></span>') +
         '</div>';
     });
-    if (order.length < DEFS.length + 1) h += '<div style="opacity:.6;font-size:11px;margin-top:6px">Loading the rest of the cast…</div>';
+    DEFS.forEach(function (def) {
+      var stt = status[def.id]; if (!stt || recs[def.id]) return;
+      var failed = stt.indexOf("failed") === 0;
+      h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">' +
+        '<span><b>' + def.name + '</b> <span style="opacity:.6;font-size:11px">' + (failed ? "⚠ couldn't load" : stt === "loading" ? "⏳ loading…" : "waiting…") + '</span></span>' +
+        (failed ? '<button type="button" data-retry="' + def.id + '" data-c="retry" style="padding:6px 12px;border-radius:14px;border:1px solid rgba(255,255,255,.3);background:none;color:#fff;font:600 12px system-ui;cursor:pointer">Retry</button>' : '') +
+        '</div>' + (failed ? '<div style="opacity:.55;font-size:10px;margin:-2px 0 4px">' + stt.slice(8).replace(/</g, "&lt;") + '</div>' : '');
+    });
     var list = panel.querySelector("#cast-list");
     if (list) { list.innerHTML = h; var ab = panel.querySelector("[data-c=add]"); ab.disabled = busy; ab.textContent = busy ? "Rigging…" : "Swap in for the nearest NPC"; return; }
     h = '<div id="cast-list">' + h + '</div>';
