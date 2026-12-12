@@ -10,7 +10,24 @@ LVS.RigStudio = (function () {
   var LINKS = [["hips","neck"],["neck","shL"],["shL","elbL"],["elbL","wrsL"],["neck","shR"],["shR","elbR"],["elbR","wrsR"],["hips","knL"],["knL","ankL"],["hips","knR"],["knR","ankR"]];
   var MIRROR_PAIR = { shL:"shR", shR:"shL", elbL:"elbR", elbR:"elbL", wrsL:"wrsR", wrsR:"wrsL", knL:"knR", knR:"knL", ankL:"ankR", ankR:"ankL" };
   var RP_MIRROR = null; // filled from LVS.AutoRigger.ALL_MIRROR (core + hands/feet)
-  var EX0 = 23;      // first extra bone; 13-22 are hands, fingers, thumbs, feet, toes
+  var EX0 = LVS.AutoRigger.EXTRA0;   // first extra bone; 13-28 are hands, fingers, thumbs, feet, toes
+  /* The automatic hand and foot bones, shown as small markers. They are
+     measured from the mesh and the joint pins, so they move with the pins;
+     tap one to see which part of the body it moves. */
+  function lerp3(a, b, f) { return [a[0] + (b[0] - a[0]) * f, a[1] + (b[1] - a[1]) * f, a[2] + (b[2] - a[2]) * f]; }
+  var DET_DEFS = [];
+  ["L", "R"].forEach(function (S) {
+    var L = S === "L";
+    DET_DEFS.push(
+      { bone: L ? 13 : 14, lbl: S + " Hand", pt: function (d) { return lerp3(d[S].hand.w, d[S].hand.knuck, 0.5); } },
+      { bone: L ? 15 : 17, lbl: S + " Fingers", pt: function (d) { return d[S].hand.knuck; } },
+      { bone: L ? 23 : 26, pt: function (d) { return d[S].hand.k2; } },
+      { bone: L ? 24 : 27, pt: function (d) { return d[S].hand.k3; } },
+      { bone: L ? 16 : 18, lbl: S + " Thumb", pt: function (d) { return d[S].hand.thumb; } },
+      { bone: L ? 25 : 28, pt: function (d) { return d[S].hand.th2; } },
+      { bone: L ? 19 : 20, pt: function (d, j) { return lerp3(j[L ? "ankL" : "ankR"], d[S].foot.ball, 0.45); } },
+      { bone: L ? 21 : 22, lbl: S + " Toes", pt: function (d) { return d[S].foot.ball; } });
+  });
 
   function create(onSave) {
     var scene = new THREE.Scene();
@@ -143,21 +160,49 @@ LVS.RigStudio = (function () {
     function projectPins() {
       var svg = $("rig-svg"), cont = $("rig-pins");
       if (!svg || !cont) return;
-      if (step !== 1 || posing()) { svg.innerHTML = ""; cont.style.display = "none"; return; }
+      if (step !== 1) { svg.innerHTML = ""; cont.style.display = "none"; return; }
       cont.style.display = "block";
+      // in the rest pose view only the hand/foot markers show (on the posed
+      // body); the joint pins are dragged on the bind pose
+      var pv = posing();
+      cont.classList.toggle("posed", pv);
       var lines = "";
-      LINKS.forEach(function (lk) {
+      if (!pv) LINKS.forEach(function (lk) {
         var a = worldToScreen(joints[lk[0]]), b = worldToScreen(joints[lk[1]]);
         lines += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="rgba(255,255,255,0.78)" stroke-width="2.5"/>';
       });
-      extraBones.forEach(function (eb) {
+      if (!pv) extraBones.forEach(function (eb) {
         var a = worldToScreen(eb.root), b = worldToScreen(eb.tip);
         lines += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="#facc15" stroke-width="2.5" stroke-dasharray="5,4"/>';
       });
+      var dj = getDetail();
+      if (dj) {
+        var chain = function (pts) {
+          pts = pts.map(function (q) { return posedPt(q[0], q[1]); });
+          for (var ci = 1; ci < pts.length; ci++) {
+            var a = worldToScreen(pts[ci - 1]), b = worldToScreen(pts[ci]);
+            lines += '<line x1="' + a.x + '" y1="' + a.y + '" x2="' + b.x + '" y2="' + b.y + '" stroke="rgba(167,243,208,0.8)" stroke-width="1.5"/>';
+          }
+        };
+        ["L", "R"].forEach(function (S) {
+          var h = dj[S].hand, L = S === "L";
+          chain([[L ? 13 : 14, h.w], [L ? 15 : 17, h.knuck], [L ? 23 : 26, h.k2], [L ? 24 : 27, h.k3], [L ? 24 : 27, h.tip]]);
+          chain([[L ? 13 : 14, h.w], [L ? 16 : 18, h.thumb], [L ? 25 : 28, h.th2], [L ? 25 : 28, h.thTip]]);
+          chain([[L ? 19 : 20, joints[L ? "ankL" : "ankR"]], [L ? 21 : 22, dj[S].foot.ball]]);
+        });
+      }
       svg.innerHTML = lines;
 
       cont.querySelectorAll(".rig-pin").forEach(function (el) {
         var k = el.dataset.key, ei = el.dataset.ex;
+        if (el.dataset.det !== undefined) {
+          if (!dj) { el.style.display = "none"; return; }
+          el.style.display = "";
+          var dd = DET_DEFS[+el.dataset.det], dsc = worldToScreen(posedPt(dd.bone, dd.pt(dj, joints)));
+          el.style.left = dsc.x + "px"; el.style.top = dsc.y + "px";
+          el.classList.toggle("on", DET_DEFS[+el.dataset.det].bone === selBone);
+          return;
+        }
         var pt = k ? joints[k] : (el.dataset.end === "root" ? extraBones[ei].root : extraBones[ei].tip);
         if (!pt) return;
         var sc = worldToScreen(pt);
@@ -180,6 +225,18 @@ LVS.RigStudio = (function () {
         });
         cont.appendChild(el);
       });
+      DET_DEFS.forEach(function (d, di) {
+        var el = document.createElement("div");
+        el.className = "rig-pin det"; el.dataset.det = di;
+        el.title = LVS.AutoRigger.boneName(d.bone);
+        if (d.lbl) el.innerHTML = '<span class="rig-pin-lbl' + ((d.lbl[0] === "R") !== /Thumb/.test(d.lbl) ? " lbl-left" : "") + '">' + d.lbl + "</span>";
+        el.addEventListener("pointerdown", function (e) {
+          e.stopPropagation();
+          selBone = selBone === d.bone ? -1 : d.bone;
+          syncDrawerUI(); updateVisuals(); projectPins();
+        });
+        cont.appendChild(el);
+      });
       extraBones.forEach(function (eb, idx) {
         ["root", "tip"].forEach(function (end) {
           var el = document.createElement("div");
@@ -199,7 +256,8 @@ LVS.RigStudio = (function () {
 
     function updateVisuals() {
       if (step === 1 && cloneGrp) {
-        var cnt = LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts);
+        var cnt = LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts,
+          selBone >= 13 && selBone < EX0 ? getDetail() : null);
         var vb = $("bone-vcount");
         if (vb) {
           vb.textContent = selBone < 0 ? "Tap part" : (cnt.toLocaleString() + " v");
@@ -214,6 +272,29 @@ LVS.RigStudio = (function () {
       }
     }
 
+    // hand/foot bone positions follow the joint pins; re-measured when the
+    // pins settle (not on every frame of a drag)
+    var detail = null, detailSig = "", posedC = null, _pv = new THREE.Vector3();
+    // a bind-space point carried by bone b, where it stands in the posed view
+    function posedPt(b, p) {
+      if (!posing() || !posedC || !poseGrp) return p;
+      var o = b * 16, C = posedC;
+      _pv.set(C[o] * p[0] + C[o + 4] * p[1] + C[o + 8] * p[2] + C[o + 12],
+              C[o + 1] * p[0] + C[o + 5] * p[1] + C[o + 9] * p[2] + C[o + 13],
+              C[o + 2] * p[0] + C[o + 6] * p[1] + C[o + 10] * p[2] + C[o + 14]).applyMatrix4(poseGrp.matrixWorld);
+      return [_pv.x, _pv.y, _pv.z];
+    }
+    function getDetail() {
+      if (!srcGrp || !LVS.AutoRigger.detailPoints) return null;
+      if (detail && dragMode) return detail;
+      var sig = JSON.stringify(joints) + flipped;
+      if (sig !== detailSig) {
+        detailSig = sig;
+        try { detail = LVS.AutoRigger.detailPoints(srcGrp, joints, flipped); } catch (err) { detail = null; }
+      }
+      return detail;
+    }
+
     function activeIdx0() { return selBone >= 0 ? selBone : 0; }
     function syncDrawerUI() {
       var dr = $("bone-edit-drawer"); if (!dr) return;
@@ -225,6 +306,7 @@ LVS.RigStudio = (function () {
       var paintable = [];
       for (var pi = 0; pi < 13; pi++) paintable.push(pi);
       for (var pe = 0; pe < extraBones.length; pe++) paintable.push(EX0 + pe);
+      if (selBone >= 13 && selBone < EX0) paintable.push(selBone);   // a hand/foot marker was tapped
       paintable.forEach(function (i) {
         var btn = document.createElement("button");
         btn.type = "button"; btn.className = "tbtn" + (i === selBone ? " on" : "");
@@ -243,7 +325,8 @@ LVS.RigStudio = (function () {
       var tb = $("bone-tool-badge");
       if (tb) {
         tb.style.display = paintMode ? "inline-block" : "none";
-        if (paintMode) tb.textContent = (paintMode === "paint" ? "🖌 " : "🧹 ") + boneName(activeIdx0());
+        if (paintMode) tb.textContent = (selBone >= 13 && selBone < EX0) ? "auto: " + boneName(selBone) + " follows " + boneName(LVS.AutoRigger.coreOf(selBone))
+          : (paintMode === "paint" ? "🖌 " : "🧹 ") + boneName(activeIdx0());
       }
       var activeIdx = selBone >= 0 ? selBone : 0;
       var isEx = activeIdx >= EX0 && extraBones[activeIdx - EX0];
@@ -260,7 +343,7 @@ LVS.RigStudio = (function () {
         $("be-imp-val").textContent = eb.impactRadius.toFixed(3) + "m";
         $("be-sway").value = eb.sway; $("be-sway-val").textContent = Math.round(eb.sway * 100) + "%";
       } else {
-        var v = coreImpact[activeIdx] || 1.0;
+        var v = coreImpact[LVS.AutoRigger.coreOf ? LVS.AutoRigger.coreOf(activeIdx) : activeIdx] || 1.0;
         sl.min = 0.35; sl.max = 1.80; sl.step = 0.05; sl.value = v;
         $("be-imp-val").textContent = Math.round(v * 100) + "%";
       }
@@ -341,6 +424,7 @@ LVS.RigStudio = (function () {
           M.copy(sm.matrixWorld).multiply(sm.bindMatrixInverse).multiply(T).multiply(sm.bindMatrix);
           C.set(M.elements, b * 16);
         }
+        if (k === 0) posedC = C;   // to place the hand/foot markers on the posed body
         var si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array, n = pos.count;
         var P = new Float32Array(n * 3), N = new Float32Array(n * 3), pa = pos.array, na = nrm ? nrm.array : null;
         var e = new Float32Array(12);
@@ -384,7 +468,8 @@ LVS.RigStudio = (function () {
       var t0 = performance.now();
       var res = computePose(), list = srcMeshes();
       if (!res) { clearPoseGrp(); applyPoseVisibility(); return; }
-      LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts);
+      LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts,
+        selBone >= 13 && selBone < EX0 ? getDetail() : null);
       if (!poseGrp || poseGrp.children.length !== list.length) {
         clearPoseGrp();
         poseGrp = new THREE.Group(); poseGrp.name = "rig-pose-view";
@@ -775,7 +860,7 @@ LVS.RigStudio = (function () {
     function setDrawerImpact(v) {
       if (selBone < 0) selBone = 0;
       if (selBone >= EX0 && extraBones[selBone - EX0]) extraBones[selBone - EX0].impactRadius = Math.max(0.02, Math.min(0.24, v));
-      else coreImpact[selBone] = Math.max(0.35, Math.min(1.80, v));
+      else if (selBone < 13) coreImpact[selBone] = Math.max(0.35, Math.min(1.80, v));
       syncDrawerUI(); updateVisuals();
     }
     on("be-imp", "input", function (e) { setDrawerImpact(+e.target.value); });

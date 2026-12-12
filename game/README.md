@@ -444,7 +444,7 @@ look right on every rig, including models rigged from a T-pose.
 ## Hands, fingers and feet
 
 Every rigged character (the hero, Zia, Ria, Anya and any model you load)
-now has 10 more bones, built automatically on top of the 13 core bones:
+now has 16 more bones, built automatically on top of the 13 core bones:
 
 | Bone | Parent | Where it goes |
 |---|---|---|
@@ -453,21 +453,29 @@ now has 10 more bones, built automatically on top of the 13 core bones:
 | L/R Thumb | hand | the base of the thumb, found as the part of the palm that sticks out furthest, forward or up |
 | L/R Foot | shin | the ankle |
 | L/R Toes | foot | the ball of the foot, 70% of the way to the toe tip |
+| L/R Fingers 2 | Fingers | the middle finger joints, 45% along the fingers |
+| L/R Fingers 3 | Fingers 2 | the end finger joints, 75% along the fingers |
+| L/R Thumb 2 | Thumb | halfway along the thumb |
 
 - **Weights:** the forearm and shin weights are split onto these bones by
   where each vertex sits, so the painting tools still work on the core bones
   and the split follows your paint.
 - **Fingers:** the rig measures which way each palm faces, so the fingers
-  curl into the palm in any rest pose (T-pose, A-pose, or arms down). They
-  rest half-closed when idle, relax when walking and close to a fist when
-  sprinting.
+  curl into the palm in any rest pose (T-pose, A-pose, or arms down). Each
+  finger bends at three joints (knuckle, middle, end) and the thumb at two,
+  so a curl closes into a real fist instead of folding a flat paddle. The
+  hands rest slightly curled when idle and close to a fist when sprinting,
+  fighting and blocking.
 - **Feet:** the feet stay close to flat through the stride, and the toes bend
   at push-off.
-- **Rig Studio:** step 2 (Rest Pose) lists all of the new bones and mirrors
-  them left/right. Step 1 paints only the core and extra bones; the hand and
-  foot bones take their share from the forearm and shin. Extra bones are now
-  numbered from 23. Saved rigs from before this change are moved over
-  automatically.
+- **Rig Studio:** step 1 shows the hand, finger, thumb, foot and toe bones as
+  small green markers joined by thin lines (in both the bind view and the
+  Rest Pose View). They follow the joint pins and can't be dragged; tap one
+  to see which part of the body it moves. Step 1 paints only the core and
+  extra bones; the hand and foot bones take their share from the forearm and
+  shin. Step 2 (Rest Pose) lists all of the new bones and mirrors them
+  left/right. Extra bones are now numbered from 29. Saved rigs from before
+  this change are moved over automatically.
 - **Mocap clips:** a clip can drive these channels directly with `handL`,
   `fingL`, `thumbL`, `footLX` and `toesLX`, and the same names with R.
 

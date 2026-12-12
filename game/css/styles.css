@@ -220,6 +220,14 @@
     }
     .rig-pin.ex-root::after { background: #a855f7; border-color: #ffe066; }
     .rig-pin.ex-tip::after { width: 15px; height: 15px; background: #facc15; border-color: #fff; }
+    /* automatic hand/finger/thumb/foot/toe bones: small hollow markers */
+    #rig-pins.posed .rig-pin:not(.det) { display: none; }
+    .rig-pin { z-index: 2; }
+    .rig-pin.det { width: 22px; height: 22px; margin: -11px 0 0 -11px; cursor: pointer; z-index: 1; }
+    .rig-pin.det::after { width: 7px; height: 7px; background: rgba(16,10,34,0.85); border: 2px solid #a7f3d0; box-shadow: 0 1px 4px rgba(0,0,0,0.6); }
+    .rig-pin.det.on::after { background: #a7f3d0; border-color: #fff; width: 9px; height: 9px; }
+    .rig-pin.det .rig-pin-lbl { left: 16px; font-size: 8px; padding: 1px 4px; background: rgba(10,40,30,0.85); }
+    .rig-pin.det .rig-pin-lbl.lbl-left { left: auto; right: 16px; }
     .rig-pin-lbl {
       position: absolute; left: 28px; top: 50%; transform: translateY(-50%);
       background: rgba(10, 6, 22, 0.88); color: #fff; font-size: 9px; font-weight: 800;

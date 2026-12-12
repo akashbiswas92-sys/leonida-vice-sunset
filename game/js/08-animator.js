@@ -112,7 +112,7 @@ LVS.Animator = (function () {
     return out;
   }
 
-  var EXTRA0 = 23;
+  var EXTRA0 = 29;   // rigs carry their own (rig.nFixed); older rigs used 23
   /* Hands, fingers and feet (bones 13-22). Bones are built unrotated, so
      their local axes are the rig's: curling about z folds the fingers
      towards the palm whether the arm hangs or is held out (L -, R +).
@@ -153,6 +153,16 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 20, pick("footRX", -pR * 0.75), 0, 0, restPose);
     applyRestAndDelta(rig, 21, pick("toesLX", -Math.max(0, f.thLX || 0) * 0.6), 0, 0, restPose);
     applyRestAndDelta(rig, 22, pick("toesRX", -Math.max(0, f.thRX || 0) * 0.6), 0, 0, restPose);
+    // middle and end finger joints follow the knuckles, so a curl closes a fist
+    if (rig.bones.length > 28 && (rig.nFixed || 0) >= 29) {
+      var thL = pick("thumbL", fist * 0.5), thR = pick("thumbR", fist * 0.5);
+      applyRestAxis(rig, 23, dL && dL.curl, fingL * 1.1, restPose);
+      applyRestAxis(rig, 24, dL && dL.curl, fingL * 0.75, restPose);
+      applyRestAxis(rig, 25, dL && dL.thumbCurl, thL * 0.9, restPose);
+      applyRestAxis(rig, 26, dR && dR.curl, fingR * 1.1, restPose);
+      applyRestAxis(rig, 27, dR && dR.curl, fingR * 0.75, restPose);
+      applyRestAxis(rig, 28, dR && dR.thumbCurl, thR * 0.9, restPose);
+    }
   }
 
   function applyClipFrame(rig, f, t, mode, restPose) {
@@ -198,7 +208,7 @@ LVS.Animator = (function () {
     var swayAmp = (mode === "sprint" ? 0.24 : (mode === "walk" ? 0.13 : 0.04));
     for (var e = 0; e < exList.length; e++) {
       var sw = (exList[e].sway !== undefined ? exList[e].sway : 0.35) * swayAmp;
-      applyRestAndDelta(rig, EXTRA0 + e, Math.sin(t * 7 + e) * sw, Math.cos(t * 5 + e) * sw * 0.6, 0, restPose);
+      applyRestAndDelta(rig, (rig.nFixed || 23) + e, Math.sin(t * 7 + e) * sw, Math.cos(t * 5 + e) * sw * 0.6, 0, restPose);
     }
     if (rig.skeleton) rig.skeleton.update();
   }

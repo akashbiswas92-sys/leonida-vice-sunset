@@ -8,13 +8,15 @@ LVS.AutoRigger = (function () {
   ];
   var CORE_MIRROR = { 3:6, 6:3, 4:7, 7:4, 5:8, 8:5, 9:11, 11:9, 10:12, 12:10 };
   /* Detail bones (fixed, after the 13 core bones): hands, fingers, thumbs,
-     feet and toes. Their weights are split off the forearm / shin weights
+     feet and toes, then the middle and end finger joints and the thumb's
+     second joint (23-28), so the fingers can close into a fist. Their weights are split off the forearm / shin weights
      at build time, so painting stays on the 13 core bones. Extra bones
      start after them, at EXTRA0. */
-  var NCORE = 13, EXTRA0 = 23;
-  var DETAIL_NAMES = ["L Hand", "R Hand", "L Fingers", "L Thumb", "R Fingers", "R Thumb", "L Foot", "R Foot", "L Toes", "R Toes"];
-  var DETAIL_CORE = { 13: 5, 14: 8, 15: 5, 16: 5, 17: 8, 18: 8, 19: 10, 20: 12, 21: 10, 22: 12 }; // the core bone each one splits from
-  var ALL_MIRROR = Object.assign({ 13: 14, 14: 13, 15: 17, 17: 15, 16: 18, 18: 16, 19: 20, 20: 19, 21: 22, 22: 21 }, CORE_MIRROR);
+  var NCORE = 13, EXTRA0 = 29;
+  var DETAIL_NAMES = ["L Hand", "R Hand", "L Fingers", "L Thumb", "R Fingers", "R Thumb", "L Foot", "R Foot", "L Toes", "R Toes",
+    "L Fingers 2", "L Fingers 3", "L Thumb 2", "R Fingers 2", "R Fingers 3", "R Thumb 2"];
+  var DETAIL_CORE = { 13: 5, 14: 8, 15: 5, 16: 5, 17: 8, 18: 8, 19: 10, 20: 12, 21: 10, 22: 12, 23: 5, 24: 5, 25: 5, 26: 8, 27: 8, 28: 8 }; // the core bone each one splits from
+  var ALL_MIRROR = Object.assign({ 13: 14, 14: 13, 15: 17, 17: 15, 16: 18, 18: 16, 19: 20, 20: 19, 21: 22, 22: 21, 23: 26, 26: 23, 24: 27, 27: 24, 25: 28, 28: 25 }, CORE_MIRROR);
   function boneName(i) {
     if (i < NCORE) return BONE_NAMES[i];
     if (i < EXTRA0) return DETAIL_NAMES[i - NCORE];
@@ -778,8 +780,13 @@ LVS.AutoRigger = (function () {
       var cr = function (p, q) { return [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]]; };
       var nz = function (p) { var l = Math.sqrt(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) || 1; return [p[0] / l, p[1] / l, p[2] / l]; };
       var n = nz(k === 0 ? cr(a, u) : cr(u, a));
+      // finger joints: knuckles at 45% of the hand, then the middle and end
+      // joints at 45% and 75% along the fingers; the thumb bends halfway out
+      var thTip = [w[0] + a[0] * h.thS + u[0] * h.thP, w[1] + a[1] * h.thS + u[1] * h.thP, w[2] + a[2] * h.thS + u[2] * h.thP];
+      var th2 = [(th[0] + thTip[0]) / 2, (th[1] + thTip[1]) / 2, (th[2] + thTip[2]) / 2];
       out[sd[0]] = {
-        hand: { w: w, a: a, len: len, knuck: at(0.45), thumb: th, sK: len * 0.45, u: u, thP: h.thP, thS: h.thS,
+        hand: { w: w, a: a, len: len, knuck: at(0.45), k2: at(0.6975), k3: at(0.8625), tip: at(1), s2: len * 0.6975, s3: len * 0.8625,
+          thumb: th, th2: th2, thTip: thTip, sK: len * 0.45, u: u, thP: h.thP, thS: h.thS,
           palm: n, curl: nz(cr(a, n)), thumbCurl: nz(cr(u, n)) },
         foot: { ank: an.slice(), ball: [an[0] + (h.toeX - an[0]) * 0.7, h.minY + 0.025, ballZ], ballZ: ballZ, soleY: h.minY }
       };
@@ -803,8 +810,20 @@ LVS.AutoRigger = (function () {
       var hw = wv * fh, fing = hw * ff * (1 - ft), thumb = hw * ft, palm = hw - fing - thumb;
       if (wv - hw > 0.005) pairs.push([b, wv - hw]);
       if (palm > 0.005) pairs.push([L ? 13 : 14, palm]);
-      if (fing > 0.005) pairs.push([L ? 15 : 17, fing]);
-      if (thumb > 0.005) pairs.push([L ? 16 : 18, thumb]);
+      if (fing > 0.005) {
+        // knuckle / middle / end segments of the fingers
+        var f2 = smooth01(hd.s2 - 0.008, hd.s2 + 0.008, sAx), f3 = smooth01(hd.s3 - 0.007, hd.s3 + 0.007, sAx);
+        var g1 = fing * (1 - f2), g2 = fing * f2 * (1 - f3), g3 = fing * f2 * f3;
+        if (g1 > 0.005) pairs.push([L ? 15 : 17, g1]);
+        if (g2 > 0.005) pairs.push([L ? 23 : 26, g2]);
+        if (g3 > 0.005) pairs.push([L ? 24 : 27, g3]);
+      }
+      if (thumb > 0.005) {
+        var tb = hd.thumb, tt = hd.thTip, tx = tt[0] - tb[0], ty = tt[1] - tb[1], tz = tt[2] - tb[2], tl2 = tx * tx + ty * ty + tz * tz || 1;
+        var tpar = ((p.x - tb[0]) * tx + (p.y - tb[1]) * ty + (p.z - tb[2]) * tz) / tl2, t2 = smooth01(0.42, 0.58, tpar);
+        if (thumb * (1 - t2) > 0.005) pairs.push([L ? 16 : 18, thumb * (1 - t2)]);
+        if (thumb * t2 > 0.005) pairs.push([L ? 25 : 28, thumb * t2]);
+      }
       return;
     }
     var LF = b === 10, ft2 = (LF ? dj.L : dj.R).foot;
@@ -852,6 +871,9 @@ LVS.AutoRigger = (function () {
     mkBone("fingersR", dj.R.hand.knuck, bHandR); mkBone("thumbR", dj.R.hand.thumb, bHandR);
     var bFootL = mkBone("footL", j.ankL, bShinL), bFootR = mkBone("footR", j.ankR, bShinR);
     mkBone("toesL", dj.L.foot.ball, bFootL); mkBone("toesR", dj.R.foot.ball, bFootR);
+    // 23-28: middle and end finger joints, the thumb's second joint
+    var bF2L = mkBone("fingers2L", dj.L.hand.k2, bones[15]); mkBone("fingers3L", dj.L.hand.k3, bF2L); mkBone("thumb2L", dj.L.hand.th2, bones[16]);
+    var bF2R = mkBone("fingers2R", dj.R.hand.k2, bones[17]); mkBone("fingers3R", dj.R.hand.k3, bF2R); mkBone("thumb2R", dj.R.hand.th2, bones[18]);
 
     ebList.forEach(function (eb, idx) {
       var pIdx = (eb.parentBone >= 0 && eb.parentBone < EXTRA0) ? eb.parentBone : 0;
@@ -1112,7 +1134,8 @@ LVS.AutoRigger = (function () {
     out[off + 3] = Math.min(230, Math.round(105 + t * 125));
   }
 
-  function updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showAll) {
+  function updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showAll, dj) {
+    var detCore = (dj && selBone >= NCORE && selBone < EXTRA0) ? DETAIL_CORE[selBone] : -1, dPairs = [];
     var j = joints || defaultJoints(), ebList = extraBones || [], v = new THREE.Vector3(), count = 0;
     var active = (selBone >= 0 || showAll);
     cloneGrp.updateMatrixWorld(true);
@@ -1154,6 +1177,15 @@ LVS.AutoRigger = (function () {
         if (selBone >= EXTRA0 && ebList[selBone - EXTRA0]) {
           var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - EXTRA0]);
           if (ew > 0.04) { count++; extraHeatRGBA(ew, arr, off); }
+          else { arr[off + 3] = 0; }
+        } else if (detCore >= 0) {
+          // hand, finger, thumb, foot or toe bone: split its arm/leg weight
+          var dw = 0, cwv = cw.w[detCore];
+          if (cwv > 0.04) {
+            dPairs.length = 0; splitDetail(detCore, cwv, v, dj, dPairs);
+            for (var dq = 0; dq < dPairs.length; dq++) if (dPairs[dq][0] === selBone) dw += dPairs[dq][1];
+          }
+          if (dw > 0.04) { count++; coreHeatRGBA(dw, arr, off); }
           else { arr[off + 3] = 0; }
         } else if (selBone >= 0 && selBone < 13) {
           var wVal = cw.w[selBone];
@@ -1239,7 +1271,7 @@ LVS.AutoRigger = (function () {
   }
 
   return {
-    BONE_NAMES: BONE_NAMES, NCORE: NCORE, EXTRA0: EXTRA0, ALL_MIRROR: ALL_MIRROR, boneName: boneName, coreOf: coreOf, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
+    BONE_NAMES: BONE_NAMES, NCORE: NCORE, EXTRA0: EXTRA0, detailPoints: detailJoints, ALL_MIRROR: ALL_MIRROR, boneName: boneName, coreOf: coreOf, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
     computeCoreWeights: computeCoreWeights, extraBoneWeight: extraBoneWeight, applyCoreEdits: applyCoreEdits,
     storedWeights: storedWeights, jointsFromWeights: jointsFromWeights,
     buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,
