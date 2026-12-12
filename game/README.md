@@ -485,7 +485,12 @@ face, above the studio's panel, until you close it.
   - Change the iris size and colour (Auto goes back to the colour read
     from the skin), and set the eyeballs deeper or further out.
 - **Mouth:** move the lip opening left or right and up or down, widen it,
+  move the teeth and the inside of the mouth in or out, hide the teeth,
   and open the jaw to check it lines up with the lips.
+  - If a line of teeth shows when the mouth should be closed, move the
+    teeth in.
+  - The lips also stay sealed until the jaw has opened a little, so a
+    barely open mouth shows no teeth.
 - **💾 Save** keeps the settings for that model on this device; they are
   used every time it is loaded. **Undo changes** goes back to the last
   save, and **Automatic** clears the settings for what the game works out

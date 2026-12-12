@@ -676,6 +676,7 @@ LVS.Face = (function () {
     F.mcx = A.mcx + (M.dx || 0) * mm; F.seamY = A.seamY + (M.dy || 0) * mm; F.holeMW = A.holeMW * (M.w || 1);
     F.icol = T.iris ? [parseInt(T.iris.substr(1, 2), 16), parseInt(T.iris.substr(3, 2), 16), parseInt(T.iris.substr(5, 2), 16)] : A.icol;
     F.irisK = T.irisK || 1; F.eyeDepth = (T.depth || 0) * mm;
+    F.mouthDepth = ((T.mouth && T.mouth.depth) || 0) * mm; F.teethOn = !(T.mouth && T.mouth.teeth === false);
   }
   // how far a painted eye reaches across: the run of whites, iris and
   // lashes along its middle row that holds the iris
@@ -909,6 +910,7 @@ LVS.Face = (function () {
       var x = cx + (i / NX * 2 - 1) * R, z = surfAt(F, x, sy);
       zs.push(z === null ? F.mz - Math.pow((x - cx) / (F.mw * 0.5), 2) * 0.01 * s : z);
     }
+    var md = F.mouthDepth || 0;      // the Face Studio's in/out for the inside of the mouth
     var zsm = zs.map(function (z, i) { return Math.min(z, (zs[Math.max(0, i - 1)] + z + zs[Math.min(NX, i + 1)]) / 3); });
     var zc = zsm[NX / 2];
     F.inner = [];
@@ -937,19 +939,21 @@ LVS.Face = (function () {
     var cav = new THREE.SphereGeometry(1, 20, 14), CP = cav.attributes.position, cols = [];
     for (var k = 0; k < CP.count; k++) {
       var px = CP.getX(k), py = CP.getY(k), pz = CP.getZ(k);
-      CP.setXYZ(k, cx + px * hm * 1.2, sy - 0.003 * s + py * 0.0095 * s, zc - 0.021 * s + pz * 0.017 * s);
+      CP.setXYZ(k, cx + px * hm * 1.2, sy - 0.003 * s + py * 0.0095 * s, zc - 0.021 * s + pz * 0.017 * s + md);
       var dk = 0.35 + 0.65 * Math.max(0, pz);
       cols.push(0.2 * dk + 0.04, 0.05 * dk + 0.01, 0.055 * dk + 0.012);
     }
     cav.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
     var cavM = jawMesh(F, cav, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }), true);
     g.add(cavM); F.inner.push(cavM);
-    var up = jawMesh(F, band(sy + 0.0035 * s, sy - 0.0026 * s, 0.0038 * s, false), tMat(), false);
-    var lo = jawMesh(F, band(sy - 0.0098 * s, sy - 0.0032 * s, 0.0050 * s, true), tMat(), true);
-    g.add(up); g.add(lo); F.inner.push(up, lo);
+    if (F.teethOn) {
+      var up = jawMesh(F, band(sy + 0.0035 * s, sy - 0.0026 * s, Math.max(0.0015 * s, 0.0048 * s - md), false), tMat(), false);
+      var lo = jawMesh(F, band(sy - 0.0098 * s, sy - 0.0032 * s, Math.max(0.0025 * s, 0.006 * s - md), true), tMat(), true);
+      g.add(up); g.add(lo); F.inner.push(up, lo);
+    }
     // the tongue: a soft mound behind the lower teeth
     var tg = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), TP = tg.attributes.position;
-    for (var q = 0; q < TP.count; q++) TP.setXYZ(q, cx + TP.getX(q) * hm * 0.85, sy - 0.0085 * s + TP.getY(q) * 0.0042 * s, zc - 0.016 * s + TP.getZ(q) * 0.011 * s);
+    for (var q = 0; q < TP.count; q++) TP.setXYZ(q, cx + TP.getX(q) * hm * 0.85, sy - 0.0085 * s + TP.getY(q) * 0.0042 * s, zc - 0.016 * s + TP.getZ(q) * 0.011 * s + md);
     tg.computeVertexNormals();
     var tongue = jawMesh(F, tg, new THREE.MeshStandardMaterial({ color: 0x8a3a44, roughness: 0.5, metalness: 0 }), true);
     g.add(tongue); F.inner.push(tongue);
@@ -1121,7 +1125,9 @@ LVS.Face = (function () {
       if (!F.ez0) F.ez0 = F.holeU.uHEZ.value;
       F.holeU.uHEZ.value = F.dbgOff ? 1e9 : F.ez0;
       for (var hm = 0; hm < F.meshes.length; hm++) holeMat(F, F.meshes[hm]);
-      F.holeU.uHOpen.value = jaw * F.jawDropH * 0.97;
+      // the lips stay sealed until the jaw has opened a little, so a barely
+      // open mouth doesn't show a line of teeth
+      F.holeU.uHOpen.value = Math.max(0, jaw * F.jawDropH * 0.97 - 0.0012 * F.s);
       for (var im = 0; im < F.inner.length; im++) F.inner[im].morphTargetInfluences[0] = jaw;
       gaze(F, dt, want.look || null);
     }

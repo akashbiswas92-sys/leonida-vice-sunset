@@ -112,7 +112,7 @@ LVS.FaceStudio = (function () {
       body.appendChild(slider("Height", E.h || 1, 0.5, 1.8, 0.01, function (v) { setEye("h", v); }));
       body.appendChild(slider("Tilt", E.tilt || 0, -20, 20, 0.5, function (v) { setEye("tilt", v); }, function (v) { return v.toFixed(1) + "°"; }));
       body.appendChild(slider("Iris size", T.irisK || 1, 0.6, 1.5, 0.01, function (v) { T.irisK = v; changed(); }));
-      body.appendChild(slider("Eyeballs in ↔ out", T.depth || 0, -4, 4, 0.1, function (v) { T.depth = v; changed(); }, function (v) { return v.toFixed(1) + "mm"; }));
+      body.appendChild(slider("Eyeballs in ↔ out", T.depth || 0, -6, 4, 0.1, function (v) { T.depth = v; changed(); }, function (v) { return v.toFixed(1) + "mm"; }));
       var cr = el("div", "display:flex;align-items:center;gap:8px;margin:4px 0;");
       cr.appendChild(el("span", "flex:0 0 118px;opacity:.85", "Iris colour"));
       var ci = el("input"); ci.type = "color";
@@ -127,8 +127,10 @@ LVS.FaceStudio = (function () {
       body.appendChild(slider("Left ↔ right", M.dx || 0, -10, 10, 0.1, function (v) { M.dx = v; changed(); }, function (v) { return v.toFixed(1) + "mm"; }));
       body.appendChild(slider("Down ↕ up", M.dy || 0, -6, 6, 0.1, function (v) { M.dy = v; changed(); }, function (v) { return v.toFixed(1) + "mm"; }));
       body.appendChild(slider("Width", M.w || 1, 0.5, 1.6, 0.01, function (v) { M.w = v; changed(); }));
+      body.appendChild(slider("Teeth in ↔ out", M.depth || 0, -4, 3, 0.1, function (v) { M.depth = v; changed(); }, function (v) { return v.toFixed(1) + "mm"; }));
+      body.appendChild(check("Show teeth", M.teeth !== false, function (on) { M.teeth = on; changed(); }));
       body.appendChild(slider("Open to check", P.jaw, 0, 1, 0.01, function (v) { P.jaw = v; LVS.Face.preview(P); }));
-      body.appendChild(el("div", "opacity:.6", "Line the opening up with the lips' meeting line, with the mouth a little open."));
+      body.appendChild(el("div", "opacity:.6", "Line the opening up with the lips' meeting line, with the mouth a little open. If a line of teeth shows when it should be closed, move the teeth in."));
     }
     var foot = el("div", "margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px;");
     foot.appendChild(button("💾 Save", false, function () { var r = rig(); LVS.Face.saveTune(r, T); saved = clone(T); toast("Face saved for this character"); }));
