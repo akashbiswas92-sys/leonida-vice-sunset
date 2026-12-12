@@ -481,6 +481,15 @@ now has 16 more bones, built automatically on top of the 13 core bones:
 - **Mocap clips:** a clip can drive these channels directly with `handL`,
   `fingL`, `thumbL`, `footLX` and `toesLX`, and the same names with R.
 
+- **Scanned bodies with fused fingers (Zia, Ria, most AI scans):** the
+  fingers can't be told apart on the mesh, so the hand folds like a mitten.
+  The knuckle, middle and end joints sit further out (53%, 75% and 88.5%
+  of the hand) and the skin blends over a wider band at each joint. The
+  fold is a little gentler, so the fist closes round with the knuckles
+  forward instead of tearing at the fingertips. Models with painted
+  weights (the hero) and models with their own skeleton (Anya) keep their
+  own hands.
+
 ## Models with their own animations
 
 A model that arrives with its own skeleton and clips (for example a

@@ -203,6 +203,8 @@ LVS.Animator = (function () {
     var fingL = pick("fingL", fist + breathe), fingR = pick("fingR", fist - breathe);
     // skeleton-placed knuckles sit further back in the palm: close them a bit more
     var kg = rig.nativeWeights ? 1.2 : 1, kg2 = rig.nativeWeights ? 1.5 : 1.25, kg3 = rig.nativeWeights ? 1.05 : 0.85;
+    // mitten hands (scans with fused fingers): a rounder, gentler fold
+    if (!rig.nativeWeights && dL && dL.soft) { kg = 1.05; kg2 = 1.05; kg3 = 0.6; }
     applyRestAxis(rig, 13, dL && dL.curl, pick("handL", 0.12), restPose, rig.palmTwist && rig.palmTwist.L);
     applyRestAxis(rig, 14, dR && dR.curl, pick("handR", 0.12), restPose, rig.palmTwist && rig.palmTwist.R);
     applyRestAxis(rig, 15, dL && dL.curl, fingL * kg, restPose);

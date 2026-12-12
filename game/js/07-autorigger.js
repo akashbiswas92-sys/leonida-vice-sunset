@@ -695,6 +695,11 @@ LVS.AutoRigger = (function () {
      of the way from ankle to toe, at the sole. */
   function detailJoints(srcGrp, j, flipped) {
     var out = { L: {}, R: {} }, v = new THREE.Vector3(), HAND = 0.175;
+    // scans without painted weights (fingers usually fused into one lump)
+    // fold the hand like a mitten: knuckles further out, softer blends
+    var soft = true;
+    srcGrp.traverse(function (o) { if (o.isMesh && o.geometry && o.geometry.attributes._lvsw0) soft = false; });
+    var FK = soft ? [0.53, 0.75, 0.885] : [0.45, 0.6975, 0.8625];
     var sides = [["L", j.elbL, j.wrsL, j.ankL, [j.shL[0] * 0.52, j.hips[1], j.hips[2]], j.knL],
                  ["R", j.elbR, j.wrsR, j.ankR, [j.shR[0] * 0.52, j.hips[1], j.hips[2]], j.knR]];
     var H = sides.map(function (sd) {
@@ -785,8 +790,8 @@ LVS.AutoRigger = (function () {
       var thTip = [w[0] + a[0] * h.thS + u[0] * h.thP, w[1] + a[1] * h.thS + u[1] * h.thP, w[2] + a[2] * h.thS + u[2] * h.thP];
       var th2 = [(th[0] + thTip[0]) / 2, (th[1] + thTip[1]) / 2, (th[2] + thTip[2]) / 2];
       out[sd[0]] = {
-        hand: { w: w, a: a, len: len, knuck: at(0.45), k2: at(0.6975), k3: at(0.8625), tip: at(1), s2: len * 0.6975, s3: len * 0.8625,
-          thumb: th, th2: th2, thTip: thTip, sK: len * 0.45, u: u, thP: h.thP, thS: h.thS,
+        hand: { w: w, a: a, len: len, knuck: at(FK[0]), k2: at(FK[1]), k3: at(FK[2]), tip: at(1), s2: len * FK[1], s3: len * FK[2],
+          thumb: th, th2: th2, thTip: thTip, sK: len * FK[0], u: u, thP: h.thP, thS: h.thS, soft: soft,
           palm: n, curl: nz(cr(a, n)), thumbCurl: nz(cr(u, n)) },
         foot: { ank: an.slice(), ball: [an[0] + (h.toeX - an[0]) * 0.7, h.minY + 0.025, ballZ], ballZ: ballZ, soleY: h.minY }
       };
@@ -802,7 +807,8 @@ LVS.AutoRigger = (function () {
       var dx = p.x - hd.w[0], dy = p.y - hd.w[1], dz = p.z - hd.w[2], sAx = dx * a[0] + dy * a[1] + dz * a[2];
       var fh = smooth01(-0.02, 0.015, sAx);                 // past the wrist: hand
       if (fh <= 0.001) { pairs.push([b, wv]); return; }
-      var ff = smooth01(hd.sK - 0.015, hd.sK + 0.015, sAx);  // past the knuckles: fingers
+      var bl = hd.soft ? 1.6 : 1;                            // blend width (mitten hands: wider)
+      var ff = smooth01(hd.sK - 0.015 * bl, hd.sK + 0.015 * bl, sAx);  // past the knuckles: fingers
       // towards the thumb, past the palm's edge and short of the thumb tip: thumb
       var u = hd.u, fu = (dx - a[0] * sAx) * u[0] + (dy - a[1] * sAx) * u[1] + (dz - a[2] * sAx) * u[2];
       var lo = Math.max(0.022, hd.thP * 0.42);
@@ -812,7 +818,7 @@ LVS.AutoRigger = (function () {
       if (palm > 0.005) pairs.push([L ? 13 : 14, palm]);
       if (fing > 0.005) {
         // knuckle / middle / end segments of the fingers
-        var f2 = smooth01(hd.s2 - 0.008, hd.s2 + 0.008, sAx), f3 = smooth01(hd.s3 - 0.007, hd.s3 + 0.007, sAx);
+        var f2 = smooth01(hd.s2 - 0.008 * bl, hd.s2 + 0.008 * bl, sAx), f3 = smooth01(hd.s3 - 0.007 * bl, hd.s3 + 0.007 * bl, sAx);
         var g1 = fing * (1 - f2), g2 = fing * f2 * (1 - f3), g3 = fing * f2 * f3;
         if (g1 > 0.005) pairs.push([L ? 15 : 17, g1]);
         if (g2 > 0.005) pairs.push([L ? 23 : 26, g2]);
