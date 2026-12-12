@@ -501,11 +501,16 @@ LVS.Population = (function () {
     if (!pill) {
       pill = document.createElement("div");
       pill.id = "clock-pill";
-      pill.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1999;background:rgba(27,30,39,0.8);" +
-        "color:#fff;border-radius:14px;padding:5px 12px;font:600 13px system-ui;pointer-events:none;";
-      document.body.appendChild(pill);
+      // in the HUD's top row, before the money, so it never covers it on a narrow screen
+      var row = document.querySelector("#hud-top .hud-row");
+      if (row) { pill.className = "pill-stat"; pill.style.color = "#fff"; row.insertBefore(pill, row.firstChild); }
+      else {
+        pill.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1999;background:rgba(27,30,39,0.8);" +
+          "color:#fff;border-radius:14px;padding:5px 12px;font:600 13px system-ui;pointer-events:none;";
+        document.body.appendChild(pill);
+      }
     }
-    pill.style.display = st.appMode === "game" ? "block" : "none";
+    pill.style.display = st.appMode === "game" ? "" : "none";
     var h = hourNow();
     pill.textContent = (h < 6 || h >= 20 ? "🌙 " : "☀️ ") + clockText() + " · Day " + clock.day + (clock.speed > 1 ? " · ×" + clock.speed : "");
   }

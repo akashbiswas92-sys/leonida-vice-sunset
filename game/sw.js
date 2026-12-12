@@ -4,7 +4,7 @@
      background so a new deploy is picked up on the next visit.
    - Pages and scripts (html/js/css): network first, cache as fallback, so
      code updates are never stuck behind an old copy. */
-var CACHE = "lvs-cache-v1";
+var CACHE = "lvs-cache-v2";
 var CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)\//;
 
 self.addEventListener("install", function () { self.skipWaiting(); });
@@ -41,7 +41,10 @@ self.addEventListener("fetch", function (e) {
       return net;
     }));
   } else if (sameOrigin) {
-    e.respondWith(fetch(req).then(function (res) { return put(req, res); })
+    // "no-cache": always ask the server (a cheap check when nothing changed), never
+    // the browser's own 10-minute copy, so every file comes from the same deploy
+    var fresh = req.mode === "navigate" ? fetch(req.url, { cache: "no-cache", credentials: "same-origin" }) : fetch(req, { cache: "no-cache" });
+    e.respondWith(fresh.then(function (res) { return put(req, res); })
       .catch(function () { return caches.match(req); }));
   }
 });
