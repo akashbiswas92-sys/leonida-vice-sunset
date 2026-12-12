@@ -421,6 +421,7 @@ LVS.Main = (function () {
     var ix = (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) + st.joyX;
     var iz = (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) + st.joyY;
     var mag = Math.min(1, Math.hypot(ix, iz));
+    if (st.fightLock) mag = 0; else if (st.blocking) mag = Math.min(mag, 0.35);   // js/06f-fight.js
     var sprint = st.sprinting || st.keys["ShiftLeft"] || st.keys["ShiftRight"];
     var spd = mag > 0.08 ? (sprint ? 8.8 : 4.4) * mag : 0;
 
@@ -466,7 +467,11 @@ LVS.Main = (function () {
         hr.current = tgt;
       }
       hr.mixer.update(dt);
-    } else if (p.rig) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+    } else if (p.rig) {
+      var fa = LVS.Fight && LVS.Fight.playerAnim(mode);    // punches, guard, block, knocked down
+      if (fa) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
+      else LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+    }
   }
 
   function updateCamera() {

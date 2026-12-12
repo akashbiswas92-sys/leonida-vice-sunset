@@ -196,10 +196,10 @@ LVS.Talk = (function () {
     if (!st) return;
     if (!qa) { qa = new THREE.Quaternion(); ea = new THREE.Euler(); V = new THREE.Vector3(); V2 = new THREE.Vector3(); }
     // --- where to look
-    var tgt = null, lying = !!(R.lie && R.state === "stay");
+    var tgt = null, lying = !!(R.lie && R.state === "stay") || (R.ctlLie || 0) > 0.5;
     var p = st.player;
     if (!lying && !R.bathing) {
-      if (R.talk) tgt = [p.x, p.y + 1.58, p.z];
+      if (R.talk || (R.ctl && R.ctl.mode === "fight")) tgt = [p.x, p.y + 1.58, p.z];
       else if (R.lookAt && R.lookUntil > now() && R.lookAt.root) {
         var O = R.lookAt; tgt = [O.x, O.y + headH(O), O.z];
       } else if (d2 < 12 && !p.inVehicle && R.state === "stay") tgt = [p.x, p.y + 1.58, p.z];
@@ -461,7 +461,7 @@ LVS.Talk = (function () {
     if (!opts.length && grown.length >= 2) opts.push([[grown[0], "Kya haal hai?"], [grown[1], "All fine. And you?"]]);
     return opts.length ? rnd(opts) : null;
   }
-  function busy(R) { return R.talk || R.convo || (R.lie && R.state === "stay") || R.bathing; }
+  function busy(R) { return R.ctl || R.talk || R.convo || (R.lie && R.state === "stay") || R.bathing; }
   function scan() {
     var p = st.player, near = [];
     P.residents().forEach(function (R) {
@@ -563,7 +563,7 @@ LVS.Talk = (function () {
     if (p.inVehicle || convo) return null;
     var best = null, bd = 2.4;
     P.residents().forEach(function (R) {
-      if (!R.root || !R.root.visible || (R.lie && R.state === "stay") || R.bathing) return;
+      if (!R.root || !R.root.visible || (R.lie && R.state === "stay") || R.bathing || R.ctl) return;
       var d = Math.hypot(R.x - p.x, R.z - p.z);
       if (d < bd) { bd = d; best = R; }
     });
@@ -782,6 +782,7 @@ LVS.Talk = (function () {
     });
   }
 
-  return { init: init, update: update, face: face, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
+  function shout(R, text) { var d = say(R, text, false); bubble(R, text, d + 0.6); }
+  return { init: init, update: update, face: face, shout: shout, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
     _measure: measure, _convo: function () { return convo; }, _lines: function () { return lines; }, _groups: function () { return groups; } };
 })();

@@ -850,7 +850,7 @@ LVS.Population = (function () {
       var R = residents[i];
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
       // --- the schedule: change what they're doing when the clock says so
-      if (think && !R.talk) {
+      if (think && !R.talk && !R.ctl) {
         var want = wanted(R, h);
         if (want !== R.act) {
           var busy = (want === "bath" || want === "wash") && R.family.home.building.bathBy && R.family.home.building.bathBy !== R;
@@ -858,11 +858,12 @@ LVS.Population = (function () {
           else if (R.act !== "idle") begin(R, "idle", false);
         }
       }
-      if (R.talk) {                      // talking with you: stop, and turn to you unless seated
+      if (R.ctl) R.vx = R.vz = 0;          // in a fight (js/06f-fight.js) moves them itself
+      else if (R.talk) {                      // talking with you: stop, and turn to you unless seated
         R.vx = R.vz = 0;
         if (!R.seatH && !R.lie) R.face = Math.atan2(px - R.x, pz - R.z);
       }
-      if (R.state === "stay" && !R.talk) {
+      if (R.state === "stay" && !R.talk && !R.ctl) {
         R.vx = R.vz = 0;
         if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
         if (R.timer > 0) {
@@ -875,7 +876,7 @@ LVS.Population = (function () {
           }
         }
       }
-      if (R.state === "walk" && !R.talk) {
+      if (R.state === "walk" && !R.talk && !R.ctl) {
         var tgt = R.path[0];
         if (!tgt) arrive(R);
         else {
@@ -901,7 +902,7 @@ LVS.Population = (function () {
         var dy = R.face - R.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         R.yaw += dy * Math.min(1, dt * 7);
       }
-      if (think || R.state === "walk") R.inside = LVS.City.buildingAt(R.x, R.z);
+      if (think || R.state === "walk" || R.ctlMove) R.inside = LVS.City.buildingAt(R.x, R.z);
       // --- draw
       if (!R.root) continue;
       var vis = d2 < 8100;
@@ -910,8 +911,8 @@ LVS.Population = (function () {
         var ex = Math.max(bb.minX - px, 0, px - bb.maxX), ez = Math.max(bb.minZ - pz, 0, pz - bb.maxZ);
         vis = ex * ex + ez * ez < 16;
       }
-      var lying = !!(R.lie && R.state === "stay");
-      R.y = PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0);
+      var lying = !!(R.lie && R.state === "stay"), kl = R.ctl ? (R.ctlLie || 0) : 0;   // kl: knocked down
+      R.y = PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0.12 * kl);
       if (vis) { sph.center.set(R.x, R.y + 0.9, R.z); vis = frustum.intersectsSphere(sph); }
       var bare = !!(R.bathing && R.bare), draw = bare ? R.bare : R.rig;
       R.root.visible = vis && !bare;
@@ -920,24 +921,26 @@ LVS.Population = (function () {
       if (!vis) continue;
       draw.root.rotation.order = "YXZ";
       draw.root.position.set(R.x, R.y, R.z);
-      draw.root.rotation.set(lying ? -Math.PI / 2 : 0, R.yaw, 0);
-      var moving = R.state === "walk" && (R.vx || R.vz);
-      var spd = moving ? (R.act === "play" ? R.speed * 1.6 : R.speed) : 0;
+      draw.root.rotation.set(lying ? -Math.PI / 2 : -Math.PI / 2 * kl, R.yaw, 0);
+      var moving = R.ctl ? !!R.ctlMove : (R.state === "walk" && (R.vx || R.vz));
+      var spd = moving ? (R.ctl ? R.ctlSpeed : (R.act === "play" ? R.speed * 1.6 : R.speed)) : 0;
       R.animT += dt * (moving ? Math.max(0.6, Math.min(1.6, spd / 1.3)) : 1);
       var every = d2 < 625 ? 1 : (d2 < 2500 ? 2 : 4);
       if ((frame + i) % every === 0) {
-        var clips = null;
-        if (!moving && R.state === "stay" && R.pose && !(R.talk && !R.seatH)) {
+        var clips = null, at = R.animT;
+        if (R.ctl) { clips = R.ctlClip || null; if (clips) at = R.ctlT; }
+        else if (!moving && R.state === "stay" && R.pose && !(R.talk && !R.seatH)) {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
         }
-        LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), R.animT, kinds[R.kind].restPose, clips);
+        LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), at, kinds[R.kind].restPose, clips);
         if (LVS.Talk && d2 < 625) LVS.Talk.face(R, draw, dt, d2);     // blinking, talking, looking (js/06e-talk.js)
       }
       var sh = d2 < 900;
       if (sh !== R.shadow) { R.shadow = sh; R.meshes.forEach(function (m) { m.castShadow = sh; }); }
     }
     if (LVS.Talk) LVS.Talk.update(dt);
+    if (LVS.Fight) LVS.Fight.update(dt);
     panelT -= dt;
     if (panel && panel.style.display !== "none" && panelT <= 0) { panelT = 1; renderPanel(); }
   }
@@ -1032,11 +1035,12 @@ LVS.Population = (function () {
         queue.sort(function (a, b) { return Math.hypot(a.x - st.player.x, a.z - st.player.z) - Math.hypot(b.x - st.player.x, b.z - st.player.z); });
         ready = true;
         if (LVS.Talk) LVS.Talk.init(st, LVS.Population);
+        if (LVS.Fight) LVS.Fight.init(st, LVS.Population);
         makeButton();
       });
     }, 500);
   }
 
   return { init: init, update: update, residents: function () { return residents; }, families: function () { return families; },
-    clock: clock, _begin: begin, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
+    clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

@@ -46,6 +46,7 @@ js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
 js/06d-population.js  The people of the district: families, jobs, clock, daily schedules, poses
 js/06e-talk.js        faces (blinking, talking, looking) and speech: conversations, talking to you, voices
+js/06f-fight.js       hand-to-hand fighting: combos, block, health, reactions, police
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -398,7 +399,47 @@ for men, women, children and elders. **🔊 Voices** in the 🏘 People
 panel switches between conversations with you only (the default),
 everyone near you, and off.
 
-Still to come: fighting.
+## Fighting (`js/06f-fight.js`)
+
+Hand-to-hand fights with the people of the city, with no weapons and no
+blood.
+
+**You:**
+- **Punch:** Q, or the 👊 PUNCH button. Pressing again within half a
+  second chains a combo: jab, cross, hook, then a kick. You turn to
+  face whoever is in front of you.
+- **Block:** hold C, or 🛡 BLOCK. Hits from the front do a fifth of the
+  damage, and you move slowly while guarding.
+- **Health:** the bar under the minimap. It refills once nobody has hit
+  you for six seconds, and the screen edges flash red when you're hit.
+- **Knocked out:** you wake up at City Hospital (₹100 bill). If the police
+  put you down, you wake up at the police station with a ₹250 fine. Your
+  wanted level is cleared either way.
+
+**How people react:**
+- **Adults** fight back or run away shouting for help, depending on how
+  brave they are. Fighters close in, hold a guard and throw jabs,
+  crosses and the odd kick.
+- **Elders** always get away.
+- **Family** members nearby step in to defend them ("Hey! Leave Nisha
+  alone!"). Bystanders shout, keep away, and now and then one stands up
+  to you.
+- **Children** are never part of a fight. Punches pass them by, and they
+  run away from any fight nearby.
+- **Knocked out:** people lie dazed for a few seconds, get up and leave,
+  then go back to their day. A health bar shows over anyone you're
+  fighting.
+- **Police:** hitting people raises your wanted level, and knocking someone
+  out raises it again. On-duty officers from the police station run to
+  stop you. They are tougher and hit harder, and the wanted level doesn't
+  cool down while a fight is going on.
+- **Street pedestrians** stagger, run away and can be knocked over, but
+  they don't fight back.
+
+**Animation:** the fight poses are clips for the animator, like the daily
+life poses. The arms are aimed in body space afterwards (elbow forward,
+forearm up to the chin for the guard), so the guard, punches and block
+look right on every rig, including models rigged from a T-pose.
 
 ## Hands, fingers and feet
 
