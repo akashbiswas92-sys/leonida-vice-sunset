@@ -45,6 +45,7 @@ js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
 js/06d-population.js  The people of the district: families, jobs, clock, daily schedules, poses
+js/06e-talk.js        faces (blinking, talking, looking) and speech: conversations, talking to you, voices
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -354,7 +355,50 @@ game minute, so a day lasts 24 minutes. A new game starts at 07:20.
   frosted screen on their smooth base body, with running water. Children
   only wash up at the basin, fully dressed.
 
-Still to come: faces and speech, and fighting.
+## Faces and speech (`js/06e-talk.js`)
+
+**Faces:** every resident's face comes alive when you are close.
+- **Blinking:** eyelids close every few seconds, and stay shut while
+  they sleep.
+- **Talking:** the mouth opens and closes as they speak.
+- **Looking:** heads (and a little of the upper body) turn to whoever is
+  speaking, or to you when you walk up.
+- **How it fits:** the eyes, lips and eyelid skin colour are found on each
+  body by reading its own mesh and skin texture. The face parts are small
+  meshes on the head bone, so no new assets are needed.
+
+**Everyday conversations:** people near you talk to each other in speech
+bubbles, about whatever they are doing.
+- **At home:** dinner-table talk ("Eat properly, beta. No leaving the
+  vegetables."), arguments over the remote, the cook in the kitchen,
+  homework help, bedtime.
+- **Out and about:** customers and shopkeepers (each shop has its own
+  lines), shopkeepers calling out to you, the teacher and the class,
+  friends in the park, children playing, visitors and hosts.
+- People in a conversation look at whoever is speaking.
+
+**Talking to people:** walk up to anyone and press **T** (or tap
+**💬 Talk**). The camera moves in close and you can ask:
+- **How are you?** The answer depends on what they are doing and the time.
+- **What are you doing?** Their current activity, and what they will do
+  next and when ("At 2:30 pm I'll go to the park.").
+- **Tell me about your family:** each family member and where they are
+  right now, live from the simulation.
+- **Where is…?** Directions to the hospital, school, police station,
+  park or any shop: the distance along the footpaths and which way to
+  turn from where you are facing.
+- **What do you sell?** (shopkeepers at work).
+
+Number keys pick an answer; walking away, Esc or T ends the conversation.
+Sleeping and bathing people can't be talked to.
+
+**Voices:** lines are spoken by the browser's speech synthesiser. It uses
+an Indian English voice when the device has one, with a different pitch
+for men, women, children and elders. **🔊 Voices** in the 🏘 People
+panel switches between conversations with you only (the default),
+everyone near you, and off.
+
+Still to come: fighting.
 
 ## Hands, fingers and feet
 

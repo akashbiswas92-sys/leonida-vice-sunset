@@ -471,6 +471,7 @@ LVS.Main = (function () {
 
   function updateCamera() {
     var st = LVS.State.state, p = st.player;
+    if (st.camHook && st.camHook(st.camera)) return;   // a conversation close-up (js/06e-talk.js)
     var tx = p.inVehicle ? p.inVehicle.mesh.position.x : p.x;
     var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
     var ty = (p.inVehicle ? 1.4 : p.y + 1.45);

@@ -845,7 +845,7 @@ LVS.Population = (function () {
       var R = residents[i];
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
       // --- the schedule: change what they're doing when the clock says so
-      if (think) {
+      if (think && !R.talk) {
         var want = wanted(R, h);
         if (want !== R.act) {
           var busy = (want === "bath" || want === "wash") && R.family.home.building.bathBy && R.family.home.building.bathBy !== R;
@@ -853,7 +853,11 @@ LVS.Population = (function () {
           else if (R.act !== "idle") begin(R, "idle", false);
         }
       }
-      if (R.state === "stay") {
+      if (R.talk) {                      // talking with you: stop, and turn to you unless seated
+        R.vx = R.vz = 0;
+        if (!R.seatH && !R.lie) R.face = Math.atan2(px - R.x, pz - R.z);
+      }
+      if (R.state === "stay" && !R.talk) {
         R.vx = R.vz = 0;
         if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
         if (R.timer > 0) {
@@ -866,7 +870,7 @@ LVS.Population = (function () {
           }
         }
       }
-      if (R.state === "walk") {
+      if (R.state === "walk" && !R.talk) {
         var tgt = R.path[0];
         if (!tgt) arrive(R);
         else {
@@ -918,15 +922,17 @@ LVS.Population = (function () {
       var every = d2 < 625 ? 1 : (d2 < 2500 ? 2 : 4);
       if ((frame + i) % every === 0) {
         var clips = null;
-        if (!moving && R.state === "stay" && R.pose) {
+        if (!moving && R.state === "stay" && R.pose && !(R.talk && !R.seatH)) {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
         }
         LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), R.animT, kinds[R.kind].restPose, clips);
+        if (LVS.Talk && d2 < 625) LVS.Talk.face(R, draw, dt, d2);     // blinking, talking, looking (js/06e-talk.js)
       }
       var sh = d2 < 900;
       if (sh !== R.shadow) { R.shadow = sh; R.meshes.forEach(function (m) { m.castShadow = sh; }); }
     }
+    if (LVS.Talk) LVS.Talk.update(dt);
     panelT -= dt;
     if (panel && panel.style.display !== "none" && panelT <= 0) { panelT = 1; renderPanel(); }
   }
@@ -948,6 +954,7 @@ LVS.Population = (function () {
         panel.addEventListener("click", function (e) {
           var b = e.target.closest("[data-c]"); if (!b) return;
           if (b.dataset.c === "close") panel.style.display = "none";
+          if (b.dataset.c === "voices" && LVS.Talk) { LVS.Talk.cycleVoices(); panelT = 0; renderPanel(); }
           if (b.dataset.c === "speed") { clock.speed = +b.dataset.v; panelT = 0; renderPanel(); clockPill(); }
         });
       }
@@ -968,6 +975,8 @@ LVS.Population = (function () {
         return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:3px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;' +
           'padding:2px 7px;color:#fff;background:' + (clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
       }).join('') + '</div>' +
+      (LVS.Talk ? '<div style="margin-bottom:8px"><button type="button" data-c="voices" style="border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;padding:2px 9px;color:#fff;background:rgba(255,255,255,.08)">' +
+        LVS.Talk.voiceLabel() + '</button> <span style="opacity:.6">· walk up to anyone and press T to talk</span></div>' : '') +
       '<div style="opacity:.75;margin-bottom:8px">' + residents.length + ' residents in ' + families.length + ' families · ' + home + ' at home · ' + work + ' at work · ' + out + ' out</div>';
     families.forEach(function (f) {
       var d = Math.round(Math.hypot(f.home.x - p.x, f.home.z - p.z));
@@ -1017,6 +1026,7 @@ LVS.Population = (function () {
         // closest people first
         queue.sort(function (a, b) { return Math.hypot(a.x - st.player.x, a.z - st.player.z) - Math.hypot(b.x - st.player.x, b.z - st.player.z); });
         ready = true;
+        if (LVS.Talk) LVS.Talk.init(st, LVS.Population);
         makeButton();
       });
     }, 500);
