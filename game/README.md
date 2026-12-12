@@ -426,6 +426,33 @@ Happy, Sad, Angry, Surprised, Pain and Neutral. The choice is remembered.
 **Cast members in the city** blink and smile now and then when you are
 close.
 
+**Real eyes and mouths on scanned characters:** Zia, Ria, Anya and
+imported scans have their eyes and lips painted on. The game cuts real
+openings into them:
+- **Eyes:** the skin is opened inside each painted eye, a little inside its
+  lashes. Behind it sits an eyeball with an iris in the colour of the
+  painted one, in a dark socket.
+  - The opening is centred on the whole painted eye (whites and iris), so
+    a scan painted looking sideways still gets eyes that look straight.
+  - The eyeballs sit just behind the skin, so no white shows outside the
+    opening.
+- **Eye movement:**
+  - The eyes glance around on their own.
+  - In a face close-up they look at the camera.
+  - In a conversation they look at the person you are talking to.
+  - Cast members look at you when you are close and in front of them.
+- **Mouth:** the lips part along their painted seam as the jaw drops,
+  showing upper and lower teeth, a tongue and a dark inside. The lower
+  teeth and tongue move with the jaw, and the corners stay closed.
+- **Speech:** your character's lips move when you pick something to say in
+  a conversation, in syllables with short pauses.
+- **Rigid face:** the front of the face follows the head alone, so the
+  eyeballs and mouth stay lined up behind their openings when the neck
+  bends.
+
+The hero has real eyes already and is unchanged. Scans without a readable
+skin texture keep the earlier painted eyelids and mouth.
+
 **Face close-up:** tap or click any person (yourself, a cast member or a
 resident) and the camera glides in to their face.
 - **Look around:** drag to circle round the face; the mouse wheel zooms in

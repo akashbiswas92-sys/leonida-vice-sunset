@@ -12,6 +12,9 @@
      that belongs to the head bone, on the front of the face.
    - Eyelids for blinking and a dark mouth opening are small meshes on the
      head bone, as on the residents (js/06e-talk.js).
+   - Scans with painted eyes and lips get real openings instead: the skin
+     is cut inside each eye and between the lips, with eyeballs that look
+     around, a socket, and teeth and a tongue that move with the jaw.
 
    The player's face follows what is going on (fighting, being hit, dancing,
    running, talking, low health) unless a mood is picked with 🙂 Face or X.
@@ -159,7 +162,12 @@ LVS.Face = (function () {
         }
       }
     }
-    F.mouthY = mouthY; F.mw = mw; F.mz = surfZ(cx, mouthY, 0.005 * s);
+    F.mouthY = mouthY; F.mw = mw;
+    // the lips' depth from all the skin there (on some scans the lips follow
+    // the neck more than the head)
+    var Pm = body.geometry.attributes.position, mzz = -1e9;
+    for (var im = 0; im < Pm.count; im++) if (Math.abs(Pm.getX(im) - cx) < 0.005 * s && Math.abs(Pm.getY(im) - mouthY) < 0.005 * s && Pm.getZ(im) > mzz && Pm.getZ(im) < nose[2]) mzz = Pm.getZ(im);
+    F.mz = mzz > nose[2] - 0.06 * s ? mzz : surfZ(cx, mouthY, 0.005 * s);
     F.chinY = nose[1] - 0.072 * s;
     F.pivot = [cx, mouthY + 0.012 * s, nose[2] - 0.09 * s];
     // eyelid colour: the skin just above each eye
@@ -188,7 +196,7 @@ LVS.Face = (function () {
         if (F.lid.convertSRGBToLinear) F.lid.convertSRGBToLinear();
       }
     }
-    F.meshes = meshes; F.body = body;
+    F.meshes = meshes; F.body = body; F._read = read0; F.mapCol = mapOf(body);
     return F;
   }
 
@@ -288,7 +296,15 @@ LVS.Face = (function () {
     function add(c, r, d, k) { var g = gauss(x, y, z, c, r) * (k === undefined ? 1 : k); if (g > 0) { out[0] += d[0] * g; out[1] += d[1] * g; out[2] += d[2] * g; } }
     if (ch === "jaw") {
       // everything under the lips turns down about the jaw hinge
-      var t = smooth01(my + 0.002 * s, my - 0.007 * s, y) * Math.exp(-Math.pow((x - cx) / (0.055 * s), 2)) * smooth01(F.chinY - 0.035 * s, F.chinY - 0.005 * s, y);
+      var t;
+      if (F.holes) {
+        // a real opening: the lower lip moves as one piece, the seam between
+        // the lips (where the skin is cut) takes the stretch; the corners
+        // stay soft and closed
+        var sy = F.seamY, wd = 0.0018 * s + 0.007 * s * smooth01(F.holeMW * 0.8, F.holeMW * 1.35, Math.abs(x - cx));
+        t = smooth01(sy + 0.0006 * s, sy + 0.0006 * s - wd, y);
+      } else t = smooth01(my + 0.002 * s, my - 0.007 * s, y);
+      t = t * Math.exp(-Math.pow((x - cx) / (0.055 * s), 2)) * smooth01(F.chinY - 0.035 * s, F.chinY - 0.005 * s, y);
       if (t > 0 && z > F.pivot[2]) {
         var a = 0.24 * t, dy = y - F.pivot[1], dz = z - F.pivot[2];
         var ny = dy * Math.cos(a) - dz * Math.sin(a), nz = dy * Math.sin(a) + dz * Math.cos(a);
@@ -412,7 +428,7 @@ LVS.Face = (function () {
   function surfaceLid(F, side) {
     var g = F.body.geometry, P = g.attributes.position, N = g.attributes.normal, idx = g.index ? g.index.array : null, s = F.s;
     var e = side > 0 ? F.eyeL : F.eyeR, ex = e[0], hwE = 0.022 * s, half = 0.0095 * s;
-    var OL = eyeOutline(F, side, ex, hwE, e[1], half);
+    var OL = (F.eyeOL && F.eyeOL[side]) || eyeOutline(F, side, ex, hwE, e[1], half);
     if (!OL) return null;
     var bot = e[1] - half, top = e[1] + half;
     var zMin = e[2] - 0.006 * s, pos = [], nrm = [], si = [], sw = [], tc = idx ? idx.length / 3 : P.count / 3, off = 0.0012 * s;
@@ -459,6 +475,419 @@ LVS.Face = (function () {
     F.body.parent.add(m); m.bind(F.body.skeleton, F.body.bindMatrix);
     return m;
   }
+  /* ---------- real eyes and an inner mouth for scans ----------
+     Scans have their eyes and lips painted on. The skin is cut open inside
+     each painted eye and between the lips (the body material drops those
+     pixels), and behind the cuts sit eyeballs that look around, a dark
+     socket, and a mouth with teeth and a tongue that move with the jaw. */
+  // the front of the face as a list of triangles, to find the skin's depth
+  function faceTris(F) {
+    var g = F.body.geometry, P = g.attributes.position, idx = g.index ? g.index.array : null, s = F.s, out = [];
+    var tc = idx ? idx.length / 3 : P.count / 3, zMin = F.nose[2] - 0.08 * s, y0 = F.chinY - 0.03 * s, y1 = F.browY + 0.04 * s;
+    var inZ = function (v) { return P.getZ(v) > zMin && P.getY(v) > y0 && P.getY(v) < y1 && Math.abs(P.getX(v) - F.cx) < 0.085 * s; };
+    for (var t = 0; t < tc; t++) {
+      var a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      if (!(inZ(a) || inZ(b) || inZ(c))) continue;
+      out.push(P.getX(a), P.getY(a), P.getZ(a), P.getX(b), P.getY(b), P.getZ(b), P.getX(c), P.getY(c), P.getZ(c));
+    }
+    return new Float32Array(out);
+  }
+  // the skin's depth seen straight on at (x, y): the most forward triangle there
+  function surfAt(F, x, y) {
+    var T = F.tris, best = -1e9;
+    for (var i = 0; i < T.length; i += 9) {
+      var x0 = T[i], y0 = T[i + 1], x1 = T[i + 3], y1 = T[i + 4], x2 = T[i + 6], y2 = T[i + 7];
+      if ((x < x0 && x < x1 && x < x2) || (x > x0 && x > x1 && x > x2) || (y < y0 && y < y1 && y < y2) || (y > y0 && y > y1 && y > y2)) continue;
+      var d = (y1 - y2) * (x0 - x2) + (x2 - x1) * (y0 - y2);
+      if (Math.abs(d) < 1e-14) continue;
+      var l0 = ((y1 - y2) * (x - x2) + (x2 - x1) * (y - y2)) / d, l1 = ((y2 - y0) * (x - x2) + (x0 - x2) * (y - y2)) / d, l2 = 1 - l0 - l1;
+      if (l0 < -1e-5 || l1 < -1e-5 || l2 < -1e-5) continue;
+      var z = l0 * T[i + 2] + l1 * T[i + 5] + l2 * T[i + 8];
+      if (z > best) best = z;
+    }
+    return best > -1e8 ? best : null;
+  }
+  // the line where the lips meet: the darkest row of the painted mouth
+  function lipSeam(F) {
+    var g = F.body.geometry, P = g.attributes.position, uv = g.attributes.uv, idx = g.index ? g.index.array : null, s = F.s, read = F._read;
+    if (!uv || !read) return F.mouthY;
+    var y0 = F.mouthY - 0.009 * s, B = 0.0005 * s, nb = 36, sum = new Float32Array(nb), cnt = new Float32Array(nb), hx = F.mw * 0.3;
+    var tc = idx ? idx.length / 3 : P.count / 3, sd = 12345;
+    var rand = function () { sd = (sd * 16807) % 2147483647; return sd / 2147483647; };   // the same answer every time
+    for (var t = 0; t < tc; t++) {
+      var a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      if (Math.abs(P.getY(a) - F.mouthY) > 0.015 * s || Math.abs(P.getX(a) - F.cx) > F.mw || P.getZ(a) < F.mz - 0.015 * s) continue;
+      for (var k = 0; k < 10; k++) {
+        var r1 = rand(), r2 = rand(); if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; } var r0 = 1 - r1 - r2;
+        var x = P.getX(a) * r0 + P.getX(b) * r1 + P.getX(c) * r2, y = P.getY(a) * r0 + P.getY(b) * r1 + P.getY(c) * r2, z = P.getZ(a) * r0 + P.getZ(b) * r1 + P.getZ(c) * r2;
+        if (Math.abs(x - F.cx) > hx || z < F.mz - 0.01 * s) continue;
+        var bi = Math.floor((y - y0) / B); if (bi < 0 || bi >= nb) continue;
+        var col = read(uv.getX(a) * r0 + uv.getX(b) * r1 + uv.getX(c) * r2, uv.getY(a) * r0 + uv.getY(b) * r1 + uv.getY(c) * r2);
+        sum[bi] += 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2]; cnt[bi]++;
+      }
+    }
+    var best = F.mouthY, bv = 1e9;
+    for (var i = 1; i < nb - 1; i++) {
+      var n = cnt[i - 1] + cnt[i] + cnt[i + 1]; if (n < 6) continue;
+      var y2 = y0 + (i + 0.5) * B, v = (sum[i - 1] + sum[i] + sum[i + 1]) / n + 18 * Math.abs(y2 - F.mouthY) / (0.009 * s);
+      if (v < bv) { bv = v; best = y2; }
+    }
+    return best;
+  }
+  // the front of the face follows the head bone alone, so the eyeballs and
+  // the mouth inside stay exactly behind their openings as the neck bends
+  function rigidFace(F) {
+    var s = F.s, z0 = F.nose[2] - 0.07 * s;
+    F.meshes.forEach(function (m) {
+      var g = m.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
+      if (SW._lvsRigid) return; SW._lvsRigid = true;
+      var si = SI.array, sw = SW.array;
+      for (var i = 0; i < P.count; i++) {
+        var x = P.getX(i), y = P.getY(i), z = P.getZ(i);
+        var t = smooth01(F.chinY - 0.03 * s, F.chinY + 0.005 * s, y) * smooth01(0.085 * s, 0.065 * s, Math.abs(x - F.cx)) * smooth01(z0, z0 + 0.015 * s, z);
+        if (t <= 0) continue;
+        var o = i * 4, slot = -1, mn = 0, tot = 0;
+        for (var c = 0; c < 4; c++) { sw[o + c] *= (1 - t); if (si[o + c] === 2) slot = c; }
+        if (slot < 0) { mn = 1e9; for (var c2 = 0; c2 < 4; c2++) if (sw[o + c2] < mn) { mn = sw[o + c2]; slot = c2; } si[o + slot] = 2; sw[o + slot] = 0; }
+        sw[o + slot] += t;
+        for (var c3 = 0; c3 < 4; c3++) tot += sw[o + c3];
+        if (tot > 0) for (var c4 = 0; c4 < 4; c4++) sw[o + c4] /= tot;
+      }
+      SI.needsUpdate = true; SW.needsUpdate = true;
+    });
+  }
+  // decide whether this face gets real openings, and get them ready
+  function prepHoles(F) {
+    if (!F.surfLids || !F._read || !F._dark || !F._dark.pts) return;
+    var s = F.s, OL = {};
+    [1, -1].forEach(function (sd) { var e = sd > 0 ? F.eyeL : F.eyeR; OL[sd] = eyeOutline(F, sd, e[0], 0.022 * s, e[1], 0.0095 * s); });
+    F.eyeOL = OL;
+    var ok = function (o) { var w = o && o.xR - o.xL; return o && w > 0.014 * s && w < 0.06 * s && o.hU + o.hL > 0.004 * s; };
+    if (!ok(OL[1]) || !ok(OL[-1])) return;
+    // the painted outlines pick up lashes, liner and shadow, so the cut is
+    // made to a person's proportions instead: centred on the iris, the same
+    // size for both eyes, mirrored tilt, the heights kept within bounds
+    var cl = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+    var wd = cl(Math.min(OL[1].xR - OL[1].xL, OL[-1].xR - OL[-1].xL), 0.024 * s, 0.031 * s);
+    var hU = cl((OL[1].hU + OL[-1].hU) / 2, 0.0042 * s, 0.0062 * s), hL = cl((OL[1].hL + OL[-1].hL) / 2, 0.0034 * s, 0.0052 * s);
+    var tilt = cl((OL[1].slope - OL[-1].slope) / 2, -0.15, 0.2);
+    [1, -1].forEach(function (sd) {
+      var e = sd > 0 ? F.eyeL : F.eyeR, o = OL[sd], mid = (o.xL + o.xR) / 2, sp = eyeSpan(F, sd, e);
+      // the middle of the painted eye (whites and iris together: a painted
+      // eye may look to one side), else the iris
+      var x = sp ? F.cx + sd * (sp[0] + sp[1]) / 2 : (Math.abs(mid - e[0]) < 0.004 * s ? (mid + e[0]) / 2 : e[0]);
+      e[0] = x;
+      var y = Math.abs(o.cy - e[1]) < 0.003 * s ? (o.cy + e[1]) / 2 : e[1];
+      OL[sd] = { xL: x - wd / 2, xR: x + wd / 2, cx: x, cy: y, slope: tilt * sd, hU: hU, hL: hL };
+    });
+    // the jaw turns about a hinge well behind the lips, so the mouth opens a
+    // proper amount whatever the depth of the face measured
+    F.pivot[2] = Math.min(F.pivot[2], F.mz - 0.075 * s);
+    F.tris = faceTris(F);
+    if (F.tris.length < 9 * 20) return;
+    var mz2 = surfAt(F, F.cx, F.mouthY); if (mz2 !== null && mz2 > F.nose[2] - 0.06 * s) F.mz = mz2;
+    F.seamY = lipSeam(F);
+    F.holeMW = F.mw * 0.46;
+    F.holes = true;
+    rigidFace(F);
+  }
+  // how far a painted eye reaches across: the run of whites, iris and
+  // lashes along its middle row that holds the iris
+  function eyeSpan(F, sd, e) {
+    var D = F._dark, s = F.s, ref = D.ref, B = 0.0015 * s, x0 = 0.009 * s, nb = Math.ceil((0.075 * s - x0) / B);
+    var n = new Float32Array(nb), k = new Float32Array(nb);
+    D.pts.forEach(function (p) {
+      if (p[5] !== sd || Math.abs(p[1] - e[1]) > 0.0035 * s) return;
+      var bi = Math.floor((p[0] - x0) / B); if (bi < 0 || bi >= nb) return;
+      n[bi]++;
+      if (p[2] < ref * 0.4 || (p[2] > ref * 1.15 && p[4] < 0.18 * p[2] + 10)) k[bi]++;
+    });
+    var on = function (b) { return b >= 0 && b < nb && n[b] >= 3 && k[b] / n[b] >= 0.3; };
+    var st = Math.floor((Math.abs(e[0] - F.cx) - x0) / B), b0 = -1;
+    for (var d = 0; d <= 3 && b0 < 0; d++) { if (on(st - d)) b0 = st - d; else if (on(st + d)) b0 = st + d; }
+    if (b0 < 0) return null;
+    var a = b0, b = b0;
+    while (on(a - 1) || (on(a - 2) && a - 2 >= 0)) a -= on(a - 1) ? 1 : 2;
+    while (on(b + 1) || (on(b + 2) && b + 2 < nb)) b += on(b + 1) ? 1 : 2;
+    var lo = x0 + a * B, hi = x0 + (b + 1) * B;
+    if (hi - lo < 0.016 * s || hi - lo > 0.048 * s) return null;
+    return [lo, hi];
+  }
+  // the cut inside a painted eye: a little inside its outline, so the
+  // painted lashes stay on the skin round it
+  function holeAlmond(OL) {
+    var m = (OL.xL + OL.xR) / 2, h = (OL.xR - OL.xL) / 2 * 0.92;
+    return { xL: m - h, xR: m + h, cx: OL.cx, cy: OL.cy, slope: OL.slope, hU: OL.hU * 0.75, hL: OL.hL * 0.8 };
+  }
+  function holeIn(A, x, y) {
+    if (x <= A.xL || x >= A.xR) return false;
+    return y < almondY(A, x, true) && y > almondY(A, x, false);
+  }
+  function almondY(A, x, up) {
+    var u = (x - (A.xL + A.xR) / 2) / ((A.xR - A.xL) / 2), cl = Math.pow(Math.max(0, Math.cos(u * Math.PI / 2)), 0.55);
+    return A.cy + A.slope * (x - A.cx) + (up ? A.hU : -A.hL) * cl;
+  }
+
+  // the body material: drop the skin inside the eye cuts, and between the
+  // lips as far as the jaw has opened them
+  var HOLE_V = "varying vec3 vFaceR;\nvarying vec3 vFaceM;\n";
+  var HOLE_F = HOLE_V + "uniform vec4 uHEL, uHER, uHM;\nuniform vec3 uHEL2, uHER2;\nuniform float uHEZ, uHMZ, uHOpen;\n" +
+    "bool lvsAlm(vec3 p, vec4 a, vec3 b) {\n float u = (p.x - (a.x + a.y) * 0.5) / ((a.y - a.x) * 0.5);\n if (abs(u) >= 1.0) return false;\n" +
+    " float cl = pow(max(0.0, cos(u * 1.5708)), 0.55);\n float cy = a.w + b.x * (p.x - a.z);\n return p.y < cy + b.y * cl && p.y > cy - b.z * cl;\n}\n";
+  var HOLE_CUT = "if (vFaceR.z > uHEZ && (lvsAlm(vFaceR, uHEL, uHEL2) || lvsAlm(vFaceR, uHER, uHER2))) discard;\n" +
+    "if (uHOpen > 0.0 && vFaceR.z > uHMZ) { float mu = (vFaceM.x - uHM.x) / uHM.z;\n" +
+    "  if (abs(mu) < 1.0) { float op = uHOpen * pow(1.0 - mu * mu, 0.6); if (vFaceM.y < uHM.y + uHM.w && vFaceM.y > uHM.y - op) discard; } }\n";
+  function holeUniforms(F) {
+    var s = F.s, A = holeAlmond(F.eyeOL[1]), B = holeAlmond(F.eyeOL[-1]);
+    var ez = Math.min(F.eyeL[2], F.eyeR[2]) - 0.006 * s;
+    return {
+      uHEL: { value: new THREE.Vector4(A.xL, A.xR, A.cx, A.cy) }, uHEL2: { value: new THREE.Vector3(A.slope, A.hU, A.hL) },
+      uHER: { value: new THREE.Vector4(B.xL, B.xR, B.cx, B.cy) }, uHER2: { value: new THREE.Vector3(B.slope, B.hU, B.hL) },
+      uHM: { value: new THREE.Vector4(F.cx, F.seamY, F.holeMW, 0.0003 * s) },
+      uHEZ: { value: ez }, uHMZ: { value: F.mz - 0.016 * s }, uHOpen: { value: 0 }
+    };
+  }
+  // (re)patch a mesh's material; an outfit change can swap or re-patch it,
+  // so this is checked every frame
+  function holeMat(F, m) {
+    var arr = Array.isArray(m.material), mats = arr ? m.material.slice() : [m.material], changed = false;
+    for (var i = 0; i < mats.length; i++) {
+      var mt = mats[i]; if (!mt) continue;
+      var own = mt.userData.lvsHoleOwner;
+      if (own && own !== m.uuid) {      // shared with someone else: this face gets its own copy
+        var n = mt.clone(); n.onBeforeCompile = mt.onBeforeCompile; n.customProgramCacheKey = mt.customProgramCacheKey;
+        mats[i] = mt = n; changed = true;
+      }
+      mt.userData.lvsHoleOwner = m.uuid;
+      if (mt.onBeforeCompile === mt._lvsHoleFn) continue;
+      var prev = mt.onBeforeCompile, pk = mt.customProgramCacheKey, U = F.holeU;
+      var fn = (function (prev, U) {
+        return function (sh, r) {
+          if (prev) prev.call(this, sh, r);
+          for (var k in U) sh.uniforms[k] = U[k];
+          if (sh.vertexShader.indexOf("vFaceR") >= 0) return;
+          sh.vertexShader = HOLE_V + sh.vertexShader.replace("#include <morphtarget_vertex>", "#include <morphtarget_vertex>\nvFaceR = position; vFaceM = transformed;");
+          sh.fragmentShader = HOLE_F + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\n" + HOLE_CUT);
+        };
+      })(prev, U);
+      var key = (function (pk, mt) { return function () { return (pk ? pk.call(mt) : "") + "|lvs-hole1"; }; })(pk, mt);
+      mt.onBeforeCompile = fn; mt._lvsHoleFn = fn;
+      mt.customProgramCacheKey = key;
+      mt.needsUpdate = true;
+    }
+    if (changed) m.material = arr ? mats : mats[0];
+  }
+
+  // the colour of the painted iris
+  function irisColour(F, A) {
+    var g = F.body.geometry, P = g.attributes.position, uv = g.attributes.uv, idx = g.index ? g.index.array : null, read = F._read, s = F.s;
+    var e = [(A.xL + A.xR) / 2, A.cy], pts = [], tc = idx ? idx.length / 3 : P.count / 3, rr = (A.xR - A.xL) * 0.22;
+    for (var t = 0; t < tc; t++) {
+      var a = idx ? idx[t * 3] : t * 3, b = idx ? idx[t * 3 + 1] : t * 3 + 1, c = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      if (Math.abs(P.getX(a) - e[0]) > 0.012 * s || Math.abs(P.getY(a) - e[1]) > 0.012 * s || P.getZ(a) < F.eyeL[2] - 0.01 * s) continue;
+      for (var k = 0; k < 10; k++) {
+        var r1 = Math.random(), r2 = Math.random(); if (r1 + r2 > 1) { r1 = 1 - r1; r2 = 1 - r2; } var r0 = 1 - r1 - r2;
+        var x = P.getX(a) * r0 + P.getX(b) * r1 + P.getX(c) * r2, y = P.getY(a) * r0 + P.getY(b) * r1 + P.getY(c) * r2;
+        if (Math.hypot(x - e[0], y - e[1]) > rr) continue;
+        pts.push(read(uv.getX(a) * r0 + uv.getX(b) * r1 + uv.getX(c) * r2, uv.getY(a) * r0 + uv.getY(b) * r1 + uv.getY(c) * r2));
+      }
+    }
+    var col = [70, 45, 30];
+    if (pts.length > 8) {
+      // the iris ring: the darker half, without the pupil's near-black
+      pts.forEach(function (p) { p.l = 0.3 * p[0] + 0.59 * p[1] + 0.11 * p[2]; });
+      pts.sort(function (p, q) { return p.l - q.l; });
+      var ring = pts.slice(Math.floor(pts.length * 0.15), Math.floor(pts.length * 0.55));
+      if (ring.length) col = [0, 1, 2].map(function (j) { return median(ring.map(function (p) { return p[j]; })); });
+    }
+    // lift very dark eyes a little so the iris still reads against the pupil
+    var l = 0.3 * col[0] + 0.59 * col[1] + 0.11 * col[2];
+    if (l < 70) { var f = 70 / Math.max(8, l); col = col.map(function (v) { return Math.min(255, v * Math.min(2.6, f)); }); }
+    return col;
+  }
+  function eyeTexture(col, ang) {
+    var W = 256, H = 128, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var c = cv.getContext("2d"), px = H / Math.PI;
+    // the white, a little darker towards the back
+    var sg = c.createRadialGradient(64, 64, 4, 64, 64, 120);
+    sg.addColorStop(0, "#e4dcd2"); sg.addColorStop(0.3, "#d2c4b8"); sg.addColorStop(0.6, "#a88e82"); sg.addColorStop(1, "#6e5650");
+    c.fillStyle = sg; c.fillRect(0, 0, W, H);
+    var R = ang * px, rgb = function (k, a) { return "rgba(" + Math.round(Math.min(255, col[0] * k)) + "," + Math.round(Math.min(255, col[1] * k)) + "," + Math.round(Math.min(255, col[2] * k)) + "," + (a === undefined ? 1 : a) + ")"; };
+    var ig = c.createRadialGradient(64, 64, R * 0.3, 64, 64, R);
+    ig.addColorStop(0, rgb(1.35)); ig.addColorStop(0.7, rgb(1.0)); ig.addColorStop(0.9, rgb(0.6)); ig.addColorStop(1, rgb(0.3));
+    c.fillStyle = ig; c.beginPath(); c.arc(64, 64, R, 0, Math.PI * 2); c.fill();
+    // fibres
+    for (var i = 0; i < 48; i++) {
+      var a = i / 48 * Math.PI * 2 + Math.random() * 0.05, k = i % 2 ? 1.45 : 0.7;
+      c.strokeStyle = rgb(k, 0.35); c.lineWidth = 0.8;
+      c.beginPath(); c.moveTo(64 + Math.cos(a) * R * 0.45, 64 + Math.sin(a) * R * 0.45); c.lineTo(64 + Math.cos(a) * R * 0.88, 64 + Math.sin(a) * R * 0.88); c.stroke();
+    }
+    c.fillStyle = "#070505"; c.beginPath(); c.arc(64, 64, R * 0.42, 0, Math.PI * 2); c.fill();
+    var tx = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) tx.encoding = THREE.sRGBEncoding;
+    tx.anisotropy = 4;
+    return tx;
+  }
+  function addEyes(F, g) {
+    var s = F.s;
+    F.eyes = [];
+    var c1 = irisColour(F, holeAlmond(F.eyeOL[1])), c2 = irisColour(F, holeAlmond(F.eyeOL[-1]));
+    // the more coloured of the two reads (a highlight or shadow greys one out)
+    var sat = function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
+    var icol = sat(c1) >= sat(c2) ? c1 : c2;
+    [1, -1].forEach(function (sd) {
+      var A = holeAlmond(F.eyeOL[sd]), mx = (A.xL + A.xR) / 2, hw = (A.xR - A.xL) / 2;
+      var my = (almondY(A, mx, true) + almondY(A, mx, false)) / 2;
+      var sz = surfAt(F, mx, my); if (sz === null) sz = (sd > 0 ? F.eyeL : F.eyeR)[2] + 0.01 * s;
+      var r = Math.max(0.0105 * s, hw * 1.02), sx = 1.1, sz2 = 0.82;
+      var C = new THREE.Vector3(mx, my, sz - r * sz2 - 0.0012 * s);
+      // sink it until it is behind the skin all round the cut (deep-set
+      // eyes curve back fast at the corners), so no white shows outside
+      var push = 0;
+      for (var gy = -1; gy <= 1; gy += 0.25) for (var gx = -1; gx <= 1; gx += 0.125) {
+        var px = mx + gx * hw * 1.35, py = my + gy * (A.hU + A.hL) * 0.85;
+        if (holeIn(A, px, py)) continue;
+        var qx = (px - C.x) / (r * sx), qy = (py - C.y) / r, q2 = qx * qx + qy * qy;
+        if (q2 >= 1) continue;
+        var bz = C.z + r * sz2 * Math.sqrt(1 - q2), kz = surfAt(F, px, py);
+        if (kz !== null && bz > kz - 0.0006 * s) push = Math.max(push, bz - kz + 0.0006 * s);
+      }
+      C.z -= Math.min(push, r * 0.6);
+      var irisR = (A.xR - A.xL) / 0.92 * 0.2, ang = Math.asin(Math.min(0.85, irisR / (r * sx)));
+      var mat = new THREE.MeshStandardMaterial({ map: eyeTexture(icol, ang), roughness: 0.22, metalness: 0 });
+      var outer = new THREE.Group(); outer.position.copy(C); outer.scale.set(sx, 1, sz2);
+      var ball = new THREE.Mesh(new THREE.SphereGeometry(r, 28, 18), mat);
+      ball.rotation.order = "YXZ"; ball.frustumCulled = false;
+      outer.add(ball); g.add(outer);
+      // the socket: a dark funnel from just under the skin round the cut
+      // back to behind the eyeball, so nothing inside the head shows
+      var N = 28, pos = [], ap = [mx, my, C.z - r * sz2 * 0.9];
+      pos.push(ap[0], ap[1], ap[2]);
+      for (var i = 0; i < N; i++) {
+        var a = i / N * Math.PI * 2, u = Math.cos(a), x = mx + u * hw * 1.14;
+        var yU = almondY(A, x, true), yL = almondY(A, x, false), ym = (yU + yL) / 2, hh = Math.max(0.0012 * s, (Math.sin(a) > 0 ? yU - ym : ym - yL) * 1.3);
+        var y = ym + Math.sin(a) * hh;
+        var z = surfAt(F, x, y); if (z === null) z = C.z + r * 0.5;
+        pos.push(x, y, z - 0.0009 * s);
+      }
+      var ix = []; for (var j = 0; j < N; j++) ix.push(0, 1 + j, 1 + (j + 1) % N);
+      var sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); sg.setIndex(ix);
+      var sock = new THREE.Mesh(sg, new THREE.MeshBasicMaterial({ color: 0x170b0a, side: THREE.DoubleSide }));
+      sock.frustumCulled = false; g.add(sock);
+      F.eyes.push({ ball: ball, c: C });
+    });
+  }
+  // a mesh on the head group with the jaw's own shape as its one morph
+  function jawMesh(F, geo, mat, moves) {
+    var P = geo.attributes.position, d = new Float32Array(P.count * 3), tmp = [0, 0, 0];
+    // everything inside stays behind the skin
+    for (var c = 0; c < P.count; c++) { var kz = surfAt(F, P.getX(c), P.getY(c)); if (kz !== null && P.getZ(c) > kz - 0.001 * F.s) P.setZ(c, kz - 0.001 * F.s); }
+    if (geo.attributes.normal) geo.computeVertexNormals();
+    if (moves) for (var i = 0; i < P.count; i++) {
+      shapeAt(F, "jaw", P.getX(i), P.getY(i), P.getZ(i), tmp);
+      d[i * 3] = tmp[0]; d[i * 3 + 1] = tmp[1]; d[i * 3 + 2] = tmp[2];
+    }
+    geo.morphAttributes.position = [new THREE.Float32BufferAttribute(d, 3)];
+    geo.morphTargetsRelative = true;
+    mat.morphTargets = true;
+    var m = new THREE.Mesh(geo, mat); m.frustumCulled = false; m.updateMorphTargets();
+    return m;
+  }
+  var teethTx = null;
+  function teethTexture() {
+    if (teethTx) return teethTx;
+    var cv = document.createElement("canvas"); cv.width = 256; cv.height = 64;
+    var c = cv.getContext("2d");
+    c.fillStyle = "#e6dfd2"; c.fillRect(0, 0, 256, 64);
+    for (var i = 0; i <= 12; i++) {       // gaps between teeth, wider at the gum
+      var x = i / 12 * 256;
+      var gr = c.createLinearGradient(x - 4, 0, x + 4, 0); gr.addColorStop(0, "rgba(120,100,90,0)"); gr.addColorStop(0.5, "rgba(120,100,90,0.55)"); gr.addColorStop(1, "rgba(120,100,90,0)");
+      c.fillStyle = gr; c.fillRect(x - 4, 0, 8, 64);
+    }
+    var gg = c.createLinearGradient(0, 0, 0, 64); gg.addColorStop(0, "#b4595f"); gg.addColorStop(0.22, "#c97c80"); gg.addColorStop(0.3, "rgba(230,223,210,0)");
+    c.fillStyle = gg; c.fillRect(0, 0, 256, 64);
+    teethTx = new THREE.CanvasTexture(cv);
+    if (THREE.sRGBEncoding) teethTx.encoding = THREE.sRGBEncoding;
+    return teethTx;
+  }
+  function addInnerMouth(F, g) {
+    var s = F.s, sy = F.seamY, cx = F.cx, hm = F.holeMW, NX = 16, R = hm * 1.12;
+    // how deep the lips are along their seam
+    var zs = [];
+    for (var i = 0; i <= NX; i++) {
+      var x = cx + (i / NX * 2 - 1) * R, z = surfAt(F, x, sy);
+      zs.push(z === null ? F.mz - Math.pow((x - cx) / (F.mw * 0.5), 2) * 0.01 * s : z);
+    }
+    var zsm = zs.map(function (z, i) { return Math.min(z, (zs[Math.max(0, i - 1)] + z + zs[Math.min(NX, i + 1)]) / 3); });
+    var zc = zsm[NX / 2];
+    F.inner = [];
+    // a band of teeth following the lips' curve; gum at the top (upper) or bottom (lower)
+    var band = function (yTop, yBot, back, flip) {
+      var pos = [], uvs = [], ix = [];
+      for (var i = 0; i <= NX; i++) {
+        var u = i / NX * 2 - 1, x = cx + u * R, z = zsm[i] - back - u * u * 0.002 * s;
+        // behind the skin over the band's whole height (the fold under the
+        // lower lip sits deeper than the lips)
+        for (var yy = 0; yy <= 6; yy++) for (var xx = -1; xx <= 1; xx++) {
+          var kz = surfAt(F, x + xx * 0.002 * s, yBot - 0.002 * s + (yTop - yBot + 0.003 * s) * yy / 6);
+          if (kz !== null) z = Math.min(z, kz - back * 0.8);
+        }
+        pos.push(x, yTop, z, x, yBot, z - 0.0006 * s);
+        uvs.push(i / NX * 0.75 + 0.125, flip ? 0 : 1, i / NX * 0.75 + 0.125, flip ? 1 : 0);
+        if (i < NX) ix.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
+      }
+      var bg = new THREE.BufferGeometry();
+      bg.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); bg.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
+      bg.setIndex(ix); bg.computeVertexNormals();
+      return bg;
+    };
+    var tMat = function () { return new THREE.MeshStandardMaterial({ map: teethTexture(), roughness: 0.5, metalness: 0, side: THREE.DoubleSide, color: 0xb3aaa0 }); };
+    // the inside: a dark hollow behind the lips, its floor drops with the jaw
+    var cav = new THREE.SphereGeometry(1, 20, 14), CP = cav.attributes.position, cols = [];
+    for (var k = 0; k < CP.count; k++) {
+      var px = CP.getX(k), py = CP.getY(k), pz = CP.getZ(k);
+      CP.setXYZ(k, cx + px * hm * 1.2, sy - 0.003 * s + py * 0.0095 * s, zc - 0.021 * s + pz * 0.017 * s);
+      var dk = 0.35 + 0.65 * Math.max(0, pz);
+      cols.push(0.2 * dk + 0.04, 0.05 * dk + 0.01, 0.055 * dk + 0.012);
+    }
+    cav.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    var cavM = jawMesh(F, cav, new THREE.MeshBasicMaterial({ vertexColors: true, side: THREE.BackSide }), true);
+    g.add(cavM); F.inner.push(cavM);
+    var up = jawMesh(F, band(sy + 0.0035 * s, sy - 0.0026 * s, 0.0038 * s, false), tMat(), false);
+    var lo = jawMesh(F, band(sy - 0.0098 * s, sy - 0.0032 * s, 0.0050 * s, true), tMat(), true);
+    g.add(up); g.add(lo); F.inner.push(up, lo);
+    // the tongue: a soft mound behind the lower teeth
+    var tg = new THREE.SphereGeometry(1, 18, 10, 0, Math.PI * 2, 0, Math.PI / 2), TP = tg.attributes.position;
+    for (var q = 0; q < TP.count; q++) TP.setXYZ(q, cx + TP.getX(q) * hm * 0.85, sy - 0.0085 * s + TP.getY(q) * 0.0042 * s, zc - 0.016 * s + TP.getZ(q) * 0.011 * s);
+    tg.computeVertexNormals();
+    var tongue = jawMesh(F, tg, new THREE.MeshStandardMaterial({ color: 0x8a3a44, roughness: 0.5, metalness: 0 }), true);
+    g.add(tongue); F.inner.push(tongue);
+    var d = [0, 0, 0]; shapeAt(F, "jaw", cx, sy - 0.003 * s, F.mz, d);
+    F.jawDropH = Math.max(0.004 * s, -d[1]);
+  }
+  // where the eyes look: a point in the world (or nowhere), plus small
+  // quick glances of their own
+  var _v = null, _mi = null;
+  function gaze(F, dt, look) {
+    if (!_v) { _v = new THREE.Vector3(); _mi = new THREE.Matrix4(); }
+    var G = F.gz || (F.gz = { yaw: [0, 0], pit: [0, 0], t: 0.4, oy: 0, op: 0 });
+    G.t -= dt;
+    if (G.t < 0) { G.t = 0.5 + Math.random() * 2.3; G.oy = (Math.random() - 0.5) * (look ? 0.07 : 0.34); G.op = (Math.random() - 0.5) * (look ? 0.04 : 0.14); }
+    if (look) { F.parts.updateWorldMatrix(true, false); _mi.copy(F.parts.matrixWorld); if (_mi.invert) _mi.invert(); else _mi.getInverse(F.parts.matrixWorld); _v.copy(look).applyMatrix4(_mi); }
+    var k = Math.min(1, dt * 24);
+    F.eyes.forEach(function (e, i) {
+      var ty = G.oy, tp = G.op;
+      if (look) {
+        var dx = _v.x - e.c.x, dy = _v.y - e.c.y, dz = _v.z - e.c.z;
+        if (dz > 0.05 * Math.abs(dx) + 0.01) {
+          ty += Math.max(-0.42, Math.min(0.42, Math.atan2(dx, dz)));
+          tp += Math.max(-0.3, Math.min(0.3, Math.atan2(dy, Math.hypot(dx, dz))));
+        }
+      }
+      G.yaw[i] += (ty - G.yaw[i]) * k; G.pit[i] += (tp - G.pit[i]) * k;
+      e.ball.rotation.set(-G.pit[i], G.yaw[i], 0);
+    });
+  }
   function addParts(rig, F) {
     var hb = rig.bones[2];
     if (!hb) return;
@@ -480,6 +909,13 @@ LVS.Face = (function () {
       });
     }
     hb.add(g); F.parts = g;
+    if (F.holes) {
+      // real openings: eyeballs and an inside to the mouth, no painted disc
+      addEyes(F, g); addInnerMouth(F, g);
+      F.holeU = holeUniforms(F);
+      F.meshes.forEach(function (m) { holeMat(F, m); });
+      return;
+    }
     // the mouth opening: skinned like the lower lip, and opened by its own
     // shape as the jaw drops, so it stays between the lips
     var d = [0, 0, 0]; shapeAt(F, "jaw", F.cx, F.mouthY - 0.004 * F.s, F.mz, d);
@@ -520,7 +956,15 @@ LVS.Face = (function () {
     if (!rig || !rig.bones || !rig.bones[2] || rig.isProcedural) return null;
     if (rig._face !== undefined) return rig._face;
     var F = null;
-    try { F = measure(rig); if (F) { addMorphs(F); addParts(rig, F); if (F._dark) F._dark.pts = null; } } catch (e) { F = null; if (window.console) console.warn("face", e); }
+    try {
+      F = measure(rig);
+      if (F) {
+        try { prepHoles(F); } catch (e1) { F.holes = false; if (window.console) console.warn("face holes", e1); }
+        addMorphs(F); addParts(rig, F);
+        if (F._dark) F._dark.pts = null;
+        F._read = null;
+      }
+    } catch (e) { F = null; if (window.console) console.warn("face", e); }
     if (F) { F.w = {}; CH.forEach(function (c) { F.w[c] = 0; }); F.shut = 0; F.blinkT = 1 + Math.random() * 3; F.t = Math.random() * 10; }
     rig._face = F;
     return F;
@@ -542,13 +986,25 @@ LVS.Face = (function () {
     var k = Math.min(1, dt * 9);
     for (var i = 0; i < CH.length; i++) { var c = CH[i], tv = want[c] || 0; F.w[c] += (tv - F.w[c]) * k; }
     // talking moves the jaw on top of the mood
-    var jaw = F.w.jaw;
-    if (want.talk) jaw = Math.max(jaw, 0.15 + 0.55 * Math.abs(Math.sin(F.t * 11 + Math.sin(F.t * 4.3) * 1.8)));
+    var jaw = F.w.jaw, talking = want.talk || (F.talkUntil && performance.now() < F.talkUntil);
+    if (talking) {
+      // syllables: the jaw opens and closes, the lips now and then close fully
+      var syl = Math.abs(Math.sin(F.t * 10.5 + Math.sin(F.t * 3.7) * 1.9)), gap = Math.sin(F.t * 2.3) > 0.93 ? 0 : 1;
+      jaw = Math.max(jaw, (F.holes ? 0.06 + 0.42 * syl : 0.15 + 0.55 * syl) * gap);
+    }
+    if (F.dbgJaw !== undefined) jaw = F.dbgJaw;
     F.meshes.forEach(function (m) {
       if (!m.userData.faceMorph || !m.morphTargetInfluences) return;
       setMorphMat(m);   // an outfit or wardrobe change may swap the material
       for (var j = 0; j < CH.length; j++) m.morphTargetInfluences[j] = CH[j] === "jaw" ? jaw : F.w[CH[j]];
     });
+    if (F.holes) {
+      F.parts.visible = F.body.visible;
+      for (var hm = 0; hm < F.meshes.length; hm++) holeMat(F, F.meshes[hm]);
+      F.holeU.uHOpen.value = jaw * F.jawDropH * 0.97;
+      for (var im = 0; im < F.inner.length; im++) F.inner[im].morphTargetInfluences[0] = jaw;
+      gaze(F, dt, want.look || null);
+    }
     // the mouth opening follows the lower lip
     if (F.mouth) {
       F.mouth.visible = jaw * F.jawDrop > 0.0022 * F.s && F.body.visible;
@@ -589,10 +1045,38 @@ LVS.Face = (function () {
     }
     return w;
   }
+  // a point between someone's eyes, in the world
+  function eyesOf(rig, out) {
+    var hb = rig && rig.bones && rig.bones[2];
+    if (!hb) return null;
+    var F = rig._face;
+    if (F && F.body) {
+      var m = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, F.body.skeleton.boneInverses[2]).multiply(F.body.bindMatrix);
+      return out.set(F.cx, F.eyeY, F.nose[2] - 0.02 * F.s).applyMatrix4(m);
+    }
+    hb.getWorldPosition(out); out.y += 0.1;
+    return out;
+  }
+  // what the player's eyes follow: the camera in a face close-up, the
+  // person they are talking to, else their own glances
+  function playerLook(st, rig) {
+    if (fc.on && fc.who && fc.who.rig === rig && st.camera) return st.camera.position.clone();
+    var cv = LVS.Talk && LVS.Talk._convo && LVS.Talk._convo(), R = cv && cv.R;
+    if (R && R.rig) return eyesOf(R.rig, new THREE.Vector3());
+    if (R && R.root) { var v = new THREE.Vector3(); R.root.getWorldPosition(v); v.y += 1.5 * (R.root.scale.y || 1); return v; }
+    return null;
+  }
   function updatePlayer(st, dt, mode) {
     var p = st.player;
     if (!p || !p.rig || p.humanRig || p.inVehicle && !p.rig) return;
-    update(p.rig, dt, playerWant(st, dt, mode));
+    var w = playerWant(st, dt, mode);
+    w.look = playerLook(st, p.rig);
+    update(p.rig, dt, w);
+  }
+  // the lips move for a while (the player answering in a conversation)
+  function speak(rig, dur) {
+    var F = ensure(rig);
+    if (F) F.talkUntil = performance.now() + dur * 1000;
   }
   function setMood(m) {
     mood = m; try { localStorage.setItem("lvs-face-mood", m); } catch (e) {}
@@ -618,6 +1102,18 @@ LVS.Face = (function () {
     p._smT = (p._smT === undefined ? 3 + Math.random() * 8 : p._smT) - dt;
     if (p._smT < 0) { p._smOn = !p._smOn; p._smT = p._smOn ? 1.5 + Math.random() * 2.5 : 5 + Math.random() * 10; }
     if (p._smOn) w.smile = 0.6;
+    // they look at the camera when it comes in close, and at the player
+    // when the player is near and in front of them
+    var st = LVS.State.state, pl = st.player;
+    if (fc.on && fc.who && fc.who.rig === rig && st.camera) w.look = st.camera.position.clone();
+    else if (pl && pl.rig && rig._face && rig._face.holes) {
+      var hb = rig.bones[2], hp = new THREE.Vector3(); hb.getWorldPosition(hp);
+      if (Math.hypot(pl.x - hp.x, pl.z - hp.z) < 6) {
+        var fw = new THREE.Vector3(0, 0, 1), q = new THREE.Quaternion(); hb.getWorldQuaternion(q); fw.applyQuaternion(q);
+        var tgt = eyesOf(pl.rig, new THREE.Vector3());
+        if (tgt && tgt.clone().sub(hp).normalize().dot(fw) > 0.35) w.look = tgt;
+      }
+    }
     update(rig, dt, w);
   }
 
@@ -711,6 +1207,6 @@ LVS.Face = (function () {
   function zoom(dy) { if (!fc.on) return false; fc.dist = Math.max(0.28, Math.min(1.6, fc.dist * (1 + dy * 0.001))); return true; }
 
   return { init: init, update: update, updatePlayer: updatePlayer, updateNpc: updateNpc, ensure: ensure, setMood: setMood,
-    tap: tap, camera: camera, orbit: orbit, zoom: zoom, closeUpOn: function () { return fc.on; },
-    mood: function () { return mood; }, MOODS: MOODS, _measure: measure };
+    speak: speak, tap: tap, camera: camera, orbit: orbit, zoom: zoom, closeUpOn: function () { return fc.on; },
+    mood: function () { return mood; }, MOODS: MOODS, _measure: measure, _surfAt: surfAt };
 })();

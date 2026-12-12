@@ -699,7 +699,14 @@ LVS.Talk = (function () {
     box.style.display = "block";
   }
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
-  function pickOpt(i) { if (convo && convo.opts && convo.opts[i] && !convo.closing) { LVS.Audio.click(); convo.opts[i][1](); } }
+  function pickOpt(i) {
+    if (convo && convo.opts && convo.opts[i] && !convo.closing) {
+      LVS.Audio.click();
+      // the player's lips move as they ask (js/06g-face.js)
+      if (LVS.Face && LVS.Face.speak && st.player && st.player.rig) LVS.Face.speak(st.player.rig, Math.max(0.9, String(convo.opts[i][0]).length * 0.065));
+      convo.opts[i][1]();
+    }
+  }
   function open(R) {
     if (!R || convo) return;
     R.talk = true; R.convo = null;
