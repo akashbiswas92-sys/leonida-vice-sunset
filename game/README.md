@@ -424,7 +424,8 @@ cheeks, squint, the jaw opening, blinking, and winking one eye at a time.
 
 **Picking a mood:** tap **🙂 Face** (or press **X**) to cycle through Auto,
 Happy, Sad, Angry, Surprised, Pain, Pout, Wink, Disgust, Squint, Cheeks
-puffed and Neutral. The choice is remembered.
+puffed, Tongue out, Teasing, Licking lips and Neutral. The choice is
+remembered.
 
 **Cast members in the city** blink and smile now and then when you are
 close.
@@ -467,7 +468,10 @@ skin texture keep the earlier painted eyelids and mouth.
 
 Tap **🎭 Face Studio** to try every facial action on the character you are
 playing and to place its eyes and mouth by hand. The camera holds on your
-face, above the studio's panel, until you close it.
+whole head, from neck to crown (big hair included), in the space between
+the top buttons and the studio's panel, so all of the face can be tapped
+even before the eyes and mouth have been placed. Drag sideways to turn
+round the head; drag up or down (or use the wheel) to zoom in or out.
 
 - **Expressions:**
   - A slider for every face shape: jaw open, smile, frown, angry brows,
@@ -475,6 +479,11 @@ face, above the studio's panel, until you close it.
   - Each eye shut on its own (wink), and both eyes shut.
   - Where the eyes look (left and right, up and down), and talking.
   - Quick buttons: Wink, Pout, Kiss, Clear.
+  - **👅 Tongue:** sliders for how far out it is, the tip down or up, and
+    the tip left or right, plus buttons: Tongue out, Tip out (resting on
+    the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
+    sweeps along the upper lip) and Lick lower lip. The jaw opens as far
+    as the tongue needs.
   - These are for trying things out; in play the face follows the
     🙂 Face mood.
 - **📍 Point to eyes & mouth** (Eyes or Mouth tab): when the eyes or mouth
@@ -513,8 +522,8 @@ Characters with their own eye meshes (the hero) use Expressions only.
 
 **Face close-up:** tap or click any person (yourself, a cast member or a
 resident) and the camera glides in to their face.
-- **Look around:** drag to circle round the face; the mouse wheel zooms in
-  and out.
+- **Look around:** drag sideways to circle round the face; drag up or
+  down, or use the mouse wheel, to zoom in and out.
 - **Go back:** tap again, move, or punch, and the camera returns to
   normal.
 - **Turned heads:** the view follows the head itself, so someone looking

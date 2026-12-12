@@ -21,9 +21,9 @@
    Cast members walking in the city blink and smile now and then. */
 LVS.Face = (function () {
   var CH = ["jaw", "smile", "frown", "angry", "browUp", "pain", "pout", "sneer", "puff", "squint"];
-  var MOODS = ["auto", "happy", "sad", "angry", "surprised", "pain", "pout", "wink", "disgust", "squint", "puff", "neutral"];
+  var MOODS = ["auto", "happy", "sad", "angry", "surprised", "pain", "pout", "wink", "disgust", "squint", "puff", "tongue", "tease", "lick", "neutral"];
   var MOOD_LBL = { auto: "🙂 Face: Auto", happy: "😄 Happy", sad: "😢 Sad", angry: "😠 Angry", surprised: "😮 Surprised", pain: "😣 Pain",
-    pout: "😗 Pout", wink: "😉 Wink", disgust: "🤢 Disgust", squint: "😑 Squint", puff: "🐡 Cheeks puffed", neutral: "😐 Neutral" };
+    pout: "😗 Pout", wink: "😉 Wink", disgust: "🤢 Disgust", squint: "😑 Squint", puff: "🐡 Cheeks puffed", tongue: "😛 Tongue out", tease: "😜 Teasing", lick: "😋 Licking lips", neutral: "😐 Neutral" };
   var mood = "auto";
   try { mood = localStorage.getItem("lvs-face-mood") || "auto"; } catch (e) {}
   if (MOODS.indexOf(mood) < 0) mood = "auto";
@@ -525,6 +525,7 @@ LVS.Face = (function () {
   // the skin's depth seen straight on at (x, y): the most forward triangle there
   function surfAt(F, x, y) {
     var T = F.tris, best = -1e9;
+    if (!T) return null;
     for (var i = 0; i < T.length; i += 9) {
       var x0 = T[i], y0 = T[i + 1], x1 = T[i + 3], y1 = T[i + 4], x2 = T[i + 6], y2 = T[i + 7];
       if ((x < x0 && x < x1 && x < x2) || (x > x0 && x > x1 && x > x2) || (y < y0 && y < y1 && y < y2) || (y > y0 && y > y1 && y > y2)) continue;
@@ -1044,7 +1045,7 @@ LVS.Face = (function () {
     for (var q = 0; q < TP.count; q++) TP.setXYZ(q, cx + TP.getX(q) * hm * 0.85, sy - 0.0085 * s + TP.getY(q) * 0.0042 * s, zc - 0.016 * s + TP.getZ(q) * 0.011 * s + md);
     tg.computeVertexNormals();
     var tongue = jawMesh(F, tg, new THREE.MeshStandardMaterial({ color: 0x8a3a44, roughness: 0.5, metalness: 0 }), true);
-    g.add(tongue); F.inner.push(tongue);
+    g.add(tongue); F.inner.push(tongue); F.mound = tongue;
     var d = [0, 0, 0]; shapeAt(F, "jaw", cx, sy - 0.003 * s, F.mz, d);
     F.jawDropH = Math.max(0.004 * s, -d[1]);
   }
@@ -1072,6 +1073,75 @@ LVS.Face = (function () {
       e.ball.rotation.set(-G.pit[i], G.yaw[i], 0);
     });
   }
+  /* ---------- the tongue: it can come out ----------
+     A soft tube from the back of the mouth to a rounded tip, bent along a
+     curve through the lips' opening to wherever the tip is wanted: out,
+     up over the upper lip (licking), down, or to one side. Its shape is
+     worked out again only while it moves. */
+  var TL = 16, TC = 12;
+  function addTongue(F, g) {
+    var n = (TL + 1) * TC + 1, ix = [], cols = [];
+    for (var i = 0; i < TL; i++) for (var j = 0; j < TC; j++) {
+      var a = i * TC + j, b = i * TC + (j + 1) % TC, c = a + TC, d = b + TC;
+      ix.push(a, c, b, b, c, d);
+    }
+    var tip = (TL + 1) * TC;
+    for (var j2 = 0; j2 < TC; j2++) ix.push(TL * TC + j2, tip, TL * TC + (j2 + 1) % TC);
+    for (var v = 0; v < n; v++) {
+      var t = v === tip ? 1 : Math.floor(v / TC) / TL, ring = v === tip ? 0 : v % TC, under = Math.sin(ring / TC * Math.PI * 2) < -0.2;
+      var k = (0.55 + 0.45 * Math.min(1, t * 1.6)) * (under ? 0.82 : 1);
+      cols.push(0.5 * k, 0.065 * k, 0.09 * k);     // linear: a deep pink-red
+    }
+    var geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
+    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    geo.setIndex(ix);
+    var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0 }));
+    m.frustumCulled = false; m.visible = false; m.userData.noEdit = true;
+    g.add(m); F.tongue = m; F.tKey = "";
+  }
+  // o: how far out 0..1, u: tip up (+) or down (-), sd: tip to the side, jaw: how open
+  function shapeTongue(F, o, u, sd, jaw) {
+    var m = F.tongue; if (!m) return;
+    var key = [o, u, sd, jaw].map(function (q) { return Math.round(q * 400); }).join(",");
+    if (key === F.tKey) return; F.tKey = key;
+    var s = F.s, holes = F.holes, mx = holes ? mX(F) : F.cx, sy = holes ? F.seamY : F.mouthY - 0.001 * s;
+    var zc = F.mz + (F.mouthDepth || 0) * 0.3, jd = (holes ? F.jawDropH : F.jawDrop) || 0.02 * s, hm = F.holeMW || F.mw * 0.46;
+    var drop = jaw * jd;
+    var V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
+    var root = V(mx, sy - 0.011 * s - drop * 0.6, zc - 0.034 * s);
+    var gate = V(mx, sy - drop * 0.7 + 0.0026 * s, zc + 0.002 * s);
+    var inside = V(mx, sy - 0.006 * s - drop * 0.8, zc - 0.012 * s);
+    var oo = Math.min(1, o * 2.2);
+    var up = Math.max(0, u), ctrl = inside.clone().lerp(V(mx + sd * hm * 0.15, gate.y - 0.0012 * s + up * 0.003 * s, zc - 0.003 * s + up * 0.009 * s), oo);
+    var ty = gate.y + 0.001 * s - Math.max(0, o - 0.45) * 0.014 * s;      // a long way out it hangs a little
+    // up: onto the middle of the upper lip; down: over the lower lip
+    if (u > 0) ty += (sy + 0.0075 * s - ty) * u * oo; else ty += (sy - drop - 0.009 * s - ty) * -u * oo;
+    var tip = V(mx + sd * hm * 0.95 * oo, ty, zc - 0.007 * s + o * 0.039 * s);
+    // a raised or lowered tip stays in front of the lips it moves over
+    if (Math.abs(u) > 0.05 && oo > 0.3) { var kz = surfAt(F, tip.x, tip.y); if (kz !== null) tip.z = Math.max(tip.z, kz + 0.0055 * s); }
+    var P = m.geometry.attributes.position, A = P.array, B = new THREE.Vector3(), Tn = new THREE.Vector3(), Sd = new THREE.Vector3(), Nr = new THREE.Vector3(), UP = V(0, 1, 0);
+    var hwB = hm * 0.88, thB = 0.0032 * s;
+    for (var i = 0; i <= TL; i++) {
+      var t = i / TL, a1 = 1 - t;
+      B.set(0, 0, 0).addScaledVector(root, a1 * a1).addScaledVector(ctrl, 2 * a1 * t).addScaledVector(tip, t * t);
+      Tn.copy(ctrl).sub(root).multiplyScalar(2 * a1).addScaledVector(tip.clone().sub(ctrl), 2 * t).normalize();
+      Sd.crossVectors(UP, Tn); if (Sd.lengthSq() < 1e-6) Sd.set(1, 0, 0); Sd.normalize();
+      Nr.crossVectors(Tn, Sd).normalize();
+      var prof = t < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.7) / 0.3, 2)));      // a rounded tip
+      var hw = hwB * (0.8 + 0.2 * (1 - t)) * prof, th = thB * (1.25 - 0.45 * t) * Math.sqrt(prof);
+      for (var j = 0; j < TC; j++) {
+        var an = j / TC * Math.PI * 2, cx = Math.cos(an), sn = Math.sin(an);
+        var groove = sn > 0 ? 1 - 0.35 * Math.pow(Math.max(0, 1 - Math.abs(cx) * 2.2), 2) : 1;     // a shallow groove down the middle
+        var p = (i * TC + j) * 3;
+        A[p] = B.x + Sd.x * hw * cx + Nr.x * th * sn * groove;
+        A[p + 1] = B.y + Sd.y * hw * cx + Nr.y * th * sn * groove;
+        A[p + 2] = B.z + Sd.z * hw * cx + Nr.z * th * sn * groove;
+      }
+    }
+    var e = (TL + 1) * TC * 3; A[e] = tip.x + Tn.x * 0.0004 * s; A[e + 1] = tip.y + Tn.y * 0.0004 * s; A[e + 2] = tip.z + Tn.z * 0.0004 * s;
+    P.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
+  }
   function addParts(rig, F) {
     var hb = rig.bones[2];
     if (!hb) return;
@@ -1093,6 +1163,7 @@ LVS.Face = (function () {
       });
     }
     hb.add(g); F.parts = g;
+    addTongue(F, g);
     if (F.holes) {
       // real openings: eyeballs and an inside to the mouth, no painted disc
       addEyes(F, g); addInnerMouth(F, g);
@@ -1166,7 +1237,7 @@ LVS.Face = (function () {
     if (F.holes) rigidFace(F);
     var drop = function (o) { if (o && o.parent) o.parent.remove(o); };
     drop(F.parts); (F.lids || []).forEach(function (l) { if (l.isSkinnedMesh) drop(l); });   // sphere lids go with the parts
-    drop(F.mouth); F.mouth = null; F.lids = null; F.inner = []; F.eyes = []; F.ez0 = null; F.gz = null;
+    drop(F.mouth); F.mouth = null; F.lids = null; F.inner = []; F.eyes = []; F.ez0 = null; F.gz = null; F.tongue = null; F.mound = null;
     addMorphs(F); addParts(rig, F);
     return true;
   }
@@ -1186,7 +1257,10 @@ LVS.Face = (function () {
     wink: { winkL: 1, smile: 0.6 },
     disgust: { sneer: 1, frown: 0.3 },
     squint: { squint: 1, shut: 0.35 },
-    puff: { puff: 1 }
+    puff: { puff: 1 },
+    tongue: { tAnim: "out", browUp: 0.3 },
+    tease: { tAnim: "tease", winkL: 1, smile: 0.4 },
+    lick: { tAnim: "lick", smile: 0.3, squint: 0.3 }
   };
   function update(rig, dt, want) {
     var F = ensure(rig);
@@ -1202,7 +1276,24 @@ LVS.Face = (function () {
       var syl = Math.abs(Math.sin(F.t * 10.5 + Math.sin(F.t * 3.7) * 1.9)), gap = Math.sin(F.t * 2.3) > 0.93 ? 0 : 1;
       jaw = Math.max(jaw, (F.holes ? 0.06 + 0.42 * syl : 0.15 + 0.55 * syl) * gap);
     }
+    // the tongue: how far out, the tip up or down and to the side; teasing
+    // and licking move it by themselves
+    var to = want.tongue || 0, tu = want.tUp || 0, ts = want.tSide || 0, ta = want.tAnim, tt = F.t;
+    if (ta === "out") { to = Math.max(to, 1); tu = tu || -0.25; }
+    else if (ta === "blep") { to = Math.max(to, 0.46); tu = tu || -0.5; }
+    else if (ta === "tease") { to = 0.62 + 0.12 * Math.sin(tt * 6.5); ts = 0.65 * Math.sin(tt * 9); tu = 0.1 + 0.2 * Math.sin(tt * 4.5); }
+    else if (ta === "lick") { to = 0.44; tu = 0.9; ts = 0.85 * Math.sin(tt * 2.4); }
+    else if (ta === "lickLow") { to = 0.42; tu = -0.75; ts = 0.85 * Math.sin(tt * 2.4); }
+    var TG = F.tg || (F.tg = { o: 0, u: 0, sd: 0 }), tk = Math.min(1, dt * (ta === "tease" || ta === "lick" || ta === "lickLow" ? 20 : 14));
+    TG.o += (to - TG.o) * tk; TG.u += (tu - TG.u) * tk; TG.sd += (ts - TG.sd) * tk;
+    if (TG.o > 0.02) jaw = Math.max(jaw, 0.16 + 0.3 * Math.min(1, TG.o * 1.6));
     if (F.dbgJaw !== undefined) jaw = F.dbgJaw;
+    if (F.tongue) {
+      var tOn = TG.o > 0.02 && F.body.visible && !F.dbgOff;
+      F.tongue.visible = tOn;
+      if (F.mound) F.mound.visible = !tOn;
+      if (tOn) shapeTongue(F, TG.o, TG.u, TG.sd, jaw);
+    }
     F.meshes.forEach(function (m) {
       if (!m.userData.faceMorph || !m.morphTargetInfluences) return;
       setMorphMat(m);   // an outfit or wardrobe change may swap the material
@@ -1348,9 +1439,10 @@ LVS.Face = (function () {
     if (!rig || !rig.bones || !rig.bones[2]) return null;
     var hb = rig.bones[2], c = new THREE.Vector3();
     var F = rig._face;
+    var m = null;
     if (F && F.body) {
       // the nose tip and eye line, carried by the head bone
-      var m = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, F.body.skeleton.boneInverses[2]).multiply(F.body.bindMatrix);
+      m = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, F.body.skeleton.boneInverses[2]).multiply(F.body.bindMatrix);
       c.set(F.cx, (F.eyeY + F.mouthY) / 2, F.nose[2] - 0.03 * F.s).applyMatrix4(m);
     } else {
       hb.getWorldPosition(c);
@@ -1361,7 +1453,16 @@ LVS.Face = (function () {
     var hq = new THREE.Quaternion(); hb.getWorldQuaternion(hq);
     var fw = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
     if (Math.hypot(fw.x, fw.z) > 0.3) yaw = Math.atan2(fw.x, fw.z);
-    return { c: c, yaw: yaw };
+    // the whole head, neck to crown (hair included), for the Face Studio's
+    // view: it doesn't trust where the face was found, which may be wrong
+    // until the eyes and mouth have been pointed out
+    var hc = null, hh = 0;
+    if (F && F.body && F.top !== undefined) {
+      var H = F.top - F.neckY, zf = F.nose[2] - 0.03 * F.s;
+      var lo = new THREE.Vector3(F.cx, F.neckY + 0.1 * H, zf).applyMatrix4(m), hi = new THREE.Vector3(F.cx, F.top, zf).applyMatrix4(m);
+      hc = lo.clone().add(hi).multiplyScalar(0.5); hh = lo.distanceTo(hi);
+    }
+    return { c: c, yaw: yaw, hc: hc, hh: hh };
   }
   function people() {
     var st = LVS.State.state, list = [], p = st.player;
@@ -1406,7 +1507,7 @@ LVS.Face = (function () {
     var me = people().filter(function (w) { return w.kind === "me"; })[0];
     if (!on) { if (fc.hold) fc.on = false; fc.hold = false; return; }
     if (!me) return;
-    fc.who = me; fc.orbit = 0; fc.dist = 0.62; fc.on = true; fc.hold = true;
+    fc.who = me; fc.orbit = 0; fc.dist = 0.62; fc.zf = 1; fc.on = true; fc.hold = true;
   }
   function closeUp(on) {
     fc.on = on;
@@ -1426,18 +1527,29 @@ LVS.Face = (function () {
     if (fc.k < 0.002) { fc.k = 0; return false; }
     var f = fc.who && faceOf(fc.who);
     if (!f) { fc.on = false; fc.k = 0; return false; }
-    // with the Face Studio open the face sits in the top half, above its panel
-    var a = f.yaw + fc.orbit, fp = new THREE.Vector3(f.c.x + Math.sin(a) * fc.dist, f.c.y + 0.015, f.c.z + Math.cos(a) * fc.dist);
-    var k = fc.k * fc.k * (3 - 2 * fc.k);
+    var a = f.yaw + fc.orbit, k = fc.k * fc.k * (3 - 2 * fc.k), fp, aim;
+    if (fc.hold && f.hc) {
+      // the Face Studio: the whole head fills the screen above the panel
+      // (and below the buttons along the top)
+      var H = window.innerHeight || 800, pn = document.getElementById("face-studio");
+      var pr = pn && pn.getBoundingClientRect(), y1 = pr && pr.height > 0 ? pr.top / H : 0.92, y0 = 0.07;
+      y1 = Math.max(0.35, Math.min(0.95, y1));
+      var th = Math.tan((cam.fov || 50) * Math.PI / 360), frac = y1 - y0;
+      var fitW = f.hh * 0.85 / (2 * th * (cam.aspect || 1));       // not too wide for a narrow screen
+      var dist = Math.max(f.hh * 1.12 / (2 * th * frac), fitW) * (fc.zf || 1);
+      var ndc = 1 - (y0 + y1);               // where the head's middle should sit (+ is up)
+      fp = new THREE.Vector3(f.hc.x + Math.sin(a) * dist, f.hc.y, f.hc.z + Math.cos(a) * dist);
+      aim = f.hc.clone(); aim.y -= dist * ndc * th;
+    } else {
+      fp = new THREE.Vector3(f.c.x + Math.sin(a) * fc.dist, f.c.y + 0.015, f.c.z + Math.cos(a) * fc.dist);
+      aim = f.c.clone(); if (fc.hold) aim.y -= fc.dist * 0.24;
+    }
     cam.position.copy(pos).lerp(fp, k);
-    // with the Face Studio open the camera stays level with the face but
-    // aims lower, so the face sits in the top half above the studio's panel
-    var aim = f.c.clone(); if (fc.hold) aim.y -= fc.dist * 0.24;
     cam.lookAt(tgt.clone().lerp(aim, k));
     return true;
   }
   function orbit(dx) { if (!fc.on) return false; fc.orbit -= dx * 0.008; return true; }
-  function zoom(dy) { if (!fc.on) return false; fc.dist = Math.max(0.28, Math.min(1.6, fc.dist * (1 + dy * 0.001))); return true; }
+  function zoom(dy) { if (!fc.on) return false; if (fc.hold) { fc.zf = Math.max(0.35, Math.min(2.5, (fc.zf || 1) * (1 + dy * 0.001))); return true; } fc.dist = Math.max(0.28, Math.min(1.6, fc.dist * (1 + dy * 0.001))); return true; }
 
   return { init: init, update: update, updatePlayer: updatePlayer, updateNpc: updateNpc, ensure: ensure, setMood: setMood,
     speak: speak, rebuild: rebuild, pick: pickFace, setPicker: function (f) { picker = f || null; }, saveTune: saveTune, CH: CH, MOOD_SET: MOOD_SET,

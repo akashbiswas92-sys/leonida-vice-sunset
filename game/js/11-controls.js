@@ -46,16 +46,17 @@ LVS.Controls = (function () {
     on("btn-emote", "click", function () { st.emoteTimer = 2.4; });
     on("btn-car", "click", function () { LVS.Vehicles.toggleEnterExit(st); });
 
-    var cv = $("webgl-canvas"), orb = false, ox = 0;
+    var cv = $("webgl-canvas"), orb = false, ox = 0, oy = 0;
     if (cv) {
       // a short tap without dragging picks a person to look at up close
       var tx0 = 0, ty0 = 0, tt0 = 0, moved = 0;
-      cv.addEventListener("pointerdown", function (e) { if (st.appMode === "game") { orb = true; ox = e.clientX; tx0 = e.clientX; ty0 = e.clientY; tt0 = performance.now(); moved = 0; } });
+      cv.addEventListener("pointerdown", function (e) { if (st.appMode === "game") { orb = true; ox = e.clientX; oy = e.clientY; tx0 = e.clientX; ty0 = e.clientY; tt0 = performance.now(); moved = 0; } });
       window.addEventListener("pointermove", function (e) {
         if (!orb || st.appMode !== "game") return;
         moved = Math.max(moved, Math.hypot(e.clientX - tx0, e.clientY - ty0));
-        var dx = e.clientX - ox; ox = e.clientX;
+        var dx = e.clientX - ox, dy = e.clientY - oy; ox = e.clientX; oy = e.clientY;
         if (!(LVS.Face && LVS.Face.orbit(dx))) st.camYaw -= dx * 0.008;
+        else LVS.Face.zoom(dy * 4);        // in a face close-up, dragging up or down zooms in or out
       });
       window.addEventListener("pointerup", function (e) {
         if (orb && moved < 10 && performance.now() - tt0 < 450 && LVS.Face) LVS.Face.tap(e.clientX, e.clientY);

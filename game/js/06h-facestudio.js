@@ -9,6 +9,8 @@
      wider or taller, tilt them, change the iris colour and size, and set
      the eyeballs deeper or further out. Both eyes together (mirrored) or
      one at a time.
+   - Tongue: out, tip up/down and side to side, and moving actions
+     (teasing, licking the lips).
    - Mouth: move the lip opening left, right, up or down, and widen it.
    - Save keeps the settings for that model on this device; Automatic goes
      back to what the game worked out by itself.
@@ -22,7 +24,7 @@ LVS.FaceStudio = (function () {
   function rig() { var p = st().player; return p && p.rig && !p.humanRig ? p.rig : null; }
   function face() { var r = rig(); return r && LVS.Face.ensure(r); }
   function clone(o) { return JSON.parse(JSON.stringify(o || {})); }
-  function blankPreview() { var w = { eyeYaw: 0, eyePitch: 0, winkL: 0, winkR: 0, shut: 0, talk: false }; LVS.Face.CH.forEach(function (c) { w[c] = 0; }); return w; }
+  function blankPreview() { var w = { eyeYaw: 0, eyePitch: 0, winkL: 0, winkR: 0, shut: 0, talk: false, tongue: 0, tUp: 0, tSide: 0, tAnim: null }; LVS.Face.CH.forEach(function (c) { w[c] = 0; }); return w; }
 
   var CSS = "position:fixed;left:50%;bottom:8px;transform:translateX(-50%);width:min(440px,96vw);max-height:46vh;overflow:auto;z-index:2200;" +
     "background:rgba(18,16,28,0.94);color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:14px;padding:10px 12px;font:12px/1.35 system-ui;";
@@ -88,6 +90,20 @@ LVS.FaceStudio = (function () {
       row.appendChild(button("Kiss", false, function () { P = blankPreview(); P.pout = 1; P.shut = 0.7; LVS.Face.preview(P); render(); }));
       row.appendChild(button("Clear", false, function () { P = blankPreview(); LVS.Face.preview(P); render(); }));
       body.appendChild(row);
+      // the tongue
+      body.appendChild(el("div", "font-weight:600;margin:8px 0 2px", "👅 Tongue"));
+      var tg = function (lbl, key, lo, fn) {
+        return slider(lbl, P[key], lo, 1, 0.01, function (v) { P[key] = v; P.tAnim = null; LVS.Face.preview(P); });
+      };
+      body.appendChild(tg("Tongue out", "tongue", 0));
+      body.appendChild(tg("Tip down ↔ up", "tUp", -1));
+      body.appendChild(tg("Tip left ↔ right", "tSide", -1));
+      var tr = el("div", "margin-top:2px;");
+      [["Tongue out", { tAnim: "out" }], ["Tip out", { tAnim: "blep" }], ["Teasing", { tAnim: "tease", winkL: 1, smile: 0.4 }],
+       ["Lick lips", { tAnim: "lick", smile: 0.3 }], ["Lick lower lip", { tAnim: "lickLow" }]].forEach(function (b) {
+        tr.appendChild(button(b[0], P.tAnim === b[1].tAnim, function () { P = Object.assign(blankPreview(), b[1]); LVS.Face.preview(P); render(); }));
+      });
+      body.appendChild(tr);
       body.appendChild(el("div", "opacity:.6;margin-top:4px", "These are for trying out. In play the face follows the 🙂 Face mood (X key)."));
       return;
     }
