@@ -44,7 +44,7 @@ js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
-js/06d-population.js  The people of the district: families in the homes, jobs, LOD crowd
+js/06d-population.js  The people of the district: families, jobs, clock, daily schedules, poses
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -326,8 +326,35 @@ the counter or desk.
 - People off screen, beyond 90 m, or indoors where you can't see them
   are not drawn, but they keep living.
 
-Still to come: daily schedules (sleep, cooking, TV, bathing, school
-hours), faces and speech, and fighting.
+**The clock:** the district runs on a game clock. One real second is one
+game minute, so a day lasts 24 minutes. A new game starts at 07:20.
+- **Clock pill:** the time and day show at the top of the screen.
+- **Speed:** the 🏘 People panel can run the clock at ×1, ×5, ×20 or ×60.
+- **Day and night:** the sun dims and warms at dusk, moonlight takes over,
+  the sky turns dark blue and the haze darkens. Dawn reverses it.
+
+**A day in the life:** everyone follows a daily schedule.
+
+| Time | Children | Working adults | Homemakers | Elders |
+|---|---|---|---|---|
+| Early morning | asleep, then wash up and watch TV | bath, breakfast | bath, cook breakfast | morning walk in the park, bath |
+| Day | school, 08:06–14:30, at a classroom desk | at work (shops 9–8, hospital 8–5, school 8–2:30, police 8–7) | shopping, visiting friends, cooking lunch, a nap | TV, a nap, the park or friends |
+| Evening | play in the park, then homework at the desk | come home, TV | the park or friends, cook dinner | TV |
+| Night | dinner at 20:00, bed at about 21:00 | dinner, bed at about 22:30 | dinner, bed | bed at about 21:30 |
+
+**At home:** people use the furniture.
+- Each seat, bed and the stove holds one person at a time.
+- **Sitting:** on the sofa and armchair (TV), at the dining table (meals)
+  and at the desk (homework).
+- **Lying down:** parents share the double bed; children have their own
+  beds; a third adult sleeps on the sofa.
+- **Cooking:** the family cook stands at the stove and the counter.
+- **Bathing:** adults take turns in their own bathroom. One person uses it
+  at a time; the next waits in the living room. They shower behind the
+  frosted screen on their smooth base body, with running water. Children
+  only wash up at the basin, fully dressed.
+
+Still to come: faces and speech, and fighting.
 
 ## Hands, fingers and feet
 

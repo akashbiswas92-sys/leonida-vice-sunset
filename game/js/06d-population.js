@@ -435,146 +435,399 @@ LVS.Population = (function () {
       var pl = placesOf(k[0])[0];
       if (pl) STAFF[k[0]].forEach(function (sd) { hire(pl, sd, k[1]); });
     });
-    // everyone starts somewhere: at home, at work, or out and about
-    residents.forEach(function (R, i) {
-      var h = R.family.home.building, r2 = R.rnd;
-      if (R.job && r2() < 0.75) { atWork(R, true); return; }
-      if (r2() < 0.55) {
-        var room = pick(r2, ["living", "sofa", "kitchen", "bedroom", "kids", "living"]);
-        if (R.role === "kid" && room === "bedroom") room = "kids";
-        var p = W(h, HOME.nodes[room][0], HOME.nodes[room][1]);
-        R.x = p.x + (r2() - 0.5) * 0.8; R.z = p.z + (r2() - 0.5) * 0.8; R.inside = h; R.room = room;
-        R.state = "stay"; R.timer = 5 + r2() * 60; R.doing = "at home";
-      } else {
-        // out on the footpath, on the way somewhere
-        var a = attach(R.family.home.x + (r2() - 0.5) * 80, R.family.home.z + (r2() - 0.5) * 120);
-        R.x = a.x + (r2() - 0.5) * 1.2; R.z = a.z + (r2() - 0.5) * 1.2;
-        planOut(R);
-      }
-      R.yaw = r2() * Math.PI * 2;
+    // household roles: who cooks, the order of the morning baths, beds
+    families.forEach(function (fam) {
+      var M = fam.members;
+      fam.cook = M.filter(function (R) { return R.role === "adult" && !R.job && R.kind === "woman"; })[0] ||
+        M.filter(function (R) { return R.role === "adult" && !R.job; })[0] ||
+        M.filter(function (R) { return R.role === "elder" && R.kind === "woman"; })[0] ||
+        M.filter(function (R) { return R.role === "adult" && R.kind === "woman"; })[0] || M[0];
+      var bathers = M.filter(function (R) { return R.role !== "kid"; })
+        .sort(function (x, y) { return (x.job ? 0 : (x.role === "elder" ? 2 : 1)) - (y.job ? 0 : (y.role === "elder" ? 2 : 1)); });
+      bathers.forEach(function (R, k) { R.bathAt = 6.0 + k * 0.42; });
+      var kids = M.filter(function (R) { return R.role === "kid"; });
+      kids.forEach(function (R, k) { R.washAt = 6.8 + k * 0.15; R.bed = k === 0 ? "kbed1" : "kbed2"; });
+      var grown = M.filter(function (R) { return R.role !== "kid"; });
+      grown.forEach(function (R, k) { R.bed = k === 0 ? "bedL" : (k === 1 ? "bedR" : "sofaBed"); });
+      fam.home.building.occ = {};
     });
+    var kidN = 0;
+    residents.forEach(function (R) {
+      R.jit = (R.rnd() - 0.5) * 0.5;
+      if (R.role === "kid") R.seat = kidN++;
+    });
+    // everyone starts where their day has them right now
+    residents.forEach(function (R) { R.yaw = R.rnd() * Math.PI * 2; begin(R, wanted(R, clock.min / 60), true); });
   }
 
-  /* ---------------- what people do ---------------- */
-  function go(R, pts, state, doing, then) {
-    R.path = pts; R.state = state; R.doing = doing; R.then = then; R.stuck = 0;
+  /* ---------------- the clock and the light ---------------- */
+  var clock = { min: 7 * 60 + 20, day: 1, speed: 1 };      // 1 real second = 1 game minute
+  function hourNow() { return clock.min / 60; }
+  function clockText() {
+    var m = Math.floor(clock.min), hh = Math.floor(m / 60), mm = m % 60;
+    return (hh < 10 ? "0" : "") + hh + ":" + (mm < 10 ? "0" : "") + mm;
   }
-  function exitHome(R) {
-    // room -> front door -> outside
-    var h = R.inside, out = [];
-    if (h && h.kind !== "house" && h.kind !== "flat") {
-      out = (R.exitPts && R.exitIn === h) ? R.exitPts.slice() : [{ x: h.inside.x, z: h.inside.z }, { x: h.door.x, z: h.door.z }];
-    } else if (h) {
-      homePath(R.room || "living", "hallIn").forEach(function (n) { var p = W(h, HOME.nodes[n] ? HOME.nodes[n][0] : HOME.hallIn[0], HOME.nodes[n] ? HOME.nodes[n][1] : HOME.hallIn[1]); out.push(p); });
-      out.push(W(h, HOME.door[0], HOME.door[1]));
+  function sm(a, b, x) { var t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); }
+  var light = { baseExp: null, lastExp: null, baseSun: null, bg: null, col: null, fog: null, lastFog: null };
+  function daylight(h) {
+    var f = sm(5.0, 7.0, h) * (1 - sm(17.8, 20.0, h));        // 0 night .. 1 day
+    var dusk = Math.min(1, Math.max(0, 1 - Math.abs(h - 18.6) / 1.2) + Math.max(0, 1 - Math.abs(h - 6.0) / 1.0) * 0.7);
+    var ren = st.renderer;
+    if (light.lastExp === null || Math.abs(ren.toneMappingExposure - light.lastExp) > 1e-4) light.baseExp = ren.toneMappingExposure;
+    ren.toneMappingExposure = light.lastExp = light.baseExp * (0.4 + 0.6 * f);
+    var sun = LVS.World.sun && LVS.World.sun();
+    if (sun) {
+      if (light.baseSun === null) light.baseSun = sun.intensity;
+      sun.intensity = light.baseSun * (0.1 + 0.9 * f);
+      if (f < 0.2) sun.color.setRGB(0.6, 0.7, 1.0);         // moonlight
+      else sun.color.setRGB(1, 0.94 - 0.25 * dusk, 0.85 - 0.4 * dusk);
     }
-    return out;
+    var sc = st.scene;
+    if (sc.background && sc.background.isTexture) light.bg = sc.background;
+    if (!light.col) light.col = new THREE.Color();
+    if (f < 0.35) {
+      light.col.setRGB(0.04, 0.06, 0.13).lerp(new THREE.Color(0.55, 0.36, 0.33), f / 0.35);
+      sc.background = light.col;
+    } else if (light.bg) sc.background = light.bg;
+    if (sc.fog) {
+      if (!light.fog) light.fog = sc.fog.color.clone();
+      if (sc.fog.color.getHex() !== light.lastFog) light.fog.copy(sc.fog.color);
+      sc.fog.color.copy(light.fog).multiplyScalar(0.25 + 0.75 * f);
+      light.lastFog = sc.fog.color.getHex();
+    }
   }
-  function destinations(R) {
-    var P = LVS.City.places(), r = R.rnd, list = [];
-    var shops = P.filter(function (p) { return p.kind === "shop"; });
-    var park = P.filter(function (p) { return p.kind === "park"; })[0];
-    var school = P.filter(function (p) { return p.kind === "school"; })[0];
-    var hosp = P.filter(function (p) { return p.kind === "hospital"; })[0];
+  var pill = null;
+  function clockPill() {
+    if (!pill) {
+      pill = document.createElement("div");
+      pill.id = "clock-pill";
+      pill.style.cssText = "position:fixed;top:12px;left:50%;transform:translateX(-50%);z-index:1999;background:rgba(27,30,39,0.8);" +
+        "color:#fff;border-radius:14px;padding:5px 12px;font:600 13px system-ui;pointer-events:none;";
+      document.body.appendChild(pill);
+    }
+    pill.style.display = st.appMode === "game" ? "block" : "none";
+    var h = hourNow();
+    pill.textContent = (h < 6 || h >= 20 ? "🌙 " : "☀️ ") + clockText() + " · Day " + clock.day + (clock.speed > 1 ? " · ×" + clock.speed : "");
+  }
+
+  /* ---------------- home furniture people use (local coordinates) ---------------- */
+  var SPOT = {
+    sofaA: { n: "sofa", p: [-5.15, 3.55], y: Math.PI / 2, seat: 0.42 },
+    sofaB: { n: "sofa", p: [-5.15, 4.45], y: Math.PI / 2, seat: 0.42 },
+    arm: { n: "living", p: [-3.6, 6.05], y: Math.PI, seat: 0.45 },
+    dine1: { n: "kmid", p: [-4.4, -3.05], y: 0, seat: 0.45 }, dine2: { n: "kmid", p: [-3.6, -3.05], y: 0, seat: 0.45 },
+    dine3: { n: "kDoor", p: [-4.4, -1.35], y: Math.PI, seat: 0.45 }, dine4: { n: "kDoor", p: [-3.6, -1.35], y: Math.PI, seat: 0.45 },
+    stove: { n: "kitchen", p: [-3.65, -5.95], y: Math.PI }, counter: { n: "kitchen", p: [-5.0, -5.95], y: Math.PI },
+    bedL: { n: "bedroom", p: [3.1, -4.85], y: 0, lie: 0.62 }, bedR: { n: "bedroom", p: [3.9, -4.85], y: 0, lie: 0.62 },
+    kbed1: { n: "kids", p: [5.45, 3.62], y: Math.PI, lie: 0.56 }, kbed2: { n: "kids", p: [2.6, 3.92], y: Math.PI, lie: 0.56 },
+    sofaBed: { n: "sofa", p: [-5.3, 3.12], y: Math.PI, lie: 0.44 },
+    desk: { n: "kids", p: [4.3, 1.98], y: Math.PI, seat: 0.42 },
+    shower: { n: "bath", p: [-1.45, -6.4], y: 0 }, basin: { n: "bath", p: [0.22, -4.1], y: Math.PI / 2 },
+    standL: { n: "living", p: [-2.2, 4.4], y: Math.PI / 2 }, standK: { n: "kitchen", p: [-3.0, -4.3], y: Math.PI }
+  };
+  HOME.nodes.kmid = [-2.8, -3.6];
+  HOME.edges = HOME.edges.filter(function (e) { return !(e[0] === "kDoor" && e[1] === "kitchen"); });
+  HOME.edges.push(["kDoor", "kmid"], ["kmid", "kitchen"]);
+  var ACT_SPOTS = {
+    tv: ["sofaA", "sofaB", "arm", "standL"], eat: ["dine1", "dine2", "dine3", "dine4", "arm", "standK"],
+    cook: ["stove", "counter"], study: ["desk", "dine3", "dine4"], idle: ["standL", "arm", "standK"],
+    bath: ["shower"], wash: ["basin"]
+  };
+  var POSE_OF = { tv: "tv", eat: "eat", cook: "cook", study: "study", bath: "shower", wash: "wash", sleep: "sleep", nap: "sleep", idle: null };
+  var DOING = { sleep: "asleep", nap: "having a nap", bath: "having a bath", wash: "washing up", cook: "cooking", eat: "eating",
+    tv: "watching TV", study: "doing homework", idle: "at home", school: "in class", park: "in the park", play: "playing in the park",
+    errand: "shopping", visit: "visiting friends", work: null };
+
+  /* ---------------- poses (clip frames for the animator) ---------------- */
+  function F(o, base) { var f = Object.assign({}, base || {}); for (var k in o) f[k] = o[k]; return f; }
+  // rig: the skeleton to pose (clothed or bare); s: its world scale
+  function poseClip(cache, rig, s, name, seat) {
+    var key = name + ":" + (seat || 0);
+    if (cache[key]) return cache[key];
+    var hy = seat ? (seat + 0.08 * s / 0.97 - rig.hipsRestY * s) / s : 0;
+    var sit = { hipsY: hy, spineX: 0.04, thLX: -1.5, thRX: -1.5, shLX: 1.5, shRX: 1.5,
+      uArmLX: -0.45, uArmRX: -0.45, fArmLX: -0.95, fArmRX: -0.95 };
+    var stand = { hipsY: 0, spineX: 0, uArmLX: 0, uArmRX: 0, fArmLX: -0.15, fArmRX: -0.15 };
+    var fr, dur = 3;
+    if (name === "tv") { fr = [F({ headY: 0.06 }, sit), F({ headY: -0.04, spineX: 0.0 }, sit)]; dur = 7; }
+    else if (name === "eat") {
+      fr = [F({ uArmLX: -0.6, fArmLX: -1.1, uArmRX: -0.5, fArmRX: -1.2 }, sit), F({ uArmLX: -0.6, fArmLX: -1.1, uArmRX: -0.8, fArmRX: -2.1, headPitch: 0.1 }, sit),
+        F({ uArmLX: -0.6, fArmLX: -1.1, uArmRX: -0.5, fArmRX: -1.2 }, sit)]; dur = 2.6;
+    } else if (name === "study") {
+      fr = [F({ spineX: 0.2, headPitch: 0.3, uArmLX: -0.8, uArmRX: -0.8, fArmLX: -0.8, fArmRX: -0.8, uArmRZ: -0.04 }, sit),
+        F({ spineX: 0.2, headPitch: 0.3, uArmLX: -0.8, uArmRX: -0.85, fArmLX: -0.8, fArmRX: -0.75, uArmRZ: 0.05 }, sit)]; dur = 1.4;
+    } else if (name === "cook") {
+      fr = [F({ spineX: 0.08, uArmLX: -0.55, fArmLX: -1.1, uArmRX: -0.7, fArmRX: -1.0, uArmRZ: -0.15 }, stand),
+        F({ spineX: 0.08, uArmLX: -0.55, fArmLX: -1.1, uArmRX: -0.75, fArmRX: -0.9, uArmRZ: 0.15 }, stand)]; dur = 1.6;
+    } else if (name === "shower") {
+      fr = [F({ headPitch: -0.15, uArmLX: -2.3, uArmRX: -2.3, fArmLX: -1.7, fArmRX: -1.7 }, stand), F({ headPitch: -0.2, uArmLX: -2.0, uArmRX: -2.5, fArmLX: -1.9, fArmRX: -1.5, spineY: 0.1 }, stand),
+        F({ uArmLX: -0.9, uArmRX: -0.7, fArmLX: -1.4, fArmRX: -1.5, spineY: -0.1 }, stand)]; dur = 5;
+    } else if (name === "wash") {
+      fr = [F({ spineX: 0.45, headPitch: 0.2, uArmLX: -1.0, uArmRX: -1.0, fArmLX: -1.2, fArmRX: -1.2 }, stand),
+        F({ spineX: 0.45, headPitch: 0.2, uArmLX: -1.2, uArmRX: -1.2, fArmLX: -1.6, fArmRX: -1.6 }, stand)]; dur = 1.2;
+    } else if (name === "counter") { fr = [F({ uArmLX: -0.35, uArmRX: -0.35, fArmLX: -0.8, fArmRX: -0.8 }, stand), F({ uArmLX: -0.3, uArmRX: -0.4, fArmLX: -0.85, fArmRX: -0.7, headY: 0.15 }, stand)]; dur = 6; }
+    else if (name === "teach") {
+      fr = [F({ uArmRX: -0.4, fArmRX: -0.6 }, stand), F({ uArmRX: -1.3, uArmRZ: 0.25, fArmRX: -0.5, headY: 0.2 }, stand),
+        F({ uArmRX: -0.5, fArmRX: -1.2, headY: -0.2 }, stand)]; dur = 5;
+    } else if (name === "sleep") { fr = [F({ fArmLX: -0.3, fArmRX: -0.3 }, stand), F({ spineX: 0.03, fArmLX: -0.3, fArmRX: -0.3 }, stand)]; dur = 4.5; }
+    else return null;
+    cache[key] = { pose: { frames: fr.concat([fr[0]]), duration: dur, loop: true } };
+    return cache[key];
+  }
+
+  /* ---------------- the daily schedule ---------------- */
+  function within(h, a, b) { return h >= a && h < b; }
+  var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19] };
+  function wanted(R, h) {
+    var j = R.jit || 0, cook = R.family.cook === R;
+    if (R.role !== "kid" && R.bathAt && within(h, R.bathAt, R.bathAt + 0.38)) return "bath";
     if (R.role === "kid") {
-      if (school) list.push({ p: school, w: 3, doing: "at school" });
-      if (park) list.push({ p: park, w: 3, doing: "playing in the park" });
-      list.push({ p: pick(r, shops), w: 1, doing: "buying sweets" });
-    } else {
-      list.push({ p: pick(r, shops), w: 4, doing: "shopping" });
-      if (park) list.push({ p: park, w: R.role === "elder" ? 4 : 2, doing: R.role === "elder" ? "a walk in the park" : "in the park" });
-      if (hosp && r() < 0.25) list.push({ p: hosp, w: 1, doing: "at the hospital" });
-      var friend = pick(r, families);
-      if (friend && friend !== R.family) list.push({ p: friend.home, w: 1.5, doing: "visiting the " + friend.surname + " family", visit: friend });
+      if (h < 6.75 + j * 0.3 || h >= 21 + j) return "sleep";
+      if (within(h, R.washAt, R.washAt + 0.12)) return "wash";
+      if (h < 7.7) return "tv";
+      if (h < 8.1) return "eat";
+      if (h < 14.5) return "school";
+      if (h < 15.0) return "eat";
+      if (h < 17.3 + j) return "play";
+      if (h < 18.8) return "study";
+      if (within(h, 20.0, 20.6)) return "eat";
+      return "tv";
     }
-    var tot = 0; list.forEach(function (d) { tot += d.w; });
-    var t = r() * tot;
-    for (var i = 0; i < list.length; i++) { t -= list[i].w; if (t <= 0) return list[i]; }
-    return list[0];
-  }
-  function planOut(R) {
-    var d = destinations(R), r = R.rnd;
-    var pts = exitHome(R);
-    var from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
-    pts = pts.concat(streetPath(from.x, from.z, d.p.x, d.p.z));
-    var b = d.p.building, then;
-    if (d.p.kind === "park") {
-      pts.push({ x: d.p.x + (r() - 0.5) * 18, z: d.p.z + (r() - 0.5) * 22 });
-      then = { at: null, stay: 30 + r() * 80 };
-    } else if (b && (b.kind === "house" || b.kind === "flat")) {
-      pts.push({ x: b.door.x, z: b.door.z }, W(b, HOME.hallIn[0], HOME.hallIn[1]), W(b, HOME.nodes.living[0] + (r() - 0.5), HOME.nodes.living[1] + (r() - 0.5)));
-      then = { at: b, room: "living", stay: 30 + r() * 60 };
-    } else if (b) {
-      var ib = intoBuilding(b, visitSpot(b, r));
-      pts = pts.concat(ib.pts);
-      then = { at: b, stay: (b.kind === "school" ? 60 : 20) + r() * 50, exit: ib.exit, face: ib.face };
+    var wake = R.role === "elder" ? 5.5 : 6.0, bed = R.role === "elder" ? 21.5 : 22.5;
+    if (h < wake + j * 0.3 || h >= bed + j) return "sleep";
+    if (cook && (within(h, 6.85, 7.7) || within(h, 19.2, 20.0) || (!R.job && within(h, 11.6, 12.7)))) return "cook";
+    if (R.job) {
+      var J = JOB_HOURS[R.job.kind] || [9, 18];
+      if (within(h, J[0] - 0.45, J[1])) return "work";
+      if (within(h, 7.7, 8.1) && J[0] >= 8.6) return "eat";
+      if (h < J[0]) return "idle";
+      if (within(h, 20.0, 20.6)) return "eat";
+      if (J[1] < 17 && within(h, J[1], J[1] + 1.2)) return "errand";
+      return "tv";
     }
-    go(R, pts, "walk", "going " + d.doing.replace(/^at /, "to ").replace(/^in /, "to "), then);
-    R.goal = d.doing;
-  }
-  function planHome(R) {
-    var h = R.family.home.building, r = R.rnd;
-    var pts = exitHome(R);
-    var from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
-    pts = pts.concat(streetPath(from.x, from.z, h.door.x, h.door.z));
-    pts.push({ x: h.door.x, z: h.door.z });
-    var room = pick(r, R.role === "kid" ? ["kids", "living", "kids"] : ["living", "sofa", "kitchen", "bedroom", "stove"]);
-    homePath("hallIn", room).forEach(function (n) { pts.push(W(h, HOME.nodes[n] ? HOME.nodes[n][0] : HOME.hallIn[0], HOME.nodes[n] ? HOME.nodes[n][1] : HOME.hallIn[1])); });
-    go(R, pts, "walk", "going home", { at: h, room: room, stay: 40 + r() * 120, home: true });
-    R.goal = "at home";
-  }
-  function atWork(R, teleport) {
-    var b = R.job.place.building, ib = intoBuilding(b, R.job.sd);
-    if (teleport) {
-      var s = ib.pts[ib.pts.length - 1];
-      R.x = s.x; R.z = s.z; R.inside = b; R.state = "stay"; R.timer = 60 + R.rnd() * 240;
-      R.yaw = ib.face || 0; R.face = ib.face; R.atJob = true; R.exitPts = ib.exit; R.exitIn = b;
-      R.doing = jobText(R);
-      return;
+    if (within(h, 7.7, 8.1) || within(h, 12.8, 13.3) || within(h, 20.0, 20.6)) return "eat";
+    if (R.role === "elder") {
+      if (h < 7.6) return "park";
+      if (h < 12.6) return "tv";
+      if (within(h, 13.3, 16.0)) return "nap";
+      if (within(h, 16.0, 18.3)) return R.seed % 3 ? "park" : "visit";
+      return "tv";
     }
-    var pts = exitHome(R);
-    var from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
-    pts = pts.concat(streetPath(from.x, from.z, b.door.x, b.door.z)).concat(ib.pts);
-    go(R, pts, "walk", "going to work", { at: b, stay: 120 + R.rnd() * 240, work: true, exit: ib.exit, face: ib.face });
-    R.goal = jobText(R);
+    if (h < 9.0) return "idle";
+    if (h < 11.5) return R.seed % 4 === 1 ? "visit" : "errand";
+    if (within(h, 13.3, 15.0)) return "nap";
+    if (within(h, 16.0, 18.0)) return R.seed % 2 ? "park" : "visit";
+    return "tv";
+  }
+  var HOME_ACTS = { sleep: 1, nap: 1, bath: 1, wash: 1, cook: 1, eat: 1, tv: 1, study: 1, idle: 1 };
+
+  /* ---------------- moving between places ---------------- */
+  function isHome(b) { return b && (b.kind === "house" || b.kind === "flat"); }
+  function go(R, pts, state, doing, then) {
+    R.path = pts; R.state = state; R.then = then; R.stuck = 0;
   }
   function jobText(R) {
     var k = R.job.kind;
     return k === "shopkeeper" ? "minding the " + (R.job.place.label || "shop").toLowerCase()
       : k === "doctor" ? "on duty at the hospital" : k === "teacher" ? "teaching at the school" : "on duty at the police station";
   }
+  function nearestNode(h, x, z) {
+    var best = "hallIn", hp = W(h, HOME.hallIn[0], HOME.hallIn[1]), bd = (hp.x - x) * (hp.x - x) + (hp.z - z) * (hp.z - z);
+    for (var k in HOME.nodes) { var p = W(h, HOME.nodes[k][0], HOME.nodes[k][1]), d = (p.x - x) * (p.x - x) + (p.z - z) * (p.z - z); if (d < bd) { bd = d; best = k; } }
+    return best;
+  }
+  function nodeW(h, n) { var q = HOME.nodes[n] || HOME.hallIn; return W(h, q[0], q[1]); }
+  // the way out of wherever they are, ending on the footpath side of the door
+  function exitPath(R) {
+    var b = LVS.City.buildingAt(R.x, R.z), out = [];
+    if (!b) return out;
+    if (isHome(b)) {
+      homePath(nearestNode(b, R.x, R.z), "hallIn").forEach(function (n) { out.push(nodeW(b, n)); });
+      out.push(W(b, HOME.door[0], HOME.door[1]));
+    } else {
+      out = (R.exitPts && R.exitIn === b) ? R.exitPts.slice() : [{ x: b.inside.x, z: b.inside.z }, { x: b.door.x, z: b.door.z }];
+    }
+    return out;
+  }
+  function freeSpot(R, h, act) {
+    var occ = h.occ || (h.occ = {}), list = act === "sleep" || act === "nap" ? [R.bed || "sofaBed"] : (ACT_SPOTS[act] || ACT_SPOTS.idle);
+    for (var i = 0; i < list.length; i++) {
+      var k = list[i], o = occ[k];
+      if (!o || o === R || /^stand/.test(k)) return k;
+    }
+    return list[list.length - 1];
+  }
+  function release(R) {
+    if (R.spotKey && R.spotHome && R.spotHome.occ && R.spotHome.occ[R.spotKey] === R) delete R.spotHome.occ[R.spotKey];
+    var home = R.family.home.building;
+    if (home.bathBy === R) home.bathBy = null;
+    R.spotKey = null; R.spotHome = null;
+    endBath(R);
+    R.pose = null; R.lie = 0; R.seatH = 0;
+  }
+  function homeRoute(R, h, key) {
+    var sp = SPOT[key], pts = [], b = LVS.City.buildingAt(R.x, R.z);
+    if (b === h) {
+      homePath(nearestNode(h, R.x, R.z), sp.n).forEach(function (n) { pts.push(nodeW(h, n)); });
+    } else {
+      pts = exitPath(R);
+      var from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
+      pts = pts.concat(streetPath(from.x, from.z, h.door.x, h.door.z));
+      pts.push({ x: h.door.x, z: h.door.z });
+      homePath("hallIn", sp.n).forEach(function (n) { pts.push(nodeW(h, n)); });
+    }
+    pts.push(W(h, sp.p[0], sp.p[1]));
+    return pts;
+  }
+  function tripTo(R, place, into) {
+    var pts = exitPath(R), from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
+    pts = pts.concat(streetPath(from.x, from.z, place.x, place.z));
+    if (into) pts = pts.concat(into.pts);
+    return pts;
+  }
+  function parkPoint(park, r) { return { x: park.x + (r() - 0.5) * 22, z: park.z + (r() - 0.5) * 30 }; }
+  function classSeat(R) {
+    var k = R.seat || 0, ci = k % 3, c = Math.floor(k / 3) % 4, row = Math.floor(k / 12) % 3;
+    var cx = [-12, 0, 12][ci], dx = [-10, 2, 14][ci], x = cx - 4.2 + c * 2.8, z = -3.8 + row * 2.2 + 0.55;
+    return { via: [[dx, 5.5], [dx, 3], [x + 1.2, z]], spot: [x, z, Math.PI] };
+  }
+
+  /* start doing act (and walk there); teleport = put them straight there */
+  function begin(R, act, teleport) {
+    release(R);
+    var r = R.rnd, P = LVS.City.places(), home = R.family.home.building, then = { act: act }, pts = null, end = null;
+    if ((act === "bath" || act === "wash") && home.bathBy && home.bathBy !== R) act = "idle";   // bathroom busy: wait
+    if (act === "bath" && R.role === "kid") act = "wash";                                     // children never bathe here
+    R.act = act; R.then = null; R.wander = false;
+    if (HOME_ACTS[act]) {
+      var key = freeSpot(R, home, act), sp = SPOT[key], loose = /^stand/.test(key);
+      home.occ[key] = R; R.spotKey = key; R.spotHome = home;
+      if (act === "bath" || act === "wash") home.bathBy = R;
+      then = { act: act, at: home, spot: sp, key: key, face: yawIn(home, sp.y) };
+      end = W(home, sp.p[0] + (loose ? (r() - 0.5) * 0.8 : 0), sp.p[1] + (loose ? (r() - 0.5) * 0.8 : 0));
+      if (!teleport) { pts = homeRoute(R, home, key); pts[pts.length - 1] = end; }
+    } else if (act === "work") {
+      var b = R.job.place.building, ib = intoBuilding(b, R.job.sd);
+      then = { act: act, at: b, exit: ib.exit, face: ib.face, pose: R.job.kind === "teacher" ? "teach" : "counter" };
+      end = ib.pts[ib.pts.length - 1];
+      if (!teleport) pts = tripTo(R, R.job.place, ib);
+    } else if (act === "school") {
+      var sc = P.filter(function (pp) { return pp.kind === "school"; })[0];
+      var ib2 = intoBuilding(sc.building, classSeat(R));
+      then = { act: act, at: sc.building, exit: ib2.exit, face: ib2.face, pose: "study", seat: 0.42 };
+      end = ib2.pts[ib2.pts.length - 1];
+      if (!teleport) pts = tripTo(R, sc, ib2);
+    } else if (act === "park" || act === "play") {
+      var pk = P.filter(function (pp) { return pp.kind === "park"; })[0];
+      end = parkPoint(pk, r);
+      then = { act: act, wander: true };
+      if (!teleport) pts = tripTo(R, pk, { pts: [end] });
+    } else if (act === "visit") {
+      var fr = families[(families.indexOf(R.family) + 1 + (R.seed % 5)) % families.length], fh = fr.home.building;
+      end = W(fh, -2.6 + (r() - 0.5), 4.6 + (r() - 0.5));
+      then = { act: act, at: fh, face: yawIn(fh, -Math.PI / 2), friend: fr };
+      if (!teleport) pts = tripTo(R, fr.home, { pts: [{ x: fh.door.x, z: fh.door.z }, nodeW(fh, "hallIn"), end] });
+    } else if (act === "errand") {
+      var shops = P.filter(function (pp) { return pp.kind === "shop"; }), shop = pick(r, shops);
+      var ib3 = intoBuilding(shop.building, visitSpot(shop.building, r));
+      then = { act: act, at: shop.building, exit: ib3.exit, face: ib3.face, stay: 15 + r() * 20, shop: shop };
+      end = ib3.pts[ib3.pts.length - 1];
+      if (!teleport) pts = tripTo(R, shop, ib3);
+    }
+    R.then = then;
+    if (teleport || !pts) { R.x = end.x; R.z = end.z; arrive(R); }
+    else go(R, pts, "walk", "", then);
+    R.doing = doingText(R);
+  }
   function arrive(R) {
     var t = R.then || {};
-    R.inside = t.at || null;
-    R.state = "stay"; R.timer = t.stay || 20; R.room = t.room || null; R.atJob = !!t.work;
-    R.doing = t.work ? jobText(R) : (t.home ? "at home" : R.goal || "out");
-    R.face = t.face === undefined ? null : t.face;
+    R.state = "stay"; R.path = [];
     if (t.exit) { R.exitPts = t.exit; R.exitIn = t.at; }
+    R.face = t.face === undefined ? null : t.face;
+    R.timer = t.stay || 0;
+    R.wander = !!t.wander;
+    if (t.wander) R.timer = 1 + R.rnd() * 4;
+    R.pose = null; R.seatH = 0; R.lie = 0;
+    if (t.spot) {
+      var w = W(t.at, t.spot.p[0], t.spot.p[1]);
+      if (!/^stand/.test(t.key)) { R.x = w.x; R.z = w.z; }
+      R.pose = POSE_OF[t.act] || null; R.seatH = t.spot.seat || 0; R.lie = t.spot.lie || 0;
+      if (t.act === "bath") startBath(R);
+    } else if (t.pose) { R.pose = t.pose; R.seatH = t.seat || 0; }
+    if (R.face !== null && (R.pose || R.lie)) R.yaw = R.face;
+    R.doing = doingText(R);
   }
-  function next(R) {
-    var r = R.rnd();
-    if (R.atJob) { if (r < 0.7) { R.timer = 60 + R.rnd() * 200; return; } planHome(R); return; }
-    if (R.state === "stay" && R.inside && R.inside === R.family.home.building) {
-      // at home: sometimes move to another room, otherwise go out (or to work)
-      if (r < 0.45) {
-        var to = pick(R.rnd, R.role === "kid" ? ["kids", "living", "sofa"] : ["living", "sofa", "kitchen", "stove", "bedroom", "bath"]);
-        var h = R.inside, pts = [];
-        homePath(R.room || "living", to).forEach(function (n) { pts.push(W(h, HOME.nodes[n][0], HOME.nodes[n][1])); });
-        go(R, pts, "walk", to === "bath" ? "in the bathroom" : (to === "stove" || to === "kitchen" ? "in the kitchen" : "at home"),
-          { at: h, room: to, stay: 15 + R.rnd() * 60, home: true });
-        R.goal = R.doing;
-        return;
-      }
-      if (R.job && R.rnd() < 0.6) { atWork(R, false); return; }
-      planOut(R); return;
+  function doingText(R) {
+    var a = R.act, walking = R.state === "walk";
+    if (a === "work") return walking ? "going to work" : jobText(R);
+    var d = DOING[a] || "at home";
+    if (a === "visit" && R.then && R.then.friend) d = "visiting the " + R.then.friend.surname + " family";
+    if (a === "errand" && R.then && R.then.shop) d = "shopping at the " + (R.then.shop.label || "shop").toLowerCase();
+    if (!walking) return d;
+    if (a === "school") return "walking to school";
+    if (HOME_ACTS[a]) return LVS.City.buildingAt(R.x, R.z) === R.family.home.building ? (a === "sleep" ? "going to bed" : d) : "going home";
+    return "on the way: " + d;
+  }
+
+  /* ---------------- bathing (adults only, in their own bathroom) ---------------- */
+  var waterGeo = null, waterMat = null;
+  function startBath(R) {
+    if (R.role === "kid" || !R.root) return;          // children never undress
+    if (!R.bare) {
+      var K = kinds[R.kind], rig = cloneRig(K.rig, false);
+      rig.ankOffL = null;
+      rig.root.traverse(function (o) {
+        if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
+        o.frustumCulled = false;
+        var nm = o.material.name || "";
+        if (nm === "Skin") { o.material = copyMat(o.material); o.material.color.setScalar(R.skin); }
+        else if (/^Hair/.test(nm)) { o.material = copyMat(o.material); if (R.grey) o.material.color.setRGB(3.2, 3.1, 3.0); o.material.envMapIntensity = 0.3; }
+      });
+      rig.root.scale.copy(R.root.scale);
+      rig.root.rotation.order = "YXZ";
+      rig.root.userData.noEdit = true;
+      rig.root.visible = false;
+      st.scene.add(rig.root);
+      R.bare = rig; R.bareClips = {};
     }
-    if (r < 0.55) planHome(R); else planOut(R);
+    if (!waterGeo) {
+      waterGeo = new THREE.BufferGeometry(); waterGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(70 * 6), 3));
+      waterMat = new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.55 });
+    }
+    R.water = new THREE.LineSegments(waterGeo.clone(), waterMat);
+    R.water.userData.noEdit = true; R.water.frustumCulled = false;
+    st.scene.add(R.water);
+    R.bathing = true;
+  }
+  function endBath(R) {
+    if (!R.bathing) return;
+    R.bathing = false;
+    if (R.bare) R.bare.root.visible = false;
+    if (R.water) { st.scene.remove(R.water); R.water.geometry.dispose(); R.water = null; }
+  }
+  function animateWater(R, t) {
+    var h = R.family.home.building, rose = W(h, -1.6, -6.55);      // the shower rose, at the back of the cubicle
+    var a = R.water.geometry.attributes.position, y0 = R.y + 1.95;
+    for (var i = 0; i < a.count / 2; i++) {
+      var ph = ((t * 1.6 + i * 0.137) % 1), ang = i * 2.39, rr = 0.03 + 0.14 * ((i * 0.618) % 1);
+      var x = rose.x + Math.cos(ang) * rr, z = rose.z + Math.sin(ang) * rr, y = y0 - ph * 1.9;
+      a.setXYZ(i * 2, x, y, z); a.setXYZ(i * 2 + 1, x, y - 0.12, z);
+    }
+    a.needsUpdate = true;
   }
 
   /* ---------------- per frame ---------------- */
+  var thinkT = 0;
   function update(dt) {
-    if (!ready || !st) return;
-    frame++;
+    if (!st) return;
+    // the clock runs from the start, so the light changes even before people load
+    if (st.appMode === "game") {
+      clock.min += dt * clock.speed;
+      if (clock.min >= 1440) { clock.min -= 1440; clock.day++; }
+    }
+    if (!(frame++ % 10)) { daylight(hourNow()); clockPill(); }
+    if (!ready) return;
+    var gdt = dt * clock.speed, h = hourNow();
     var p = st.player, inCar = !!p.inVehicle;
     var px = inCar ? p.inVehicle.mesh.position.x : p.x, pz = inCar ? p.inVehicle.mesh.position.z : p.z;
     var pin = inCar ? null : LVS.City.indoor();
@@ -582,39 +835,55 @@ LVS.Population = (function () {
     if (!frustum) { frustum = new THREE.Frustum(); projM = new THREE.Matrix4(); sph = new THREE.Sphere(new THREE.Vector3(), 1.3); }
     projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
     frustum.setFromProjectionMatrix(projM);
-    // build a few bodies per frame until everyone has one
     for (var q = 0; q < 2 && queue.length; q++) { try { embody(queue.shift()); } catch (e) { if (window.console) console.warn("Population:", e.message); } }
+    thinkT += dt;
+    var think = false;
+    if (thinkT > 0.25) { thinkT = 0; think = true; }
+    var park = null;
 
     for (var i = 0; i < residents.length; i++) {
       var R = residents[i];
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
-      // --- think & move
+      // --- the schedule: change what they're doing when the clock says so
+      if (think) {
+        var want = wanted(R, h);
+        if (want !== R.act) {
+          var busy = (want === "bath" || want === "wash") && R.family.home.building.bathBy && R.family.home.building.bathBy !== R;
+          if (!busy) begin(R, want, false);
+          else if (R.act !== "idle") begin(R, "idle", false);
+        }
+      }
       if (R.state === "stay") {
-        R.timer -= dt;
-        if (R.timer <= 0) next(R);
         R.vx = R.vz = 0;
+        if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
+        if (R.timer > 0) {
+          R.timer -= gdt;
+          if (R.timer <= 0) {
+            if (R.wander) {              // stroll or play: another spot in the park
+              park = park || LVS.City.places().filter(function (pp) { return pp.kind === "park"; })[0];
+              go(R, [parkPoint(park, R.rnd)], "walk", "", { act: R.act, wander: true });
+            } else if (R.act === "errand") begin(R, "errand", false);
+          }
+        }
       }
       if (R.state === "walk") {
         var tgt = R.path[0];
-        if (!tgt) { arrive(R); }
+        if (!tgt) arrive(R);
         else {
           var tx = tgt.x - R.x, tz = tgt.z - R.z, dl = Math.sqrt(tx * tx + tz * tz);
-          if (dl < 0.35 || (R.path.length > 1 && dl < 0.9)) {
+          if (dl < 0.3 || (R.path.length > 1 && dl < 0.8)) {
             R.path.shift();
-            // through the front door: now indoors / outdoors
-            var b = LVS.City.buildingAt(R.x, R.z); R.inside = b;
+            if (!R.path.length) arrive(R);
           } else {
-            var sp = R.speed;
+            var sp = R.act === "play" ? R.speed * 1.6 : R.speed;
+            var ox = R.x, oz = R.z, stepL = Math.min(dl, sp * dt);
             R.vx = tx / dl * sp; R.vz = tz / dl * sp;
-            var ox = R.x, oz = R.z;
-            R.x += R.vx * dt; R.z += R.vz * dt;
-            if (near) {
-              var rs = PH.resolveCircle(R.x, R.z, 0.26); R.x = rs.x; R.z = rs.z;
-              var so = PH.separate(R.x, R.z, 0.26, px, pz, inCar ? 1.6 : 0.35); if (so) { R.x = so.x; R.z = so.z; }
+            R.x += tx / dl * stepL; R.z += tz / dl * stepL;
+            if (near && R.path.length > 1) {
+              var rs = PH.resolveCircle(R.x, R.z, 0.24); R.x = rs.x; R.z = rs.z;
+              var so = PH.separate(R.x, R.z, 0.24, px, pz, inCar ? 1.6 : 0.35); if (so) { R.x = so.x; R.z = so.z; }
             }
-            // blocked (a bench, a crowd): skip to the next waypoint after a moment
-            var moved = Math.hypot(R.x - ox, R.z - oz);
-            if (moved < sp * dt * 0.25) { R.stuck += dt; if (R.stuck > 1.5) { R.path.shift(); R.stuck = 0; } } else R.stuck = 0;
+            if (Math.hypot(R.x - ox, R.z - oz) < stepL * 0.25) { R.stuck += dt; if (R.stuck > 1.5) { R.path.shift(); R.stuck = 0; } } else R.stuck = 0;
             R.face = Math.atan2(R.vx, R.vz);
           }
         }
@@ -623,32 +892,37 @@ LVS.Population = (function () {
         var dy = R.face - R.yaw; dy = Math.atan2(Math.sin(dy), Math.cos(dy));
         R.yaw += dy * Math.min(1, dt * 7);
       }
+      if (think || R.state === "walk") R.inside = LVS.City.buildingAt(R.x, R.z);
       // --- draw
       if (!R.root) continue;
       var vis = d2 < 8100;
       if (vis && R.inside && R.inside !== pin) {
-        // indoors: only seen when you are in the same building or right by it
         var bb = R.inside;
         var ex = Math.max(bb.minX - px, 0, px - bb.maxX), ez = Math.max(bb.minZ - pz, 0, pz - bb.maxZ);
         vis = ex * ex + ez * ez < 16;
       }
-      if (vis) {
-        R.y = PH.groundY(R.x, R.z);
-        sph.center.set(R.x, R.y + 0.9, R.z);
-        vis = frustum.intersectsSphere(sph);
-      }
-      R.root.visible = vis;
+      var lying = !!(R.lie && R.state === "stay");
+      R.y = PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0);
+      if (vis) { sph.center.set(R.x, R.y + 0.9, R.z); vis = frustum.intersectsSphere(sph); }
+      var bare = !!(R.bathing && R.bare), draw = bare ? R.bare : R.rig;
+      R.root.visible = vis && !bare;
+      if (R.bare) R.bare.root.visible = vis && bare;
+      if (R.water) { R.water.visible = vis; if (vis) animateWater(R, st.elapsed + i * 0.37); }
       if (!vis) continue;
-      R.root.position.set(R.x, R.y, R.z);
-      R.root.rotation.y = R.yaw;
+      draw.root.rotation.order = "YXZ";
+      draw.root.position.set(R.x, R.y, R.z);
+      draw.root.rotation.set(lying ? -Math.PI / 2 : 0, R.yaw, 0);
       var moving = R.state === "walk" && (R.vx || R.vz);
-      var spd = moving ? R.speed : 0;
-      R.animT += dt * (moving ? Math.max(0.6, Math.min(1.5, spd / 1.3)) : 1);
-      R.acc += dt;
+      var spd = moving ? (R.act === "play" ? R.speed * 1.6 : R.speed) : 0;
+      R.animT += dt * (moving ? Math.max(0.6, Math.min(1.6, spd / 1.3)) : 1);
       var every = d2 < 625 ? 1 : (d2 < 2500 ? 2 : 4);
       if ((frame + i) % every === 0) {
-        LVS.Animator.update(R.rig, moving ? "walk" : "idle", R.animT, kinds[R.kind].restPose, null);
-        R.acc = 0;
+        var clips = null;
+        if (!moving && R.state === "stay" && R.pose) {
+          if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
+          else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
+        }
+        LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), R.animT, kinds[R.kind].restPose, clips);
       }
       var sh = d2 < 900;
       if (sh !== R.shadow) { R.shadow = sh; R.meshes.forEach(function (m) { m.castShadow = sh; }); }
@@ -674,6 +948,7 @@ LVS.Population = (function () {
         panel.addEventListener("click", function (e) {
           var b = e.target.closest("[data-c]"); if (!b) return;
           if (b.dataset.c === "close") panel.style.display = "none";
+          if (b.dataset.c === "speed") { clock.speed = +b.dataset.v; panelT = 0; renderPanel(); clockPill(); }
         });
       }
       panel.style.display = panel.style.display === "none" ? "block" : "none";
@@ -686,9 +961,13 @@ LVS.Population = (function () {
   function renderPanel() {
     if (!panel || panel.style.display === "none") return;
     var p = st.player, out = 0, home = 0, work = 0;
-    residents.forEach(function (R) { if (R.atJob) work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
+    residents.forEach(function (R) { if (R.act === "work" && R.state === "stay") work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">🏘 People of the district</b>' +
       '<button type="button" data-c="close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>' +
+      '<div style="margin-bottom:8px">🕰 ' + clockText() + ' · Day ' + clock.day + ' &nbsp;' + [1, 5, 20, 60].map(function (v) {
+        return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:3px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;' +
+          'padding:2px 7px;color:#fff;background:' + (clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
+      }).join('') + '</div>' +
       '<div style="opacity:.75;margin-bottom:8px">' + residents.length + ' residents in ' + families.length + ' families · ' + home + ' at home · ' + work + ' at work · ' + out + ' out</div>';
     families.forEach(function (f) {
       var d = Math.round(Math.hypot(f.home.x - p.x, f.home.z - p.z));
@@ -708,6 +987,12 @@ LVS.Population = (function () {
     if (started) return;
     started = true; st = state; PH = LVS.Physics;
     st.residents = residents;
+    // outside the game (studios) the light goes back to normal and the clock pill hides
+    setInterval(function () {
+      if (st.appMode === "game") return;
+      if (pill) pill.style.display = "none";
+      if (light.lastExp !== null && Math.abs(st.renderer.toneMappingExposure - light.lastExp) < 1e-4) { st.renderer.toneMappingExposure = light.baseExp; light.lastExp = null; }
+    }, 700);
     var wait = setInterval(function () {
       var p = st.player;
       if (!(LVS.City && st.city && p.customSrc && p.rig && !p.rig.isProcedural && THREE.SkeletonUtils)) return;
@@ -738,5 +1023,5 @@ LVS.Population = (function () {
   }
 
   return { init: init, update: update, residents: function () { return residents; }, families: function () { return families; },
-    _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
+    clock: clock, _begin: begin, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

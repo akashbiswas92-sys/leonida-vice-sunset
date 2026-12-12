@@ -819,5 +819,5 @@ LVS.World = (function () {
     }
   }
 
-  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset };
+  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset, sun: function () { return sun; } };
 })();
