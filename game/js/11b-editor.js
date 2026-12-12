@@ -247,7 +247,7 @@ LVS.Editor = (function () {
       "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
       "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
     toggleBtn.onclick = function () { setOn(!on); };
-    document.body.appendChild(toggleBtn);
+    LVS.State.sideButton(toggleBtn, 2);
     setOn(false);
     document.addEventListener("pointerdown", onDown, true);
     document.addEventListener("pointermove", onMove, true);

@@ -32,6 +32,37 @@ LVS.State = (function () {
     for (var k in map) { var el = $(k); if (el) el.style.display = map[k]; }
   }
 
-  return { $: $, on: on, state: state, setMode: setMode };
+  /* The right-hand column of buttons (Outfit, Edit, Cast, Minds, People):
+     one stack that always starts below the top HUD bar, so the buttons never
+     overlap however the bar wraps on a narrow phone screen. */
+  var stack = null;
+  function placeStack() {
+    if (!stack) return;
+    var hud = document.getElementById("hud-top"), top = 150;
+    if (hud && hud.offsetHeight) {
+      var b = 0;
+      Array.prototype.forEach.call(hud.querySelectorAll("button, .pill, div"), function (el) { if (el.offsetParent && el.offsetHeight < 80) b = Math.max(b, el.getBoundingClientRect().bottom); });
+      if (b > 0) top = b + 8;
+    }
+    stack.style.top = Math.round(top) + "px";
+  }
+  function sideButton(btn, order) {
+    if (!stack) {
+      stack = document.createElement("div");
+      stack.id = "side-stack";
+      stack.style.cssText = "position:fixed;right:12px;top:150px;z-index:2000;display:flex;flex-direction:column;align-items:flex-end;gap:6px;pointer-events:none;";
+      document.body.appendChild(stack);
+      window.addEventListener("resize", placeStack);
+      setInterval(placeStack, 600);
+    }
+    btn.style.position = "static"; btn.style.top = ""; btn.style.right = "";
+    btn.style.pointerEvents = "auto";
+    btn.dataset.order = order;
+    var next = null;
+    Array.prototype.forEach.call(stack.children, function (c) { if (!next && +c.dataset.order > order) next = c; });
+    stack.insertBefore(btn, next);
+    placeStack();
+  }
+  return { $: $, on: on, state: state, setMode: setMode, sideButton: sideButton };
 })();
   

@@ -961,7 +961,7 @@ LVS.Population = (function () {
       panel.style.display = panel.style.display === "none" ? "block" : "none";
       panelT = 0; renderPanel();
     };
-    document.body.appendChild(btn);
+    LVS.State.sideButton(btn, 5);
   }
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
   var ICON = { man: "👨", woman: "👩", boy: "👦", girl: "👧" };

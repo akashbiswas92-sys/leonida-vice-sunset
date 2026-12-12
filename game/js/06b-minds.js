@@ -548,7 +548,7 @@ LVS.Minds = (function () {
     btn.style.cssText = "position:fixed;top:226px;right:12px;z-index:2000;background:rgba(27,30,39,0.85);color:#fff;" +
       "border:1px solid rgba(255,255,255,0.25);border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
     btn.onclick = function () { panelOn = !panelOn; panel.style.display = panelOn ? "block" : "none"; renderPanel(); };
-    document.body.appendChild(btn);
+    LVS.State.sideButton(btn, 4);
     panel = document.createElement("div");
     panel.id = "minds-panel";
     panel.style.cssText = "position:fixed;top:12px;left:12px;bottom:12px;width:min(360px,86vw);z-index:2001;overflow:auto;" +

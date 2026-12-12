@@ -230,7 +230,7 @@ LVS.Main = (function () {
         "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);" +
         "border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
       btn.onclick = toggleWardrobe;
-      document.body.appendChild(btn);
+      LVS.State.sideButton(btn, 1);
     }
     btn.style.display = dressable ? "" : "none";
   }

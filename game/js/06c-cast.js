@@ -240,7 +240,7 @@ LVS.Cast = (function () {
       panel.style.display = panel.style.display === "none" ? "block" : "none";
       renderPanel();
     };
-    document.body.appendChild(btn);
+    LVS.State.sideButton(btn, 3);
   }
   function renderPanel() {
     if (!panel || panel.style.display === "none") return;
