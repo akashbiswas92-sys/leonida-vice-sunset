@@ -770,7 +770,17 @@ LVS.RigStudio = (function () {
             if (mirror && MIRROR_PAIR[dragKey]) joints[MIRROR_PAIR[dragKey]] = [-pt.x, ny, pt.z];
           } else if (dragMode === "expin") {
             var sp = dragKey.split(":"), eb = extraBones[+sp[0]];
-            if (eb) eb[sp[1]] = [pt.x, ny, pt.z];
+            if (eb) {
+              eb[sp[1]] = [pt.x, ny, pt.z];
+              // a chain keeps its links joined: a tip carries its children's
+              // roots, a chained root carries its parent's tip
+              var ei2 = +sp[0];
+              if (sp[1] === "tip") extraBones.forEach(function (c) { if (c.parentBone === EX0 + ei2) c.root = [pt.x, ny, pt.z]; });
+              else if (eb.parentBone >= EX0 && extraBones[eb.parentBone - EX0]) {
+                var pe = extraBones[eb.parentBone - EX0]; pe.tip = [pt.x, ny, pt.z];
+                extraBones.forEach(function (c) { if (c !== eb && c.parentBone === eb.parentBone) c.root = [pt.x, ny, pt.z]; });
+              }
+            }
           }
           projectPins(); requestVisuals();
         }
@@ -858,7 +868,13 @@ LVS.RigStudio = (function () {
     });
     on("be-del", "click", function () {
       if (selBone >= EX0) {
+        var gone = selBone, gp = extraBones[selBone - EX0].parentBone;
         extraBones.splice(selBone - EX0, 1);
+        // links of a chain move up to the deleted bone's parent
+        extraBones.forEach(function (c) {
+          if (c.parentBone === gone) c.parentBone = gp;
+          else if (c.parentBone > gone) c.parentBone--;
+        });
         selBone = selBone - 1 >= EX0 ? selBone - 1 : -1;
         rebuildPins(); syncDrawerUI(); updateVisuals();
       }
@@ -894,9 +910,18 @@ LVS.RigStudio = (function () {
           }
         }
       }
+      var pBone = (selBone >= 0 && selBone < 13) ? selBone : 0, par = selBone >= EX0 ? extraBones[selBone - EX0] : null;
+      if (par) {
+        // an extra bone is selected: the new one carries on from its tip,
+        // the next link of a chain (bending the first moves the rest)
+        var dx = par.tip[0] - par.root[0], dy = par.tip[1] - par.root[1], dz = par.tip[2] - par.root[2];
+        var dl = Math.sqrt(dx * dx + dy * dy + dz * dz) || 0.12, k = Math.max(0.05, dl * 0.8) / dl;
+        r = par.tip.slice(); t = [r[0] + dx * k, r[1] + dy * k, r[2] + dz * k];
+        pBone = selBone;
+      }
       extraBones.push({
-        root: r, tip: t, parentBone: (selBone >= 0 && selBone < 13) ? selBone : 0,
-        impactRadius: 0.085, brushRadius: 0.036, sway: 0.35,
+        root: r, tip: t, parentBone: pBone,
+        impactRadius: par ? par.impactRadius : 0.085, brushRadius: 0.036, sway: par ? par.sway : 0.35,
         paintedKeys: new Set(), erasedKeys: new Set(), amt: new Map()
       });
       selBone = EX0 + extraBones.length - 1;

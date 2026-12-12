@@ -479,6 +479,42 @@ LVS.AutoRigger = (function () {
     return a >= 0 ? Math.max(capW, a) : capW * (1 + a);
   }
 
+  /* How the skin near extra bones is shared out. Bones in a chain split it
+     at their joint with a soft blend (like upper arm and forearm), instead of
+     the nearest capsule taking all of it. Returns the total extra weight and
+     [bone, weight] pairs that add up to it. */
+  function capsuleProj(px, py, pz, eb) {
+    var r = eb.root, t = eb.tip, vx = t[0] - r[0], vy = t[1] - r[1], vz = t[2] - r[2];
+    var len = Math.sqrt(vx * vx + vy * vy + vz * vz) || 0.12;
+    return { s: ((px - r[0]) * vx + (py - r[1]) * vy + (pz - r[2]) * vz) / len, len: len };
+  }
+  function extraShares(px, py, pz, ebList) {
+    var raw = [], tot = 0, i;
+    for (i = 0; i < ebList.length; i++) { var w = extraBoneWeight(px, py, pz, ebList[i]); raw.push(w); if (w > tot) tot = w; }
+    if (tot <= 0.01) return { tot: 0, list: [] };
+    var f = [], fs = 0;
+    for (i = 0; i < ebList.length; i++) {
+      var w2 = raw[i];
+      if (w2 > 0.001) {
+        var eb = ebList[i], cp = null, bw = Math.max(0.01, (eb.impactRadius || 0.085) * 0.3);
+        // past its tip, a bone with a child in the chain hands over to it
+        for (var c = 0; c < ebList.length; c++) if (c !== i && ebList[c].parentBone === EXTRA0 + i && raw[c] > 0.001) {
+          cp = cp || capsuleProj(px, py, pz, eb); w2 *= smooth01(cp.len + bw, cp.len - bw, cp.s); break;
+        }
+        // before its root, a chained bone hands back to its parent
+        var pb = eb.parentBone;
+        if (pb >= EXTRA0 && pb - EXTRA0 < i && raw[pb - EXTRA0] > 0.001) {
+          var cq = capsuleProj(px, py, pz, eb); w2 *= smooth01(-bw, bw, cq.s);
+        }
+      }
+      f.push(w2); fs += w2;
+    }
+    var list = [];
+    if (fs < 1e-6) { var bi = raw.indexOf(tot); list.push([EXTRA0 + bi, tot]); }
+    else for (i = 0; i < f.length; i++) if (f[i] / fs * tot > 0.005) list.push([EXTRA0 + i, f[i] / fs * tot]);
+    return { tot: tot, list: list };
+  }
+
   /* Blend the painted edits into a normalised 13-bone weight vector.
      Painting bone b by a moves weight from the other bones to b in
      proportion (w_b -> w_b + (1 - w_b) a); erasing hands b's weight to
@@ -650,7 +686,7 @@ LVS.AutoRigger = (function () {
       extraBones.push({
         root: [-s.root[0], s.root[1], s.root[2]],
         tip: [-s.tip[0], s.tip[1], s.tip[2]],
-        parentBone: CORE_MIRROR[s.parentBone] !== undefined ? CORE_MIRROR[s.parentBone] : s.parentBone,
+        parentBone: CORE_MIRROR[s.parentBone] !== undefined ? CORE_MIRROR[s.parentBone] : (s.parentBone >= EXTRA0 ? 0 : s.parentBone),
         impactRadius: s.impactRadius, brushRadius: s.brushRadius, sway: s.sway,
         paintedKeys: me.paintedKeys, erasedKeys: me.erasedKeys, amt: me.amt
       });
@@ -887,7 +923,9 @@ LVS.AutoRigger = (function () {
     var bF2R = mkBone("fingers2R", dj.R.hand.k2, bones[17]); mkBone("fingers3R", dj.R.hand.k3, bF2R); mkBone("thumb2R", dj.R.hand.th2, bones[18]);
 
     ebList.forEach(function (eb, idx) {
-      var pIdx = (eb.parentBone >= 0 && eb.parentBone < EXTRA0) ? eb.parentBone : 0;
+      // an extra bone can hang off a core bone or off an earlier extra
+      // bone (a chain: bending the first carries the rest along)
+      var pb = eb.parentBone, pIdx = (pb >= 0 && pb < EXTRA0) ? pb : (pb >= EXTRA0 && pb - EXTRA0 < idx ? pb : 0);
       mkBone("extra_" + idx, eb.root, bones[pIdx]);
     });
 
@@ -936,14 +974,20 @@ LVS.AutoRigger = (function () {
         if (ebList.length) {
           for (var xi = 0; xi < nV; xi++) {
             v.fromBufferAttribute(pos, xi);
-            var exM = 0, exB = -1;
-            for (var xe = 0; xe < ebList.length; xe++) { var xw = extraBoneWeight(v.x, v.y, v.z, ebList[xe]); if (xw > exM) { exM = xw; exB = EXTRA0 + xe; } }
+            var xS = extraShares(v.x, v.y, v.z, ebList), exM = xS.tot;
             if (exM <= 0.01) continue;
-            // the extra bone takes the place of the smallest share
-            var o4 = xi * 4, mn = 0;
-            for (var xs = 1; xs < 4; xs++) if (nw.w[o4 + xs] < nw.w[o4 + mn]) mn = xs;
+            // the extra bones take the places of the smallest shares
+            var o4 = xi * 4;
             for (var xs2 = 0; xs2 < 4; xs2++) nw.w[o4 + xs2] *= (1 - exM);
-            nw.i[o4 + mn] = exB; nw.w[o4 + mn] = exM;
+            xS.list.sort(function (p1, p2) { return p2[1] - p1[1]; });
+            for (var xl = 0; xl < Math.min(2, xS.list.length); xl++) {
+              var mn = -1;
+              for (var xs = 0; xs < 4; xs++) if (nw.i[o4 + xs] < EXTRA0 && (mn < 0 || nw.w[o4 + xs] < nw.w[o4 + mn])) mn = xs;
+              if (mn < 0) break;
+              nw.i[o4 + mn] = xS.list[xl][0]; nw.w[o4 + mn] = xS.list[xl][1];
+            }
+            var nsum = 0; for (var xs3 = 0; xs3 < 4; xs3++) nsum += nw.w[o4 + xs3];
+            if (nsum > 1e-6) for (var xs4 = 0; xs4 < 4; xs4++) nw.w[o4 + xs4] /= nsum;
           }
         }
       }
@@ -1011,12 +1055,8 @@ LVS.AutoRigger = (function () {
 
       for (var i3 = 0; i3 < nV; i3++) {
         v.fromBufferAttribute(pos, i3);
-        var pairs = [], exMax = 0, exBone = -1;
-        for (var e = 0; e < ebList.length; e++) {
-          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[e]);
-          if (ew > exMax) { exMax = ew; exBone = EXTRA0 + e; }
-        }
-        if (exMax > 0.01) pairs.push([exBone, exMax]);
+        var pairs = [], exS = extraShares(v.x, v.y, v.z, ebList), exMax = exS.tot;
+        for (var e = 0; e < exS.list.length; e++) pairs.push(exS.list[e]);
         var rem = Math.max(0, 1 - exMax), base3 = i3 * 13;
         for (var b5 = 0; b5 < 13; b5++) {
           var wv = flatW[base3 + b5] * rem;
@@ -1249,7 +1289,9 @@ LVS.AutoRigger = (function () {
         if (stored) { var ob2 = 0; for (var bq = 1; bq < 13; bq++) if (cw.w[bq] > cw.w[ob2]) ob2 = bq; cw.owner = ob2; }
 
         if (selBone >= EXTRA0 && ebList[selBone - EXTRA0]) {
-          var ew = extraBoneWeight(v.x, v.y, v.z, ebList[selBone - EXTRA0]);
+          // what this bone really gets, after chained neighbours take their share
+          var ew = 0, esh = extraShares(v.x, v.y, v.z, ebList).list;
+          for (var esi = 0; esi < esh.length; esi++) if (esh[esi][0] === selBone) ew = esh[esi][1];
           if (ew > 0.04) { count++; extraHeatRGBA(ew, arr, off); }
           else { arr[off + 3] = 0; }
         } else if (detCore >= 0) {

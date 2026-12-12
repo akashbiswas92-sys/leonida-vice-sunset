@@ -574,6 +574,20 @@ stands in the game's own relaxed pose.
     clips (Anya) follow those clips while walking, running and dancing.
   - A rest pose saved for a model with its own skeleton is now kept on
     reload; before, it was reset each time.
+- **Chains of extra bones** (tails, ponytails, braids, a dupatta end):
+  select an extra bone and tap **Add Extra Bone** again. The new bone starts
+  at the selected bone's tip and hangs off it, like a forearm off an upper
+  arm. Bending the first bone in Rest Pose carries the whole chain; bending
+  a later one moves only that part onwards.
+  - The skin is shared out along the chain, with a soft blend at each joint,
+    instead of going to whichever capsule is nearest.
+  - Dragging a tip pin drags the next bone's root with it, so the links stay
+    joined.
+  - Deleting a link hands its children to its parent.
+  - In Rest Pose, an extra bone's **Bend** turns it towards the body's
+    front, or upwards for a bone that already points forward or back.
+    Negative values turn it the other way.
+
 - Auto-weights for imported models (tested on three AI-generated scans: slim,
   average and full-figured):
   - An armpit crease plane, along the bisector of the upper arm and the

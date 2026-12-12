@@ -56,6 +56,12 @@ LVS.Animator = (function () {
       });
     }
     var dirOf = function (k, depth) {
+      // an extra bone points from its root to its tip
+      var ex = rig.extraBones && k >= (rig.nFixed || 23) ? rig.extraBones[k - (rig.nFixed || 23)] : null;
+      if (ex && ex.root && ex.tip) {
+        var de = new V(ex.tip[0] - ex.root[0], ex.tip[1] - ex.root[1], ex.tip[2] - ex.root[2]);
+        if (de.lengthSq() > 1e-8) return de.normalize();
+      }
       var b = bones[k], ch = MAIN_CHILD[k] !== undefined ? bones[MAIN_CHILD[k]] : null;
       if (!ch) for (var i = 0; i < b.children.length; i++) if (bones.indexOf(b.children[i]) >= 0) { ch = b.children[i]; break; }
       if (ch) { var d = rig._bindP[bones.indexOf(ch)].clone().sub(rig._bindP[k]); if (d.lengthSq() > 1e-8) return d.normalize(); }
