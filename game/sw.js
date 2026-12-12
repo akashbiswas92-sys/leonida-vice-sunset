@@ -4,7 +4,7 @@
      background so a new deploy is picked up on the next visit.
    - Pages and scripts (html/js/css): network first, cache as fallback, so
      code updates are never stuck behind an old copy. */
-var CACHE = "lvs-cache-v6";
+var CACHE = "lvs-cache-v7";
 var CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)\//;
 
 self.addEventListener("install", function () { self.skipWaiting(); });

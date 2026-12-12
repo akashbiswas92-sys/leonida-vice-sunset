@@ -523,8 +523,12 @@ LVS.Fight = (function () {
   }
   var lastMode = "idle";
 
+  var inited = false;
   function init(state, pop) {
     st = state; P = pop; PH = LVS.Physics;
+    if (inited) return;
+    inited = true;
+    buildHud();
     window.addEventListener("keydown", function (e) {
       if (!st || st.appMode !== "game" || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
       if (e.code === "KeyQ" && !e.repeat) punch();

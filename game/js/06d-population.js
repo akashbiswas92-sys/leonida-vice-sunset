@@ -831,6 +831,9 @@ LVS.Population = (function () {
       if (clock.min >= 1440) { clock.min -= 1440; clock.day++; }
     }
     if (!(frame++ % 10)) { daylight(hourNow()); clockPill(); }
+    // fighting (and its Punch/Block buttons) works from the start; people
+    // join in once they have loaded
+    if (LVS.Fight) { LVS.Fight.init(st, LVS.Population); if (!ready) LVS.Fight.update(dt); }
     if (!ready) return;
     var gdt = dt * clock.speed, h = hourNow();
     var p = st.player, inCar = !!p.inVehicle;
