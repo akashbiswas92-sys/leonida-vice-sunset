@@ -84,6 +84,7 @@ LVS.Controls = (function () {
       if (mx < -4 || mx > c.width + 4 || my < -4 || my > c.height + 4) return;
       ctx.fillStyle = col; ctx.beginPath(); ctx.arc(mx, my, rr, 0, Math.PI * 2); ctx.fill();
     }
+    if (st.residents) st.residents.forEach(function (r) { if (!r.inside) dot(r.x, r.z, "#f3e3c3", 1.2); });
     st.cars.forEach(function (v) { dot(v.mesh.position.x, v.mesh.position.z, "#5ce1ff", 2.2); });
     st.police.forEach(function (v) { dot(v.mesh.position.x, v.mesh.position.z, "#ff3b5c", 2.6); });
     st.rings.forEach(function (r) { if (r.active) dot(r.mesh.position.x, r.mesh.position.z, "#ffd700", 2.2); });

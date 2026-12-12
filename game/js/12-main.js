@@ -536,6 +536,7 @@ LVS.Main = (function () {
     // takes priority over both once it finishes rigging
     loadDefaultHero();
     if (LVS.Cast) LVS.Cast.start(st);    // Zia and Ria: playable characters in the crowd
+    if (LVS.Population) LVS.Population.init(st); // the families living in the city district
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
@@ -607,6 +608,7 @@ LVS.Main = (function () {
           updatePlayer(dt);
           LVS.Vehicles.update(dt, st);
           LVS.Pedestrians.update(dt, st);
+          if (LVS.Population) LVS.Population.update(dt);
           if (LVS.Minds) LVS.Minds.update(dt);
           LVS.World.update(dt, st);
           updateCamera();
@@ -622,7 +624,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, playerChanged: playerChanged, loadRig: loadRig };
+    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {

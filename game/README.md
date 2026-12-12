@@ -44,6 +44,7 @@ js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
+js/06d-population.js  The people of the district: families in the homes, jobs, LOD crowd
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -273,6 +274,61 @@ bathroom, bedroom, ward, classroom...). The new population (Phase 2) and
 daily routines (Phase 3) will use it: who lives where, going to work or
 school, cooking, bathing and sleeping at home.
 
+## The people of the district (`js/06d-population.js`)
+
+About 85 people live in the district, in 28 families. Each family has a
+home and a surname. A family is either a couple with one or two
+children (sometimes with a grandparent), a young couple, or an elderly
+couple.
+
+**Bodies:** everyone is made from four base bodies in
+`assets/people/base` (man, woman, boy, girl).
+- **Source:** the bodies are built from MakeHuman's CC0 base mesh, like
+  the hero, with mixed South Asian features.
+- **Rigging:** each body is auto-rigged once, like "Load 3D".
+- **Variation:** every person is a light copy with their own skeleton,
+  height, build, skin tone and hair colour. Elders have grey hair.
+- **Adults:** smooth, unclothed base bodies under their clothes, with no
+  genital detail.
+- **Children:** their clothes are painted on the body as well as worn,
+  and the game never undresses them.
+
+**Clothes:** each body is dressed by the wardrobe in everyday outfits.
+Every person picks their own colours from palettes.
+
+| Who | Outfits |
+|---|---|
+| Men | shirt & trousers, half sleeves, kurta pyjama, T-shirt & jeans, vest & lungi (elders) |
+| Women | silk saree, cotton saree, salwar kameez with dupatta, kurti & jeans |
+| Boys | T-shirt & shorts, school uniform |
+| Girls | frock, school pinafore |
+| At work | police khaki; doctors wear a white coat |
+
+**Work:** adults staff the 10 shops, the hospital (2 doctors), the school
+(2 teachers) and the police station (2 officers). Each has a spot behind
+the counter or desk.
+
+**Getting around:**
+- **Outdoors:** people walk along a graph of the footpaths and cross at
+  the zebra crossings.
+- **Indoors:** they move through a home along its doorways (living room,
+  kitchen, bathroom, bedrooms).
+- **Places they go:** shops, the park, the school (kids), the hospital,
+  and friends' homes. They also go to work and come home.
+- **🏘 People:** this button lists every family and what each person is
+  doing right now. Residents walking outside show as small dots on the
+  minimap.
+
+**Phone budget:**
+- Everyone shares a handful of meshes, one per body and outfit.
+- Close people animate every frame and cast shadows. People 25–50 m
+  away animate every other frame, and those beyond 50 m every fourth.
+- People off screen, beyond 90 m, or indoors where you can't see them
+  are not drawn, but they keep living.
+
+Still to come: daily schedules (sleep, cooking, TV, bathing, school
+hours), faces and speech, and fighting.
+
 ## Hands, fingers and feet
 
 Every rigged character (the hero, Zia, Ria, Anya and any model you load)
@@ -389,6 +445,7 @@ now has 10 more bones, built automatically on top of the 13 core bones:
 | Sky HDRI, asphalt, pavers, plaster, sand, concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
+| District residents (`assets/people/base/`) | MakeHuman base mesh and targets | CC0 |
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 

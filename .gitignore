@@ -27,3 +27,6 @@ node_modules/
 
 # city furniture and props (CC0, Poly Haven)
 !game/assets/city/props/*.glb
+
+# the population base bodies (MakeHuman CC0)
+!game/assets/people/base/*.glb

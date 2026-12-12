@@ -688,7 +688,8 @@ LVS.City = (function () {
     roofChunk(this.x, this.z).push(this.roofB);
     var dp = this.w(door[0], door[1] + 1.2), ip = this.w(door[0], door[1] - 1.5);
     var b = { idx: this.idx, chunk: chunkKey(this.x, this.z), kind: this.kind, name: this.name, label: label, minX: r[0] + 0.1, maxX: r[1] - 0.1, minZ: r[2] + 0.1, maxZ: r[3] - 0.1, roof: roof,
-      door: { x: dp[0], z: dp[1] }, inside: { x: ip[0], z: ip[1] }, rooms: this.rooms || [] };
+      door: { x: dp[0], z: dp[1] }, inside: { x: ip[0], z: ip[1] }, rooms: this.rooms || [],
+      ox: this.x, oz: this.z, c: this.c, s: this.s, rot: this.rot };
     buildings.push(b);
     places.push({ id: this.name, kind: this.kind, label: label, x: dp[0], z: dp[1], inside: b.inside, serves: serves || {}, building: b, rooms: b.rooms });
     mapRects.push({ x0: r[0], x1: r[1], z0: r[2], z1: r[3], col: this.mapCol || "#cbbfa9" });

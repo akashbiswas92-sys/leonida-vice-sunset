@@ -489,9 +489,6 @@ LVS.Wardrobe = (function () {
   var VERT_PARS_BODY = "attribute float aHide;\nvarying float vHide;\n";
 
   function garmentMaterial(pc, j, mp) {
-    var m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
-    m.skinning = true;
-    m.extensions = { derivatives: true };
     var fab = FAB[pc.fabric] !== undefined ? FAB[pc.fabric] : 0;
     var style = STYLE[pc.style] !== undefined ? STYLE[pc.style] : 0;
     if (pc.kind === "shoes") style = STYLE.shoes;
@@ -506,6 +503,12 @@ LVS.Wardrobe = (function () {
       uLegX: { value: Math.abs(j.knL[0] - j.knR[0]) / 2 },
       uSoleY: { value: mp.minY + (pc.chunky ? 0.045 : (pc.style === "boot" ? 0.03 : 0.022)) }
     };
+    return makeGarmentMat(u);
+  }
+  function makeGarmentMat(u) {
+    var m = new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.85, side: THREE.DoubleSide });
+    m.skinning = true;
+    m.extensions = { derivatives: true };
     m.userData.garment = u;
     m.onBeforeCompile = function (sh) {
       for (var k in u) sh.uniforms[k] = u[k];
@@ -525,6 +528,16 @@ LVS.Wardrobe = (function () {
     };
     m.customProgramCacheKey = function () { return "lvs-garment-2"; };
     return m;
+  }
+  /* A copy of a garment's material in other colours (the crowd shares one
+     garment mesh per outfit and gives each person their own colours). */
+  function tintGarment(m, color, color2) {
+    var u = m.userData.garment, v = {};
+    if (!u) return m;
+    for (var k in u) v[k] = { value: u[k].value && u[k].value.clone ? u[k].value.clone() : u[k].value };
+    if (color !== undefined && color !== null) v.uColor.value = new THREE.Color(hex(color)).convertSRGBToLinear();
+    if (color2 !== undefined && color2 !== null) v.uColor2.value = new THREE.Color(hex(color2)).convertSRGBToLinear();
+    return makeGarmentMat(v);
   }
 
   function patchBodyMaterial(body) {
@@ -759,7 +772,8 @@ LVS.Wardrobe = (function () {
     var hide = { arr: geo.attributes.aHide.array };
     hide.arr.fill(0);
     patchBodyMaterial(body);
-    (outfit.pieces || []).forEach(function (pc) {
+    (outfit.pieces || []).forEach(function (pc, pi) {
+      var n0 = rig._cloth.length;
       var field = null;
       if (pc.kind === "top") field = topField(pc, j, mp);
       else if (pc.kind === "bottom") field = bottomField(pc, j, mp);
@@ -769,9 +783,10 @@ LVS.Wardrobe = (function () {
       else if (pc.kind === "sash") { pc.fit = pc.fit || 0.016; field = sashField(pc, j, mp); }
       if (field) shellPiece(rig, body, j, mp, pc, field, pc.kind === "shoes" && pc.style === "sandal" ? null : { arr: hide.arr });
       else if (pc.kind === "skirt") skirtPiece(rig, body, j, mp, pc);
+      for (var c = n0; c < rig._cloth.length; c++) rig._cloth[c].userData.piece = pi;
     });
     geo.attributes.aHide.needsUpdate = true;
   }
 
-  return { OUTFITS: OUTFITS, dress: dress, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
+  return { OUTFITS: OUTFITS, dress: dress, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
 })();
