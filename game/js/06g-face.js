@@ -654,7 +654,27 @@ LVS.Face = (function () {
     F.holesPossible = true;
     F.holes = auto;
     F.auto = { OL: { 1: Object.assign({}, OL[1]), "-1": Object.assign({}, OL[-1]) }, seamY: F.seamY, mcx: mX(F), holeMW: F.holeMW, icol: F.icol.slice(), holes: auto };
-    F.frame0 = getFrame(F);
+    if (auto) { var lc0 = lidSample(F, OL); if (lc0) F.lid.copy(lc0); }   // skin right under the found eyes
+    F.frame0 = getFrame(F); F.lid0 = F.lid.clone();
+  }
+  // the eyelids' colour: plain skin just under the eyes (above them there is
+  // often eyeshadow, a crease or the brows)
+  function lidSample(F, OL) {
+    var g = F.body.geometry, P = g.attributes.position, uv = g.attributes.uv, read = F._read, s = F.s;
+    if (!read || !uv) return null;
+    var cs = [];
+    [1, -1].forEach(function (sd) {
+      var o = OL[sd], y1 = o.cy - o.hL - 0.006 * s, y0 = o.cy - o.hL - 0.016 * s, z0 = Math.max(F.eyeL[2], F.eyeR[2]) - 0.012 * s;
+      for (var i = 0; i < P.count; i++) {
+        var x = P.getX(i), y = P.getY(i);
+        if (x < o.xL || x > o.xR || y < y0 || y > y1 || P.getZ(i) < z0) continue;
+        cs.push(read(uv.getX(i), uv.getY(i)));
+      }
+    });
+    if (cs.length < 3) return null;
+    var c = new THREE.Color(median(cs.map(function (q) { return q[0]; })) / 255 * 0.94, median(cs.map(function (q) { return q[1]; })) / 255 * 0.92, median(cs.map(function (q) { return q[2]; })) / 255 * 0.92);
+    if (c.convertSRGBToLinear) c.convertSRGBToLinear();
+    return c;
   }
   /* ---------- the face placed by hand: three points ----------
      When the face was found in the wrong place (a big hairstyle, a hat, an
@@ -691,7 +711,8 @@ LVS.Face = (function () {
     if (L[0] < R[0]) { var t = OL[1]; OL[1] = OL[-1]; OL[-1] = t; }
     F.eyeL = [OL[1].cx, OL[1].cy, Math.max(L[2], R[2]) - 0.01 * s];
     F.eyeR = [OL[-1].cx, OL[-1].cy, Math.max(L[2], R[2]) - 0.01 * s];
-    var icol = F.auto.icol;
+    var icol = F.auto.icol, lc = lidSample(F, OL);
+    if (lc) F.lid.copy(lc);
     if (F._read) {
       var c1 = irisColour(F, holeAlmond(OL[1])), c2 = irisColour(F, holeAlmond(OL[-1]));
       var sat = function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
@@ -727,8 +748,9 @@ LVS.Face = (function () {
   function applyTune(F, T) {
     var A = F.auto; if (!A) return;
     T = T || {};
-    setFrame(F, F.frame0);
+    setFrame(F, F.frame0); if (F.lid0) F.lid.copy(F.lid0);
     if (T.pts && T.pts.L && T.pts.R && T.pts.M) A = framePts(F, T.pts);   // placed by hand
+    if (T.lid) { F.lid.set(T.lid); if (F.lid.convertSRGBToLinear) F.lid.convertSRGBToLinear(); }
     var s = F.s, mm = 0.001 * s;
     F.tune = T;
     F.holes = T.holes === undefined ? A.holes : !!T.holes;

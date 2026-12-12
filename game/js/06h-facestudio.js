@@ -132,6 +132,15 @@ LVS.FaceStudio = (function () {
       ci.oninput = function () { T.iris = ci.value; changed(); };
       cr.appendChild(ci); cr.appendChild(button("Auto", false, function () { delete T.iris; changed(); setTimeout(render, 150); }));
       body.appendChild(cr);
+      var lr = el("div", "display:flex;align-items:center;gap:8px;margin:4px 0;");
+      lr.appendChild(el("span", "flex:0 0 118px;opacity:.85", "Eyelid colour"));
+      var li = el("input"); li.type = "color";
+      var L0 = F.lid.clone(); if (L0.convertLinearToSRGB) L0.convertLinearToSRGB();
+      li.value = T.lid || "#" + L0.getHexString();
+      li.oninput = function () { T.lid = li.value; changed(); };
+      lr.appendChild(li); lr.appendChild(button("Auto", false, function () { delete T.lid; changed(); setTimeout(render, 150); }));
+      lr.appendChild(button("Try", false, function () { P.shut = P.shut > 0.5 ? 0 : 1; LVS.Face.preview(P); }));
+      body.appendChild(lr);
       body.appendChild(el("div", "opacity:.6", "Tip: look left and right in Expressions to check the eyeballs fill the openings."));
     } else {
       var M = T.mouth = T.mouth || {};

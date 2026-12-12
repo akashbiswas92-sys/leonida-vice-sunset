@@ -483,6 +483,8 @@ face, above the studio's panel, until you close it.
   eye, then the middle of the mouth where the lips meet.
   - The whole face is laid out again from those three points: the eye
     openings, the mouth opening, the face shapes and the jaw.
+  - The eyelid colour is read again from the skin just under the tapped
+    eyes, so closed eyes match the face.
   - The sliders then fine-tune from the tapped places.
   - **Forget points** goes back to the face the game found by itself.
 - **Eyes** (characters with painted eyes):
@@ -492,6 +494,9 @@ face, above the studio's panel, until you close it.
   - Edit both eyes together (mirrored), or one at a time.
   - Change the iris size and colour (Auto goes back to the colour read
     from the skin), and set the eyeballs deeper or further out.
+  - Pick the **Eyelid colour** if closed eyes still don't match the skin
+    (Auto reads it from the skin under the eyes; **Try** shuts the eyes
+    to check).
 - **Mouth:** move the lip opening left or right and up or down, widen it,
   move the teeth and the inside of the mouth in or out, hide the teeth,
   and open the jaw to check it lines up with the lips.
