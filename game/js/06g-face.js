@@ -581,7 +581,8 @@ LVS.Face = (function () {
     var s = F.s, z0 = F.nose[2] - 0.07 * s;
     F.meshes.forEach(function (m) {
       var g = m.geometry, P = g.attributes.position, SI = g.attributes.skinIndex, SW = g.attributes.skinWeight;
-      if (SW._lvsRigid) return; SW._lvsRigid = true;
+      var key = F.cx.toFixed(4) + "/" + F.nose[2].toFixed(4) + "/" + F.chinY.toFixed(4);
+      if (SW._lvsRigid === key) return; SW._lvsRigid = key;
       var si = SI.array, sw = SW.array;
       for (var i = 0; i < P.count; i++) {
         var x = P.getX(i), y = P.getY(i), z = P.getZ(i);
@@ -602,8 +603,8 @@ LVS.Face = (function () {
     if (!F.surfLids || !F._read) return;
     var s = F.s, OL = {}, auto = false;
     F.tris = faceTris(F);
-    if (F.tris.length < 9 * 20) return;
     var cl = function (v, a, b) { return Math.max(a, Math.min(b, v)); };
+    if (F.tris.length < 9 * 20) F._dark = null;     // the face was not found: openings only once placed by hand
     if (F._dark && F._dark.pts) {
       [1, -1].forEach(function (sd) { var e = sd > 0 ? F.eyeL : F.eyeR; OL[sd] = eyeOutline(F, sd, e[0], 0.022 * s, e[1], 0.0095 * s); });
       var ok = function (o) { var w = o && o.xR - o.xL; return o && w > 0.014 * s && w < 0.06 * s && o.hU + o.hL > 0.004 * s; };
@@ -653,6 +654,69 @@ LVS.Face = (function () {
     F.holesPossible = true;
     F.holes = auto;
     F.auto = { OL: { 1: Object.assign({}, OL[1]), "-1": Object.assign({}, OL[-1]) }, seamY: F.seamY, mcx: mX(F), holeMW: F.holeMW, icol: F.icol.slice(), holes: auto };
+    F.frame0 = getFrame(F);
+  }
+  /* ---------- the face placed by hand: three points ----------
+     When the face was found in the wrong place (a big hairstyle, a hat, an
+     odd scan), the Face Studio asks for three taps: each eye and the line
+     where the lips meet. The whole face is laid out again from them. */
+  var FRAME = ["s", "cx", "mcx", "nose", "eyeL", "eyeR", "eyeY", "ipd", "browY", "mouthY", "mw", "mz", "chinY", "pivot", "tris", "eyeR_"];
+  function getFrame(F) {
+    var o = {};
+    FRAME.forEach(function (k) { var v = F[k]; o[k] = Array.isArray(v) ? v.slice() : v; });
+    return o;
+  }
+  function setFrame(F, o) { FRAME.forEach(function (k) { var v = o[k]; F[k] = Array.isArray(v) ? v.slice() : v; }); }
+  function framePts(F, P) {
+    var L = P.L, R = P.R, M = P.M;
+    var ipd = Math.hypot(L[0] - R[0], L[1] - R[1]), s = Math.max(0.6, Math.min(1.6, ipd / 0.062));
+    F.s = s; F.ipd = ipd;
+    F.cx = (L[0] + R[0]) / 2; F.mcx = M[0];
+    F.eyeY = (L[1] + R[1]) / 2; F.browY = F.eyeY + 0.022 * s;
+    F.mouthY = M[1]; F.mw = 0.05 * s;
+    F.chinY = M[1] - 0.043 * s;
+    F.nose = [F.cx, M[1] + 0.029 * s, Math.max(L[2], R[2], M[2]) + 0.012 * s];
+    F.tris = faceTris(F);
+    var nz = surfAt(F, F.cx, F.nose[1]); if (nz !== null) F.nose[2] = Math.max(nz, M[2]);
+    F.tris = faceTris(F);
+    F.mz = M[2];
+    F.pivot = [M[0], M[1] + 0.012 * s, Math.min(F.nose[2] - 0.09 * s, M[2] - 0.075 * s)];
+    F.eyeR_ = 0.0122 * s;
+    var OL = {};
+    [[1, L], [-1, R]].forEach(function (q) {
+      var e = q[1];
+      OL[q[0]] = { xL: e[0] - 0.014 * s, xR: e[0] + 0.014 * s, cx: e[0], cy: e[1], slope: 0, hU: 0.005 * s, hL: 0.0042 * s };
+    });
+    // the left eye is the one on the +x side; taps in the other order are swapped
+    if (L[0] < R[0]) { var t = OL[1]; OL[1] = OL[-1]; OL[-1] = t; }
+    F.eyeL = [OL[1].cx, OL[1].cy, Math.max(L[2], R[2]) - 0.01 * s];
+    F.eyeR = [OL[-1].cx, OL[-1].cy, Math.max(L[2], R[2]) - 0.01 * s];
+    var icol = F.auto.icol;
+    if (F._read) {
+      var c1 = irisColour(F, holeAlmond(OL[1])), c2 = irisColour(F, holeAlmond(OL[-1]));
+      var sat = function (c) { return Math.max(c[0], c[1], c[2]) - Math.min(c[0], c[1], c[2]); };
+      icol = sat(c1) >= sat(c2) ? c1 : c2;
+    }
+    return { OL: OL, seamY: M[1], mcx: M[0], holeMW: F.mw * 0.46, icol: icol, holes: true };
+  }
+  // where a tap on the screen lands on the body, in the meshes' own space
+  function pickFace(rig, x, y) {
+    var F = rig && rig._face, st = LVS.State.state, cam = st.camera, cv = st.renderer && st.renderer.domElement;
+    if (!F || !F.body || !cam || !cv) return null;
+    var rc = cv.getBoundingClientRect();
+    var ndc = new THREE.Vector2((x - rc.left) / rc.width * 2 - 1, -((y - rc.top) / rc.height) * 2 + 1);
+    var ray = new THREE.Raycaster(); ray.setFromCamera(ndc, cam);
+    var hb = rig.bones[2];
+    var M = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, F.body.skeleton.boneInverses[2]).multiply(F.body.bindMatrix);
+    var Mi = inv4(M), o = ray.ray.origin.clone().applyMatrix4(Mi), d = ray.ray.origin.clone().add(ray.ray.direction).applyMatrix4(Mi).sub(o).normalize();
+    var g = F.body.geometry, P = g.attributes.position, idx = g.index ? g.index.array : null, tc = idx ? idx.length / 3 : P.count / 3;
+    var a = new THREE.Vector3(), b = new THREE.Vector3(), c = new THREE.Vector3(), r = new THREE.Ray(o, d), hit = new THREE.Vector3(), best = null, bt = 1e9;
+    for (var t = 0; t < tc; t++) {
+      var i0 = idx ? idx[t * 3] : t * 3, i1 = idx ? idx[t * 3 + 1] : t * 3 + 1, i2 = idx ? idx[t * 3 + 2] : t * 3 + 2;
+      a.fromBufferAttribute(P, i0); b.fromBufferAttribute(P, i1); c.fromBufferAttribute(P, i2);
+      if (r.intersectTriangle(a, b, c, false, hit)) { var dd = hit.distanceTo(o); if (dd < bt) { bt = dd; best = [hit.x, hit.y, hit.z]; } }
+    }
+    return best;
   }
   /* ---------- hand tuning (the Face Studio, js/06h-facestudio.js) ----------
      A tune is kept per model: eyes moved, sized and tilted, the mouth moved
@@ -662,8 +726,10 @@ LVS.Face = (function () {
   function loadTune(F) { try { return JSON.parse(localStorage.getItem(faceKey(F)) || "null"); } catch (e) { return null; } }
   function applyTune(F, T) {
     var A = F.auto; if (!A) return;
-    var s = F.s, mm = 0.001 * s;
     T = T || {};
+    setFrame(F, F.frame0);
+    if (T.pts && T.pts.L && T.pts.R && T.pts.M) A = framePts(F, T.pts);   // placed by hand
+    var s = F.s, mm = 0.001 * s;
     F.tune = T;
     F.holes = T.holes === undefined ? A.holes : !!T.holes;
     [1, -1].forEach(function (sd) {
@@ -1063,7 +1129,7 @@ LVS.Face = (function () {
         } catch (e1) { F.holes = false; if (window.console) console.warn("face holes", e1); }
         addMorphs(F); addParts(rig, F);
         if (F._dark) F._dark.pts = null;
-        F._read = null;
+        if (!F.holesPossible) F._read = null;   // kept for placing the face by hand
       }
     } catch (e) { F = null; if (window.console) console.warn("face", e); }
     if (F) { F.w = {}; CH.forEach(function (c) { F.w[c] = 0; }); F.shut = 0; F.shutS = { 1: 0, "-1": 0 }; F.blinkT = 1 + Math.random() * 3; F.t = Math.random() * 10; }
@@ -1290,7 +1356,10 @@ LVS.Face = (function () {
     return list;
   }
   // a tap hits a person if it lands near the line from their feet to their head on screen
+  var picker = null;      // the Face Studio waiting for a tap on the face
   function tap(x, y) {
+    if (picker) { picker(x, y); return true; }
+    if (fc.hold && fc.on) return true;          // the Face Studio keeps its view
     var st = LVS.State.state;
     if (st.appMode !== "game" || (LVS.Talk && LVS.Talk._convo && LVS.Talk._convo())) return false;   // not during a conversation close-up
     if (fc.on) { closeUp(false); return true; }
@@ -1349,7 +1418,7 @@ LVS.Face = (function () {
   function zoom(dy) { if (!fc.on) return false; fc.dist = Math.max(0.28, Math.min(1.6, fc.dist * (1 + dy * 0.001))); return true; }
 
   return { init: init, update: update, updatePlayer: updatePlayer, updateNpc: updateNpc, ensure: ensure, setMood: setMood,
-    speak: speak, rebuild: rebuild, saveTune: saveTune, CH: CH, MOOD_SET: MOOD_SET,
+    speak: speak, rebuild: rebuild, pick: pickFace, setPicker: function (f) { picker = f || null; }, saveTune: saveTune, CH: CH, MOOD_SET: MOOD_SET,
     preview: function (w) { preview = w || null; }, closeUpMe: closeUpMe, tap: tap, camera: camera, orbit: orbit, zoom: zoom, closeUpOn: function () { return fc.on; },
     mood: function () { return mood; }, MOODS: MOODS, _measure: measure, _surfAt: surfAt };
 })();

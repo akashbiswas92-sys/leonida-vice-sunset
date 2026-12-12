@@ -96,6 +96,17 @@ LVS.FaceStudio = (function () {
         "This character has real eyes of its own (an eye mesh), so there is nothing to cut open. Use Expressions to try its face."));
       return;
     }
+    // placing the face by tapping: each eye, then where the lips meet
+    var pr = el("div", "margin:2px 0 6px;padding:6px;border-radius:10px;background:rgba(255,255,255,.06);");
+    if (pick) {
+      pr.appendChild(el("div", "font-weight:600;color:#ffb3cf;margin-bottom:4px", "📍 " + PICK_STEPS[pick.step]));
+      pr.appendChild(button("Cancel", false, function () { stopPick(); render(); }));
+    } else {
+      pr.appendChild(el("div", "opacity:.8;margin-bottom:4px", T.pts ? "Placed by hand from your taps." : "Eyes or mouth in the wrong place? Point to them on the face."));
+      pr.appendChild(button("📍 Point to eyes & mouth", false, startPick));
+      if (T.pts) pr.appendChild(button("Forget points", false, function () { delete T.pts; changed(); setTimeout(render, 150); }));
+    }
+    body.appendChild(pr);
     body.appendChild(check("Real eyes and mouth (openings in the painted face)", F.holes, function (on) { T.holes = on; changed(); setTimeout(render, 150); }));
     if (tab === "eyes") {
       body.appendChild(check("Both eyes together (mirrored)", mirror, function (on) { mirror = on; render(); }));
@@ -138,6 +149,25 @@ LVS.FaceStudio = (function () {
     foot.appendChild(button("Automatic", false, function () { T = {}; var r = rig(); if (r) { LVS.Face.saveTune(r, null); LVS.Face.rebuild(r, T); } saved = {}; render(); toast("Back to the automatic face"); }));
     panel.appendChild(foot);
   }
+  var pick = null, PICK_STEPS = ["Tap the middle of the character's RIGHT eye (on the screen's left)", "Now tap the middle of the LEFT eye (on the screen's right)",
+    "Now tap the middle of the mouth, where the lips meet"];
+  function startPick() {
+    pick = { step: 0, pts: [] };
+    LVS.Face.setPicker(function (x, y) {
+      var r = rig(), p = r && LVS.Face.pick(r, x, y);
+      if (!p) { toast("That missed the face. Tap on the face itself"); return; }
+      pick.pts.push(p); pick.step++;
+      if (pick.step < 3) { render(); return; }
+      T.pts = { R: pick.pts[0], L: pick.pts[1], M: pick.pts[2] };
+      // the sliders now start from the tapped places
+      if (T.eyes) Object.keys(T.eyes).forEach(function (k) { delete T.eyes[k].dx; delete T.eyes[k].dy; });
+      if (T.mouth) { delete T.mouth.dx; delete T.mouth.dy; }
+      stopPick(); if (r) LVS.Face.rebuild(r, T); render();
+      toast("Eyes and mouth placed. Fine-tune with the sliders, then Save");
+    });
+    render();
+  }
+  function stopPick() { pick = null; LVS.Face.setPicker(null); }
   function toast(t) { if (window.showToast) window.showToast(t, 1500); }
 
   function toggle(on) {
@@ -151,6 +181,7 @@ LVS.FaceStudio = (function () {
       LVS.Face.closeUpMe(true);
       render();
     } else {
+      stopPick();
       if (panel) panel.style.display = "none";
       LVS.Face.preview(null);
       LVS.Face.closeUpMe(false);

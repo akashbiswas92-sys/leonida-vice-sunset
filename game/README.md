@@ -477,6 +477,14 @@ face, above the studio's panel, until you close it.
   - Quick buttons: Wink, Pout, Kiss, Clear.
   - These are for trying things out; in play the face follows the
     🙂 Face mood.
+- **📍 Point to eyes & mouth** (Eyes or Mouth tab): when the eyes or mouth
+  come out in the wrong place (a big hairstyle or a hat can be taken for
+  the face), tap the middle of the character's right eye, then the left
+  eye, then the middle of the mouth where the lips meet.
+  - The whole face is laid out again from those three points: the eye
+    openings, the mouth opening, the face shapes and the jaw.
+  - The sliders then fine-tune from the tapped places.
+  - **Forget points** goes back to the face the game found by itself.
 - **Eyes** (characters with painted eyes):
   - Turn the real openings on or off.
   - Move the eyes apart or together and up or down; change their width,
