@@ -210,6 +210,9 @@ LVS.Cast = (function () {
     if (!c || !c.rig) return;
     p.animT += dt * (moving ? Math.max(0.6, Math.min(1.5, speed / 1.3)) : 1);
     LVS.Animator.update(c.rig, moving ? "walk" : "idle", p.animT, c.restPose, null);
+    // blinking and the odd smile, close to the player only
+    var pl = LVS.State.state.player, m = p.mesh;
+    if (LVS.Face && m && pl && (m.position.x - pl.x) * (m.position.x - pl.x) + (m.position.z - pl.z) * (m.position.z - pl.z) < 400) LVS.Face.updateNpc(c.rig, dt, p);
   }
 
   var busy = false;

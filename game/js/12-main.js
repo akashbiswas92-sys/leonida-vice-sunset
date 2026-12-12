@@ -485,6 +485,7 @@ LVS.Main = (function () {
       var fa = LVS.Fight && LVS.Fight.playerAnim(mode);    // punches, guard, block, knocked down
       if (fa) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
       else LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+      if (LVS.Face) LVS.Face.updatePlayer(st, dt, mode);   // expressions (js/06g-face.js)
     }
   }
 
@@ -558,6 +559,7 @@ LVS.Main = (function () {
     if (LVS.Cast) LVS.Cast.start(st);    // Zia and Ria: playable characters in the crowd
     if (LVS.Population) LVS.Population.init(st); // the families living in the city district
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
+    if (LVS.Face) LVS.Face.init();
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
     LVS.Controls.init({

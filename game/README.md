@@ -47,6 +47,7 @@ js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city
 js/06d-population.js  The people of the district: families, jobs, clock, daily schedules, poses
 js/06e-talk.js        faces (blinking, talking, looking) and speech: conversations, talking to you, voices
 js/06f-fight.js       hand-to-hand fighting: combos, block, health, reactions, police
+js/06g-face.js        facial expressions for the hero, the cast and imports: smile, frown, anger, surprise, pain, blinking
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -398,6 +399,64 @@ an Indian English voice when the device has one, with a different pitch
 for men, women, children and elders. **🔊 Voices** in the 🏘 People
 panel switches between conversations with you only (the default),
 everyone near you, and off.
+
+## Facial expressions (`js/06g-face.js`)
+
+The hero, the cast (Zia, Ria, Anya) and any character you import now have
+faces that move. None of these models comes with face shapes, so the game
+builds them from each model's own face the first time it is shown.
+
+**What the face can do:** smile, frown (sad), angry brows, raised brows
+with the mouth open (surprise), pain, the jaw opening, and blinking.
+
+**When it changes (🙂 Face: Auto):**
+- **Fighting:** a set, angry face on guard and while blocking; angry, with
+  the mouth open a little, on every punch.
+- **Being hit:** a wince with the eyes half shut. Knocked down: eyes
+  nearly closed.
+- **Low health:** a pained look.
+- **Dancing (E):** a big smile.
+- **Sprinting:** mouth open, breathing hard.
+- **Talking to someone:** a friendly smile.
+- **Otherwise:** a smile now and then, and a blink every few seconds.
+
+**Picking a mood:** tap **🙂 Face** (or press **X**) to cycle through Auto,
+Happy, Sad, Angry, Surprised, Pain and Neutral. The choice is remembered.
+
+**Cast members in the city** blink and smile now and then when you are
+close.
+
+**How the face is found:**
+- **Nose tip:** the most forward point of the head on its centre line.
+  The face's size is the middle of three measures (neck to crown, crown
+  to nose, head width), so hair or an unusual neck joint can't throw it
+  far.
+- **Eyes and brows:** on models with separate eye meshes (the hero) they
+  come from those meshes. On scans with painted eyes they are the two
+  dark bands above the nose in the skin texture: the eyes are the lowest
+  band that has both whites and very dark iris. Each iris is then found
+  on its own, because scans are rarely symmetric.
+- **Lips:** the reddest skin under the nose (textures stored as emissive
+  maps work too).
+
+**How it moves:**
+- **The shapes** are morph targets on the skin. They move only skin that
+  follows the head bone, on the front of the face.
+- **Eyelids on scans:** each painted eye's outline is traced from the
+  texture and fitted with a smooth almond. A thin copy of the face's own
+  surface closes over it from the top, with a dark lash line at its edge.
+  It is skinned like the face under it, so it stays on the eye when the
+  head and neck turn.
+- **Eyelids on the hero:** small lids over her eye meshes, as on the
+  residents.
+- **The mouth opening:** a dark mouth with a hint of teeth, skinned like
+  the lower lip, that opens with the jaw.
+- **Shading:** the hero's model is not changed: her face moves only while
+  playing.
+
+**Limits:** on low-detail scans (Zia) the shapes are gentler, because
+there are fewer points in the face to move. The eye whites and irises are
+painted on, so the eyes themselves don't look around.
 
 ## Fighting (`js/06f-fight.js`)
 
