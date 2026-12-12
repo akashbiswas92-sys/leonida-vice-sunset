@@ -47,7 +47,8 @@ js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city
 js/06d-population.js  The people of the district: families, jobs, clock, daily schedules, poses
 js/06e-talk.js        faces (blinking, talking, looking) and speech: conversations, talking to you, voices
 js/06f-fight.js       hand-to-hand fighting: combos, block, health, reactions, police
-js/06g-face.js        facial expressions for the hero, the cast and imports: smile, frown, anger, surprise, pain, blinking
+js/06g-face.js        facial expressions for the hero, the cast and imports; real eyes and mouths for scans
+js/06h-facestudio.js  Face Studio: try every facial action, place a scan's eyes and mouth by hand
 js/07-autorigger.js   23+N bone analytical auto-rigger & weight engine (13 core, 10 hand/foot)
 js/08-animator.js     hierarchical animator, rest pose, clip sampling
 js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
@@ -407,7 +408,8 @@ faces that move. None of these models comes with face shapes, so the game
 builds them from each model's own face the first time it is shown.
 
 **What the face can do:** smile, frown (sad), angry brows, raised brows
-with the mouth open (surprise), pain, the jaw opening, and blinking.
+with the mouth open (surprise), pain, pout, sneer (disgust), puffed
+cheeks, squint, the jaw opening, blinking, and winking one eye at a time.
 
 **When it changes (🙂 Face: Auto):**
 - **Fighting:** a set, angry face on guard and while blocking; angry, with
@@ -421,7 +423,8 @@ with the mouth open (surprise), pain, the jaw opening, and blinking.
 - **Otherwise:** a smile now and then, and a blink every few seconds.
 
 **Picking a mood:** tap **🙂 Face** (or press **X**) to cycle through Auto,
-Happy, Sad, Angry, Surprised, Pain and Neutral. The choice is remembered.
+Happy, Sad, Angry, Surprised, Pain, Pout, Wink, Disgust, Squint, Cheeks
+puffed and Neutral. The choice is remembered.
 
 **Cast members in the city** blink and smile now and then when you are
 close.
@@ -450,8 +453,45 @@ openings into them:
   eyeballs and mouth stay lined up behind their openings when the neck
   bends.
 
+- **Placement:**
+  - Each eye's height comes from where its painted whites are, so dark
+    make-up round the eye doesn't pull the opening up or down.
+  - The mouth opening follows the lips' own middle and the lower edge of
+    the dark line where they meet, not the nose tip or the reddest skin.
+  - The face is measured the same way on every load.
+
 The hero has real eyes already and is unchanged. Scans without a readable
 skin texture keep the earlier painted eyelids and mouth.
+
+## Face Studio (`js/06h-facestudio.js`)
+
+Tap **🎭 Face Studio** to try every facial action on the character you are
+playing and to place its eyes and mouth by hand. The camera holds on your
+face, above the studio's panel, until you close it.
+
+- **Expressions:**
+  - A slider for every face shape: jaw open, smile, frown, angry brows,
+    brows up, pain, pout, sneer, puffed cheeks and squint.
+  - Each eye shut on its own (wink), and both eyes shut.
+  - Where the eyes look (left and right, up and down), and talking.
+  - Quick buttons: Wink, Pout, Kiss, Clear.
+  - These are for trying things out; in play the face follows the
+    🙂 Face mood.
+- **Eyes** (characters with painted eyes):
+  - Turn the real openings on or off.
+  - Move the eyes apart or together and up or down; change their width,
+    height and tilt.
+  - Edit both eyes together (mirrored), or one at a time.
+  - Change the iris size and colour (Auto goes back to the colour read
+    from the skin), and set the eyeballs deeper or further out.
+- **Mouth:** move the lip opening left or right and up or down, widen it,
+  and open the jaw to check it lines up with the lips.
+- **💾 Save** keeps the settings for that model on this device; they are
+  used every time it is loaded. **Undo changes** goes back to the last
+  save, and **Automatic** clears the settings for what the game works out
+  by itself.
+
+Characters with their own eye meshes (the hero) use Expressions only.
 
 **Face close-up:** tap or click any person (yourself, a cast member or a
 resident) and the camera glides in to their face.

@@ -563,6 +563,7 @@ LVS.Main = (function () {
     if (LVS.Population) LVS.Population.init(st); // the families living in the city district
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
     if (LVS.Face) LVS.Face.init();
+    if (LVS.FaceStudio) LVS.FaceStudio.init();
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
     LVS.Controls.init({
