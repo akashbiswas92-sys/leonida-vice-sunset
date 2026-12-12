@@ -851,21 +851,26 @@ LVS.AutoRigger = (function () {
       bones.push(b); return b;
     }
     var bHips = mkBone("hips", j.hips, null);
-    var bSpine = mkBone("spine", [(j.hips[0] + j.neck[0]) * 0.5, (j.hips[1] + j.neck[1]) * 0.5, (j.hips[2] + j.neck[2]) * 0.5], bHips);
+    // a model with its own skeleton (j.native, see js/08c-nativeanim.js) puts
+    // the spine, collarbones and hip joints where that skeleton has them
+    var jn = j.native || {};
+    var bSpine = mkBone("spine", jn.spine || [(j.hips[0] + j.neck[0]) * 0.5, (j.hips[1] + j.neck[1]) * 0.5, (j.hips[2] + j.neck[2]) * 0.5], bHips);
     var bHead = mkBone("head", j.neck, bSpine);
-    var bClavL = mkBone("clavL", j.neck, bSpine);
+    var bClavL = mkBone("clavL", jn.clavL || j.neck, bSpine);
     var bUArmL = mkBone("uArmL", j.shL, bClavL);
     var bFArmL = mkBone("fArmL", j.elbL, bUArmL);
-    var bClavR = mkBone("clavR", j.neck, bSpine);
+    var bClavR = mkBone("clavR", jn.clavR || j.neck, bSpine);
     var bUArmR = mkBone("uArmR", j.shR, bClavR);
     var bFArmR = mkBone("fArmR", j.elbR, bUArmR);
-    var bThighL = mkBone("thighL", [j.shL[0] * 0.52, j.hips[1], j.hips[2]], bHips);
+    var bThighL = mkBone("thighL", jn.thL || [j.shL[0] * 0.52, j.hips[1], j.hips[2]], bHips);
     var bShinL = mkBone("shinL", j.knL, bThighL);
-    var bThighR = mkBone("thighR", [j.shR[0] * 0.52, j.hips[1], j.hips[2]], bHips);
+    var bThighR = mkBone("thighR", jn.thR || [j.shR[0] * 0.52, j.hips[1], j.hips[2]], bHips);
     var bShinR = mkBone("shinR", j.knR, bThighR);
 
     // detail bones: hands (fingers, thumb) and feet (toes), measured from the mesh
     var dj = detailJoints(srcGrp, j, flipped);
+    var NA = srcGrp.userData.nativeAnim && LVS.NativeAnim ? srcGrp.userData.nativeAnim : null;
+    if (NA && j.native) LVS.NativeAnim.detailFrom(NA, j, dj, flipped);
     var bHandL = mkBone("handL", dj.L.hand.w, bFArmL), bHandR = mkBone("handR", dj.R.hand.w, bFArmR);
     mkBone("fingersL", dj.L.hand.knuck, bHandL); mkBone("thumbL", dj.L.hand.thumb, bHandL);
     mkBone("fingersR", dj.R.hand.knuck, bHandR); mkBone("thumbR", dj.R.hand.thumb, bHandR);
@@ -887,13 +892,43 @@ LVS.AutoRigger = (function () {
     var v = new THREE.Vector3();
 
     srcGrp.updateMatrixWorld(true);
+    var meshNo = -1, usedNative = false;
     srcGrp.traverse(function (o) {
       if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      meshNo++;
       var geo = o.geometry.clone();
       geo.applyMatrix4(o.matrixWorld);
       if (flipped) geo.rotateY(Math.PI);
 
       var pos = geo.attributes.position, nV = pos.count;
+      // the model's own skin weights, moved onto the game's bones
+      var nw = NA && j.native ? LVS.NativeAnim.weightsFor(NA, meshNo, nV, j) : null;
+      if (nw) {
+        usedNative = true;
+        if (ebList.length) {
+          for (var xi = 0; xi < nV; xi++) {
+            v.fromBufferAttribute(pos, xi);
+            var exM = 0, exB = -1;
+            for (var xe = 0; xe < ebList.length; xe++) { var xw = extraBoneWeight(v.x, v.y, v.z, ebList[xe]); if (xw > exM) { exM = xw; exB = EXTRA0 + xe; } }
+            if (exM <= 0.01) continue;
+            // the extra bone takes the place of the smallest share
+            var o4 = xi * 4, mn = 0;
+            for (var xs = 1; xs < 4; xs++) if (nw.w[o4 + xs] < nw.w[o4 + mn]) mn = xs;
+            for (var xs2 = 0; xs2 < 4; xs2++) nw.w[o4 + xs2] *= (1 - exM);
+            nw.i[o4 + mn] = exB; nw.w[o4 + mn] = exM;
+          }
+        }
+      }
+      if (nw) {
+        geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(nw.i, 4));
+        geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(nw.w, 4));
+        var matsN = Array.isArray(o.material)
+          ? o.material.map(function (m) { var c = m.clone(); c.skinning = true; c.needsUpdate = true; return c; })
+          : (function () { var c = o.material.clone(); c.skinning = true; c.needsUpdate = true; return c; })();
+        var smN = new THREE.SkinnedMesh(geo, matsN);
+        smN.frustumCulled = false; smN.bind(skeleton); root.add(smN); skinnedMeshes.push(smN);
+        return;
+      }
       var sIdx = new Float32Array(nV * 4), sWgt = new Float32Array(nV * 4);
       var flatW = new Float32Array(nV * 13);
       var owners = new Int16Array(nV);
@@ -1016,7 +1051,7 @@ LVS.AutoRigger = (function () {
     // the waist and hips of a fuller figure. Rotate each arm's vertices down
     // about the shoulder against a map of the body's sideways extent.
     function armHangLimit(L) {
-      var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5, 13, 15, 16] : [7, 8, 14, 17, 18], othB = L ? [7, 8, 14, 17, 18] : [4, 5, 13, 15, 16];
+      var sh = L ? j.shL : j.shR, side = L ? 1 : -1, armB = L ? [4, 5, 13, 15, 16, 23, 24, 25] : [7, 8, 14, 17, 18, 26, 27, 28], othB = L ? [7, 8, 14, 17, 18, 26, 27, 28] : [4, 5, 13, 15, 16, 23, 24, 25];
       var Y0 = -0.2, Z0 = -0.6, CS = 0.01, NY = 240, NZ = 120;
       var ext = new Float32Array(NY * NZ).fill(-1e9), arm = [];
       skinnedMeshes.forEach(function (sm) {
@@ -1081,7 +1116,7 @@ LVS.AutoRigger = (function () {
       armRestAngleL: armRestAngleL, armRestAngleR: armRestAngleR,
       armHangL: armHangL, armHangR: armHangR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
-      extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0
+      extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0, nativeWeights: usedNative
     };
     // a model that came with its own skeleton and clips plays them on this rig
     if (srcGrp.userData.nativeAnim && LVS.NativeAnim) {

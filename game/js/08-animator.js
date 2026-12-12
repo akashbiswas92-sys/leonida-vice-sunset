@@ -148,6 +148,10 @@ LVS.Animator = (function () {
     applyRestAxis(rig, 16, dL && dL.thumbCurl, pick("thumbL", fist * 0.5), restPose);
     applyRestAxis(rig, 17, dR && dR.curl, fingR, restPose);
     applyRestAxis(rig, 18, dR && dR.thumbCurl, pick("thumbR", fist * 0.5), restPose);
+    // thumbs that know where a fist puts them (models with their own
+    // skeleton) turn across the fingers instead
+    if (dL && dL.thumbOpp) { var oL = dL.thumbOpp; applyRestAxis(rig, 16, oL, oL[3] * Math.min(1.1, pick("thumbL", fist * 0.5) / 0.8), restPose); }
+    if (dR && dR.thumbOpp) { var oR = dR.thumbOpp; applyRestAxis(rig, 18, oR, oR[3] * Math.min(1.1, pick("thumbR", fist * 0.5) / 0.8), restPose); }
     var pL = (f.thLX || 0) + (f.shLX || 0), pR = (f.thRX || 0) + (f.shRX || 0);
     applyRestAndDelta(rig, 19, pick("footLX", -pL * 0.75), 0, 0, restPose);
     applyRestAndDelta(rig, 20, pick("footRX", -pR * 0.75), 0, 0, restPose);
@@ -156,11 +160,11 @@ LVS.Animator = (function () {
     // middle and end finger joints follow the knuckles, so a curl closes a fist
     if (rig.bones.length > 28 && (rig.nFixed || 0) >= 29) {
       var thL = pick("thumbL", fist * 0.5), thR = pick("thumbR", fist * 0.5);
-      applyRestAxis(rig, 23, dL && dL.curl, fingL * 1.1, restPose);
-      applyRestAxis(rig, 24, dL && dL.curl, fingL * 0.75, restPose);
+      applyRestAxis(rig, 23, dL && dL.curl, fingL * 1.25, restPose);
+      applyRestAxis(rig, 24, dL && dL.curl, fingL * 0.85, restPose);
       applyRestAxis(rig, 25, dL && dL.thumbCurl, thL * 0.9, restPose);
-      applyRestAxis(rig, 26, dR && dR.curl, fingR * 1.1, restPose);
-      applyRestAxis(rig, 27, dR && dR.curl, fingR * 0.75, restPose);
+      applyRestAxis(rig, 26, dR && dR.curl, fingR * 1.25, restPose);
+      applyRestAxis(rig, 27, dR && dR.curl, fingR * 0.85, restPose);
       applyRestAxis(rig, 28, dR && dR.thumbCurl, thR * 0.9, restPose);
     }
   }

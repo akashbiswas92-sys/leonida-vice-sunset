@@ -12,15 +12,15 @@
 LVS.NativeAnim = (function () {
   // game bone -> original bone (L/R are matched by position, see bind)
   var MAP = {
-    0: "Hips", 1: "Spine2", 2: "Head", 3: "LeftShoulder", 4: "LeftArm", 5: "LeftForeArm",
+    0: "Hips", 1: "Spine1", 2: "Head", 3: "LeftShoulder", 4: "LeftArm", 5: "LeftForeArm",
     6: "RightShoulder", 7: "RightArm", 8: "RightForeArm", 9: "LeftUpLeg", 10: "LeftLeg", 11: "RightUpLeg", 12: "RightLeg",
-    13: "LeftHand", 14: "RightHand", 15: "LeftHandMiddle1", 16: "LeftHandThumb2", 17: "RightHandMiddle1", 18: "RightHandThumb2",
+    13: "LeftHand", 14: "RightHand", 15: "LeftHandMiddle1", 16: "LeftHandThumb1", 17: "RightHandMiddle1", 18: "RightHandThumb1",
     19: "LeftFoot", 20: "RightFoot", 21: "LeftToeBase", 22: "RightToeBase",
-    23: "LeftHandMiddle2", 24: "LeftHandMiddle3", 25: "LeftHandThumb3", 26: "RightHandMiddle2", 27: "RightHandMiddle3", 28: "RightHandThumb3"
+    23: "LeftHandMiddle2", 24: "LeftHandMiddle3", 25: "LeftHandThumb2", 26: "RightHandMiddle2", 27: "RightHandMiddle3", 28: "RightHandThumb2"
   };
   // which clip plays for which game mode (the first name that matches)
   var MODES = { walk: [/walking_woman/i, /walk/i], sprint: [/run/i, /sprint/i, /jog/i], emote: [/dance/i, /wave/i, /cheer/i],
-    idle: [/idle/i, /breath/i, /alert/i, /stand/i] };
+    idle: [/idle/i, /breath/i] };   // 'Alert' is a crouched ready stance, not a rest
 
   function plain(n) { return String(n || "").replace(/^mixamorig\d*[:_]?/i, "").replace(/[^A-Za-z0-9]/g, ""); }
 
@@ -61,8 +61,21 @@ LVS.NativeAnim = (function () {
       return { name: c.name, duration: c.duration || 1, q: q, p: p };
     }).filter(function (c) { return c.q.length > 8; });
     if (!cl.length) return null;
+    // the skin weights of each mesh, in the order normalizeModel bakes them
+    var meshW = [];
+    gltfScene.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position) return;
+      var g = o.geometry, si = g.attributes.skinIndex, sw = g.attributes.skinWeight;
+      if (!o.isSkinnedMesh || o.skeleton !== sk || !si || !sw) { meshW.push(null); return; }
+      var n = g.attributes.position.count, I = new Uint16Array(n * 4), W = new Float32Array(n * 4);
+      for (var v = 0; v < n; v++) {
+        I[v * 4] = si.getX(v); I[v * 4 + 1] = si.getY(v); I[v * 4 + 2] = si.getZ(v); I[v * 4 + 3] = si.getW(v);
+        W[v * 4] = sw.getX(v); W[v * 4 + 1] = sw.getY(v); W[v * 4 + 2] = sw.getZ(v); W[v * 4 + 3] = sw.getW(v);
+      }
+      meshW.push({ n: n, i: I, w: W });
+    });
     var hb = bones.filter(function (r) { return r.parent < 0; })[0];
-    return { bones: bones, clips: cl, norm: norm, restHipsY: hb ? hb.bindP[1] : undefined };
+    return { bones: bones, clips: cl, norm: norm, restHipsY: hb ? hb.bindP[1] : undefined, meshW: meshW };
   }
 
   /* per frame: world orientation of every original bone at time t (and the
@@ -102,7 +115,7 @@ LVS.NativeAnim = (function () {
       var nm = MAP[k]; if (!nm || k >= (rig.nFixed || 29)) return;
       if (swap) nm = nm.replace(/^Left/, "@").replace(/^Right/, "Left").replace(/^@/, "Right");
       var ni = byName[nm];
-      if (ni === undefined && nm === "Spine2") ni = byName.Spine1 !== undefined ? byName.Spine1 : byName.Spine;
+      if (ni === undefined && nm === "Spine1") ni = byName.Spine2 !== undefined ? byName.Spine2 : byName.Spine;
       if (ni === undefined && /Thumb[23]$/.test(nm)) ni = byName[nm.replace(/\d$/, function (d) { return d - 1; })];
       if (ni !== undefined) map[k] = ni;
     });
@@ -168,5 +181,116 @@ LVS.NativeAnim = (function () {
     return true;
   }
 
-  return { capture: capture, bind: bind, apply: apply, MAP: MAP };
+  /* ---- the model's own joints and skin weights for the game rig ---- */
+  function find(na, nm) { for (var i = 0; i < na.bones.length; i++) if (na.bones[i].name === nm) return i; return -1; }
+  function at(na, nm, flipped) {
+    var i = find(na, nm); if (i < 0) return null;
+    var p = na.bones[i].bindP; return flipped ? [-p[0], p[1], -p[2]] : [p[0], p[1], p[2]];
+  }
+  // the game's L side is +x: which of the model's sides is that?
+  function sides(na, flipped) {
+    var la = at(na, "LeftArm", flipped);
+    return la && la[0] < 0 ? { L: "Right", R: "Left" } : { L: "Left", R: "Right" };
+  }
+  function joints(na, flipped) {
+    var sd = sides(na, flipped), j = {}, nat = {};
+    var need = { hips: "Hips", neck: "Neck" };
+    ["L", "R"].forEach(function (S) {
+      need["sh" + S] = sd[S] + "Arm"; need["elb" + S] = sd[S] + "ForeArm"; need["wrs" + S] = sd[S] + "Hand";
+      need["kn" + S] = sd[S] + "Leg"; need["ank" + S] = sd[S] + "Foot";
+      nat["clav" + S] = at(na, sd[S] + "Shoulder", flipped); nat["th" + S] = at(na, sd[S] + "UpLeg", flipped);
+    });
+    for (var k in need) {
+      j[k] = at(na, need[k], flipped) || (k === "neck" ? at(na, "Head", flipped) : null);
+      if (!j[k]) return null;
+    }
+    nat.spine = at(na, "Spine", flipped);
+    Object.keys(nat).forEach(function (k) { if (!nat[k]) delete nat[k]; });
+    j.native = nat;
+    return j;
+  }
+  // knuckles, finger joints, thumb and the ball of the foot from the skeleton
+  function detailFrom(na, j, dj, flipped) {
+    var sd = sides(na, flipped);
+    ["L", "R"].forEach(function (S) {
+      var n = sd[S], h = dj[S].hand, f = dj[S].foot;
+      var w = at(na, n + "Hand", flipped), m1 = at(na, n + "HandMiddle1", flipped), m2 = at(na, n + "HandMiddle2", flipped), m3 = at(na, n + "HandMiddle3", flipped);
+      var t1 = at(na, n + "HandThumb1", flipped), t2 = at(na, n + "HandThumb2", flipped), t3 = at(na, n + "HandThumb3", flipped);
+      if (w) h.w = w;
+      if (m1) h.knuck = m1; if (m2) h.k2 = m2; if (m3) h.k3 = m3;
+      var m4 = at(na, n + "HandMiddle4", flipped);
+      if (m4) h.tip = m4; else if (m2 && m3) h.tip = [m3[0] + (m3[0] - m2[0]) * 0.9, m3[1] + (m3[1] - m2[1]) * 0.9, m3[2] + (m3[2] - m2[2]) * 0.9];
+      if (t1) h.thumb = t1; if (t2) h.th2 = t2;
+      var t4 = at(na, n + "HandThumb4", flipped);
+      if (t4) h.thTip = t4; else if (t3) h.thTip = t3;
+      // curl axes from the skeleton: the palm faces away from the back of the
+      // hand, found from the knuckle line (index to little finger)
+      var i1 = at(na, n + "HandIndex1", flipped), p1 = at(na, n + "HandPinky1", flipped);
+      if (w && m1 && i1 && p1) {
+        var V3 = THREE.Vector3, d = new V3(m1[0] - w[0], m1[1] - w[1], m1[2] - w[2]).normalize();
+        var sd2 = new V3(i1[0] - p1[0], i1[1] - p1[1], i1[2] - p1[2]).normalize();
+        var nrm = new V3().crossVectors(d, sd2).normalize();
+        if (n === "Right") nrm.negate();               // mirrored hand
+        var ax = new V3().crossVectors(d, nrm).normalize();
+        h.curl = [ax.x, ax.y, ax.z]; h.a = [d.x, d.y, d.z]; h.palm = [nrm.x, nrm.y, nrm.z];
+        if (t1 && t2) {
+          var td = new V3(t2[0] - t1[0], t2[1] - t1[1], t2[2] - t1[2]).normalize();
+          var tax = new V3().crossVectors(td, nrm).normalize();
+          h.thumbCurl = [tax.x, tax.y, tax.z];
+          // opposition: in a fist the thumb lies across the fingers, its tip
+          // just in front of the middle knuckle; the turn that takes it there
+          var tt = h.thTip || t2, tdir = new V3(tt[0] - t1[0], tt[1] - t1[1], tt[2] - t1[2]).normalize();
+          var goal = new V3(m1[0] + nrm.x * 0.03 - d.x * 0.012 - t1[0], m1[1] + nrm.y * 0.03 - d.y * 0.012 - t1[1], m1[2] + nrm.z * 0.03 - d.z * 0.012 - t1[2]).normalize();
+          var oax = new V3().crossVectors(tdir, goal), olen = oax.length();
+          if (olen > 1e-4) { oax.multiplyScalar(1 / olen); h.thumbOpp = [oax.x, oax.y, oax.z, Math.acos(Math.max(-1, Math.min(1, tdir.dot(goal))))]; }
+        }
+      }
+      var toe = at(na, n + "ToeBase", flipped);
+      if (toe) { f.ball = toe; f.ballZ = toe[2]; }
+    });
+  }
+  // the model's bone -> the game bone that takes its weight
+  var WMAP_SIDE = [
+    [/^(Spine|Spine1|Spine2)$/, 1], [/^(Neck|Head|HeadTopEnd|HeadTop_End|LeftEye|RightEye)$/, 2], [/^Hips$/, 0],
+    [/^@Shoulder$/, 3, 6], [/^@Arm$/, 4, 7], [/^@ForeArm$/, 5, 8], [/^@Hand$/, 13, 14],
+    [/^@Hand(Index|Middle|Ring|Pinky)1$/, 15, 17], [/^@Hand(Index|Middle|Ring|Pinky)2$/, 23, 26], [/^@Hand(Index|Middle|Ring|Pinky)[34]$/, 24, 27],
+    [/^@HandThumb1$/, 16, 18], [/^@HandThumb[234]$/, 25, 28],
+    [/^@UpLeg$/, 9, 11], [/^@Leg$/, 10, 12], [/^@Foot$/, 19, 20], [/^@(ToeBase|Toe_End|ToeEnd)$/, 21, 22]
+  ];
+  function boneMap(na) {
+    if (na._gmap) return na._gmap;
+    var sd = sides(na, false), out = [];
+    na.bones.forEach(function (r, i) {
+      var nm = r.name, g = -1;
+      for (var k = 0; k < WMAP_SIDE.length && g < 0; k++) {
+        var e = WMAP_SIDE[k];
+        if (e.length === 2) { if (e[0].test(nm)) g = e[1]; continue; }
+        if (nm.indexOf(sd.L) === 0 && e[0].test("@" + nm.slice(sd.L.length))) g = e[1];
+        else if (nm.indexOf(sd.R) === 0 && e[0].test("@" + nm.slice(sd.R.length))) g = e[2];
+      }
+      out[i] = g;
+    });
+    // anything else follows its nearest mapped parent
+    out.forEach(function (g, i) { var p = na.bones[i].parent; while (out[i] < 0 && p >= 0) { if (out[p] >= 0) out[i] = out[p]; p = na.bones[p].parent; } if (out[i] < 0) out[i] = 0; });
+    return (na._gmap = out);
+  }
+  function weightsFor(na, meshNo, nV) {
+    var mw = na.meshW && na.meshW[meshNo];
+    if (!mw || mw.n !== nV) return null;
+    var map = boneMap(na), I = new Float32Array(nV * 4), W = new Float32Array(nV * 4), acc = {};
+    for (var v = 0; v < nV; v++) {
+      acc = {};
+      for (var q = 0; q < 4; q++) {
+        var w = mw.w[v * 4 + q]; if (w <= 0) continue;
+        var g = map[mw.i[v * 4 + q]]; acc[g] = (acc[g] || 0) + w;
+      }
+      var ks = Object.keys(acc).sort(function (a, b) { return acc[b] - acc[a]; }).slice(0, 4), tot = 0;
+      ks.forEach(function (k) { tot += acc[k]; });
+      if (!ks.length) { ks = ["0"]; acc[0] = 1; tot = 1; }
+      for (var s2 = 0; s2 < 4; s2++) { I[v * 4 + s2] = s2 < ks.length ? +ks[s2] : 0; W[v * 4 + s2] = s2 < ks.length ? acc[ks[s2]] / tot : 0; }
+    }
+    return { i: I, w: W };
+  }
+
+  return { capture: capture, bind: bind, apply: apply, MAP: MAP, joints: joints, detailFrom: detailFrom, weightsFor: weightsFor };
 })();

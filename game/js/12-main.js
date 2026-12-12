@@ -97,6 +97,11 @@ LVS.Main = (function () {
   function buildSavedRig(src) {
     var d = loadRig(src);
     if (!d) d = { joints: LVS.AutoRigger.autoDetectJoints(src), extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false };
+    // a model with its own skeleton: its joints are where that skeleton has them
+    if (src.userData.nativeAnim && LVS.NativeAnim) {
+      var nj = LVS.NativeAnim.joints(src.userData.nativeAnim, d.flipped);
+      if (nj) { d.joints = nj; d.restPose = {}; }
+    }
     try { d.rig = LVS.AutoRigger.buildRiggedCharacter(src, d.joints, d.extraBones, d.coreImpact, d.flipped, d.coreEdits); }
     catch (e) {
       if (window.console) console.warn("Saved rig failed, auto-rigging:", e.message);
@@ -315,6 +320,7 @@ LVS.Main = (function () {
      soon as the legs scissor. Clamp leg weights to the leg's own side.
      Bone order: 9/10 = +x thigh/shin, 11/12 = −x thigh/shin. */
   function fixLegWeights(rig, j) {
+    if (rig.nativeWeights) return;   // the model's own weights need no fixing
     rig.root.traverse(function (o) {
       if (!o.isSkinnedMesh || o.userData.isCloth) return;
       var pos = o.geometry.attributes.position;

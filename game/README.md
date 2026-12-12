@@ -490,17 +490,30 @@ model's own skeleton has turned.
 
 | Game mode | Clip used (first name that matches) |
 |---|---|
-| idle | Idle, Breathing, Alert, Standing |
+| idle | Idle, Breathing (otherwise the game's own standing pose) |
 | walk | Walking_Woman, then any Walk |
 | sprint | Run, Sprint, Jog |
 | emote (E) | Dance, Wave, Cheer |
+
+The model's own skeleton also sets up the game rig:
+
+- **Joints:** hips, spine, neck, collarbones, shoulders, elbows, wrists, hip
+  joints, knees, ankles, knuckles, finger joints, thumb joints and toes sit
+  where the model's skeleton has them, not where the automatic rigger guesses.
+- **Skin weights:** the model's own weights are moved onto the game bones
+  (all four fingers onto the finger bones, neck and head onto the head), so
+  the whole head and neck turn together and the shoulders keep their shape.
+  Painting in the Rig Studio does not change these weights.
+- **Fists:** the curl axes come from the skeleton (knuckle line and palm
+  side), and the thumb turns across the fingers, so a fist closes properly.
 
 Anything else (sitting, sleeping, fighting, jumping) uses the game's own
 poses. The hips keep the clip's bounce and sway but not its forward travel,
 so the character stays where the game moves it. The Rig Studio and MoCap
 studio previews ignore these clips, so they still show the rest pose and your
-recorded clips. Anya's clips: Walking_Woman (walk), Running (sprint), Alert
-(idle) and All_Night_Dance (emote).
+recorded clips. Anya's clips: Walking_Woman (walk), Running (sprint) and
+All_Night_Dance (emote); her Alert clip is a crouched ready stance, so she
+stands in the game's own relaxed pose.
 
 ## Rig Studio and MoCap studio controls
 
