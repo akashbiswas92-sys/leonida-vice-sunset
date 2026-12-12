@@ -100,7 +100,9 @@ LVS.Main = (function () {
     // a model with its own skeleton: its joints are where that skeleton has them
     if (src.userData.nativeAnim && LVS.NativeAnim) {
       var nj = LVS.NativeAnim.joints(src.userData.nativeAnim, d.flipped);
-      if (nj) { d.joints = nj; d.restPose = {}; }
+      // a rest pose made for the guessed joints doesn't fit the model's own;
+      // one saved with them (joints.native) is kept
+      if (nj) { if (!(d.joints && d.joints.native)) d.restPose = {}; d.joints = nj; }
     }
     try { d.rig = LVS.AutoRigger.buildRiggedCharacter(src, d.joints, d.extraBones, d.coreImpact, d.flipped, d.coreEdits); }
     catch (e) {

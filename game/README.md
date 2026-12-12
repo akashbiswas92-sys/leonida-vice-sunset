@@ -548,6 +548,23 @@ stands in the game's own relaxed pose.
   seen and fixed straight away. Taps and strokes on the posed body map back
   to the bind mesh. **Paint both sides** mirrors through the bind pose. Turn
   the view off to drag joint pins.
+- **Rest Pose sliders (step 2)** now turn each part around its own joint
+  axes instead of fixed world axes, so a pose looks the same whether the
+  model was built in a T-pose, an A-pose or with arms down:
+  - **Bend** folds the joint: +90 on a forearm lifts it forward and up,
+    -60 on a shin bends the knee back.
+  - **Twist** rolls the part along its length (palm up/down).
+  - **Side** swings it away from the body: + on a thigh opens a split,
+    + on an arm raises it out to the side.
+  - With **Mirror** on, the other side gets the same Bend and Side, with
+    the Twist reversed.
+  - Parts saved with the old Pitch/Yaw/Roll sliders keep their pose until
+    you move one of their sliders, which starts that part again from zero.
+  - The rest pose changes the game's own poses (idle, fighting, the base
+    under procedural moves). Models that play their own walk, run and dance
+    clips (Anya) follow those clips while walking, running and dancing.
+  - A rest pose saved for a model with its own skeleton is now kept on
+    reload; before, it was reset each time.
 - Auto-weights for imported models (tested on three AI-generated scans: slim,
   average and full-figured):
   - An armpit crease plane, along the bisector of the upper arm and the

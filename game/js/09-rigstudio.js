@@ -362,7 +362,11 @@ LVS.RigStudio = (function () {
         btn.onclick = (function (idx) { return function () { rpSel = idx; syncRestPoseUI(); updateVisuals(); }; })(i);
         bar.appendChild(btn);
       }
-      var rp = restPose[rpSel] || { rx: 0, ry: 0, rz: 0 };
+      var rp = restPose[rpSel] && restPose[rpSel].m === 2 ? restPose[rpSel] : { rx: 0, ry: 0, rz: 0 };
+      var hint = $("rp-hint");
+      if (hint) hint.textContent = restPose[rpSel] && restPose[rpSel].m !== 2
+        ? "This part was set with the old fixed axes; moving a slider starts it again in its own axes."
+        : "Bend + = towards the front · Side + = outwards (up, for an arm held out) · Twist = about the part itself";
       $("rp-rx").value = rp.rx; $("rp-rx-val").textContent = rp.rx + "°";
       $("rp-ry").value = rp.ry; $("rp-ry-val").textContent = rp.ry + "°";
       $("rp-rz").value = rp.rz; $("rp-rz-val").textContent = rp.rz + "°";
@@ -901,14 +905,20 @@ LVS.RigStudio = (function () {
       rebuildPins(); syncDrawerUI(); updateVisuals();
     });
 
+    // sliders work in each part's own axes (bend / twist / side, m: 2); a
+    // part saved with the old fixed axes starts again from zero when edited
+    function rpEntry(k) {
+      var e = restPose[k];
+      if (!e || e.m !== 2) e = restPose[k] = { rx: 0, ry: 0, rz: 0, m: 2 };
+      return e;
+    }
     function setRP(axis, val) {
-      if (!restPose[rpSel]) restPose[rpSel] = { rx: 0, ry: 0, rz: 0 };
-      restPose[rpSel][axis] = val;
+      rpEntry(rpSel)[axis] = val;
       RP_MIRROR = RP_MIRROR || LVS.AutoRigger.ALL_MIRROR;
       if (rpMirror && RP_MIRROR[rpSel] !== undefined) {
-        var m = RP_MIRROR[rpSel];
-        if (!restPose[m]) restPose[m] = { rx: 0, ry: 0, rz: 0 };
-        restPose[m][axis] = (axis === "rx") ? val : -val;
+        // bend and side are measured outwards/forwards on both sides, so they
+        // copy across; a twist turns the other way on the other side
+        rpEntry(RP_MIRROR[rpSel])[axis] = axis === "ry" ? -val : val;
       }
       syncRestPoseUI(); updateVisuals();
     }

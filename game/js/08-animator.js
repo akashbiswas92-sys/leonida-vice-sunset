@@ -13,7 +13,18 @@ LVS.Animator = (function () {
     var s = sc();
     b.quaternion.copy(rig.restQuats[idx]);
     var rp = restPose && restPose[idx];
-    if (rp) {
+    if (rp && rp.m === 2) {
+      // anatomical: rx bends the bone towards the front, rz swings it out to
+      // the side (or up, for a limb that already points sideways), ry twists
+      // it about itself; measured from the bone's own direction
+      var F = boneFrame(rig, idx);
+      if (F) {
+        s.e.set((rp.rx || 0) * Math.PI / 180, (rp.ry || 0) * Math.PI / 180, (rp.rz || 0) * F.zs * Math.PI / 180, "XZY");
+        s.q.copy(F.q); s.q = s.q.invert ? s.q.invert() : s.q.inverse();
+        s.qr.setFromEuler(s.e).premultiply(F.q).multiply(s.q);
+        b.quaternion.multiply(s.qr);
+      }
+    } else if (rp) {
       s.e.set((rp.rx || 0) * Math.PI / 180, (rp.ry || 0) * Math.PI / 180, (rp.rz || 0) * Math.PI / 180, "YXZ");
       s.qr.setFromEuler(s.e);
       b.quaternion.multiply(s.qr);
@@ -23,6 +34,47 @@ LVS.Animator = (function () {
       s.q.setFromEuler(s.e);
       b.quaternion.multiply(s.q);
     }
+  }
+
+  /* Each bone's own axes for the rest-pose sliders, in its bind frame:
+     X = bend axis (turning about it moves the bone towards the front),
+     Y = the bone's length (twist), Z = side axis (moves it outwards, or up
+     for a limb pointing sideways). Cached on the rig. */
+  var MAIN_CHILD = { 0: 1, 1: 2, 13: 15, 14: 17 };
+  function boneFrame(rig, idx) {
+    var c = rig._rpFrames || (rig._rpFrames = {});
+    if (c[idx] !== undefined) return c[idx];
+    var bones = rig.bones, V = THREE.Vector3, Q = THREE.Quaternion;
+    // bind orientation and place of every bone, in rig space
+    if (!rig._bindW) {
+      rig._bindW = []; rig._bindP = [];
+      bones.forEach(function (b, k) {
+        var pi = bones.indexOf(b.parent);
+        var q = new Q().copy(pi >= 0 ? rig._bindW[pi] : new Q()).multiply(rig.restQuats[k]);
+        var p = pi >= 0 ? b.position.clone().applyQuaternion(rig._bindW[pi]).add(rig._bindP[pi]) : b.position.clone();
+        rig._bindW.push(q); rig._bindP.push(p);
+      });
+    }
+    var dirOf = function (k, depth) {
+      var b = bones[k], ch = MAIN_CHILD[k] !== undefined ? bones[MAIN_CHILD[k]] : null;
+      if (!ch) for (var i = 0; i < b.children.length; i++) if (bones.indexOf(b.children[i]) >= 0) { ch = b.children[i]; break; }
+      if (ch) { var d = rig._bindP[bones.indexOf(ch)].clone().sub(rig._bindP[k]); if (d.lengthSq() > 1e-8) return d.normalize(); }
+      var pk = bones.indexOf(b.parent);
+      return pk >= 0 && depth < 4 ? dirOf(pk, depth + 1) : new V(0, 1, 0);
+    };
+    var d = dirOf(idx, 0), fwd = new V(0, 0, 1), up = new V(0, 1, 0);
+    // bend: towards the front (or up, for a bone that already points forward)
+    var tgt = Math.abs(d.dot(fwd)) > 0.9 ? up : fwd;
+    var X = new V().crossVectors(d, tgt).normalize();   // +turn about X moves d towards tgt
+    var Z = new V().crossVectors(X, d).normalize();     // right-handed frame (X, d, Z)
+    // side: outwards from the body's middle (or up, for a limb pointing out)
+    var px = rig._bindP[idx].x, out = new V(Math.abs(px) > 0.02 ? Math.sign(px) : 1, 0, 0);
+    if (Math.abs(d.dot(out)) > 0.85) out = up;
+    var zs = new V().crossVectors(Z, d).dot(out) >= 0 ? 1 : -1;
+    var qf = new Q().setFromRotationMatrix(new THREE.Matrix4().makeBasis(X, d, Z));
+    var inv = rig._bindW[idx].clone(); inv = inv.invert ? inv.invert() : inv.inverse();
+    qf.premultiply(inv);                                // into the bone's own bind frame
+    return (c[idx] = { q: qf, zs: zs });
   }
 
   function applyRestPose(rig, restPose) {
