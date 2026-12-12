@@ -621,6 +621,96 @@ LVS.Face = (function () {
     update(rig, dt, w);
   }
 
+  /* ---------- face close-up: tap or click a person ----------
+     The camera glides to the face of whoever was tapped (you, a cast member
+     or a resident). Drag turns round the face, the wheel zooms; tapping
+     again, moving or punching goes back to the normal camera. */
+  var fc = { on: false, k: 0, who: null, orbit: 0, dist: 0.6, pos: null, tgt: null };
+  // where a person's face is, and which way it looks
+  function faceOf(who) {
+    var rig = who.rig, yaw = who.yaw();
+    if (!rig || !rig.bones || !rig.bones[2]) return null;
+    var hb = rig.bones[2], c = new THREE.Vector3();
+    var F = rig._face;
+    if (F && F.body) {
+      // the nose tip and eye line, carried by the head bone
+      var m = new THREE.Matrix4().multiplyMatrices(hb.matrixWorld, F.body.skeleton.boneInverses[2]).multiply(F.body.bindMatrix);
+      c.set(F.cx, (F.eyeY + F.mouthY) / 2, F.nose[2] - 0.03 * F.s).applyMatrix4(m);
+    } else {
+      hb.getWorldPosition(c);
+      c.y += Math.max(0.08, (rig.root.scale.y || 1) * 0.105);
+    }
+    // which way the face looks: the head bone's own forward (the rig's +z),
+    // so a turned head is seen from the front
+    var hq = new THREE.Quaternion(); hb.getWorldQuaternion(hq);
+    var fw = new THREE.Vector3(0, 0, 1).applyQuaternion(hq);
+    if (Math.hypot(fw.x, fw.z) > 0.3) yaw = Math.atan2(fw.x, fw.z);
+    return { c: c, yaw: yaw };
+  }
+  function people() {
+    var st = LVS.State.state, list = [], p = st.player;
+    if (p && p.rig && !p.inVehicle && !p.humanRig) list.push({ kind: "me", rig: p.rig, yaw: function () { return p.yaw; } });
+    (st.peds || []).forEach(function (q) {
+      if (q.off || !q.cust || !q.cust.rig || !q.mesh || !q.mesh.visible) return;
+      list.push({ kind: "ped", ref: q, rig: q.cust.rig, yaw: function () { return q.mesh.rotation.y; } });
+    });
+    var res = LVS.Population && LVS.Population.residents ? LVS.Population.residents() : [];
+    res.forEach(function (R) {
+      if (!R.rig || !R.root || !R.root.visible || R.bathing) return;
+      list.push({ kind: "res", ref: R, rig: R.rig, yaw: function () { return R.root.rotation.y; } });
+    });
+    return list;
+  }
+  // a tap hits a person if it lands near the line from their feet to their head on screen
+  function tap(x, y) {
+    var st = LVS.State.state;
+    if (st.appMode !== "game" || (LVS.Talk && LVS.Talk._convo && LVS.Talk._convo())) return false;   // not during a conversation close-up
+    if (fc.on) { closeUp(false); return true; }
+    var cam = st.camera, cv = st.renderer && st.renderer.domElement;
+    if (!cam || !cv) return false;
+    var rc = cv.getBoundingClientRect(), best = null, bd = 1e9;
+    var toS = function (v) { var q = v.clone().project(cam); return q.z > 1 ? null : { x: rc.left + (q.x + 1) / 2 * rc.width, y: rc.top + (1 - q.y) / 2 * rc.height, d: cam.position.distanceTo(v) }; };
+    people().forEach(function (w) {
+      var f = faceOf(w); if (!f) return;
+      var feet = new THREE.Vector3(); w.rig.root.getWorldPosition(feet);
+      if (cam.position.distanceTo(f.c) > 25) return;
+      var a = toS(feet), b = toS(f.c); if (!a || !b) return;
+      var vx = b.x - a.x, vy = b.y - a.y, l2 = vx * vx + vy * vy || 1, t = Math.max(0, Math.min(1.15, ((x - a.x) * vx + (y - a.y) * vy) / l2));
+      var px = a.x + vx * t, py = a.y + vy * t, d = Math.hypot(x - px, y - py), wdt = Math.max(18, Math.sqrt(l2) * 0.22);
+      if (d < wdt && b.d < bd) { bd = b.d; best = w; }
+    });
+    if (!best) return false;
+    fc.who = best; fc.orbit = 0; fc.dist = 0.6; closeUp(true);
+    return true;
+  }
+  function closeUp(on) {
+    fc.on = on;
+    if (!on) return;
+    if (window.showToast) window.showToast("Tap again, or move, to go back", 1500);
+  }
+  // called by the main camera: blends the normal view (pos, tgt) towards the face
+  function camera(cam, pos, tgt, dt) {
+    var st = LVS.State.state;
+    if (fc.on) {
+      // stop on movement, a punch, a vehicle, or when the person has gone
+      var moving = st.joyX || st.joyY || st.keys.KeyW || st.keys.KeyA || st.keys.KeyS || st.keys.KeyD || st.keys.ArrowUp || st.keys.ArrowDown || st.keys.ArrowLeft || st.keys.ArrowRight;
+      var me = LVS.Fight && LVS.Fight._me;
+      if (moving || (me && me.move) || st.player.inVehicle || st.appMode !== "game" || !fc.who || !fc.who.rig.root.parent) fc.on = false;
+    }
+    fc.k += ((fc.on ? 1 : 0) - fc.k) * Math.min(1, dt * 5);
+    if (fc.k < 0.002) { fc.k = 0; return false; }
+    var f = fc.who && faceOf(fc.who);
+    if (!f) { fc.on = false; fc.k = 0; return false; }
+    var a = f.yaw + fc.orbit, fp = new THREE.Vector3(f.c.x + Math.sin(a) * fc.dist, f.c.y + 0.015, f.c.z + Math.cos(a) * fc.dist);
+    var k = fc.k * fc.k * (3 - 2 * fc.k);
+    cam.position.copy(pos).lerp(fp, k);
+    cam.lookAt(tgt.clone().lerp(f.c, k));
+    return true;
+  }
+  function orbit(dx) { if (!fc.on) return false; fc.orbit -= dx * 0.008; return true; }
+  function zoom(dy) { if (!fc.on) return false; fc.dist = Math.max(0.28, Math.min(1.6, fc.dist * (1 + dy * 0.001))); return true; }
+
   return { init: init, update: update, updatePlayer: updatePlayer, updateNpc: updateNpc, ensure: ensure, setMood: setMood,
+    tap: tap, camera: camera, orbit: orbit, zoom: zoom, closeUpOn: function () { return fc.on; },
     mood: function () { return mood; }, MOODS: MOODS, _measure: measure };
 })();

@@ -426,6 +426,18 @@ Happy, Sad, Angry, Surprised, Pain and Neutral. The choice is remembered.
 **Cast members in the city** blink and smile now and then when you are
 close.
 
+**Face close-up:** tap or click any person (yourself, a cast member or a
+resident) and the camera glides in to their face.
+- **Look around:** drag to circle round the face; the mouse wheel zooms in
+  and out.
+- **Go back:** tap again, move, or punch, and the camera returns to
+  normal.
+- **Turned heads:** the view follows the head itself, so someone looking
+  at you is seen from the front.
+- **Taps vs. drags:** a quick tap (under half a second, moving less than
+  10 px) counts. A longer drag still turns the camera as before.
+- **During a conversation:** the conversation close-up keeps the camera.
+
 **How the face is found:**
 - **Nose tip:** the most forward point of the head on its centre line.
   The face's size is the middle of three measures (neck to crown, crown

@@ -48,9 +48,20 @@ LVS.Controls = (function () {
 
     var cv = $("webgl-canvas"), orb = false, ox = 0;
     if (cv) {
-      cv.addEventListener("pointerdown", function (e) { if (st.appMode === "game") { orb = true; ox = e.clientX; } });
-      window.addEventListener("pointermove", function (e) { if (orb && st.appMode === "game") { st.camYaw -= (e.clientX - ox) * 0.008; ox = e.clientX; } });
-      window.addEventListener("pointerup", function () { orb = false; });
+      // a short tap without dragging picks a person to look at up close
+      var tx0 = 0, ty0 = 0, tt0 = 0, moved = 0;
+      cv.addEventListener("pointerdown", function (e) { if (st.appMode === "game") { orb = true; ox = e.clientX; tx0 = e.clientX; ty0 = e.clientY; tt0 = performance.now(); moved = 0; } });
+      window.addEventListener("pointermove", function (e) {
+        if (!orb || st.appMode !== "game") return;
+        moved = Math.max(moved, Math.hypot(e.clientX - tx0, e.clientY - ty0));
+        var dx = e.clientX - ox; ox = e.clientX;
+        if (!(LVS.Face && LVS.Face.orbit(dx))) st.camYaw -= dx * 0.008;
+      });
+      window.addEventListener("pointerup", function (e) {
+        if (orb && moved < 10 && performance.now() - tt0 < 450 && LVS.Face) LVS.Face.tap(e.clientX, e.clientY);
+        orb = false;
+      });
+      cv.addEventListener("wheel", function (e) { if (st.appMode === "game" && LVS.Face && LVS.Face.zoom(e.deltaY)) e.preventDefault(); }, { passive: false });
     }
   }
 

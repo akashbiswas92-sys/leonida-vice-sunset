@@ -503,6 +503,9 @@ LVS.Main = (function () {
     st.camIndoor = (st.camIndoor || 0) + (inT - (st.camIndoor || 0)) * 0.08;
     dist += (2.6 - dist) * st.camIndoor; up += (5.2 - up) * st.camIndoor;
     st.camera.position.set(tx - Math.sin(ang) * dist, ty + up, tz - Math.cos(ang) * dist);
+    // a face close-up after tapping a person (js/06g-face.js)
+    var now = performance.now(), cdt = Math.min(0.1, (now - (st._camT || now)) / 1000); st._camT = now;
+    if (LVS.Face && LVS.Face.camera(st.camera, st.camera.position.clone(), new THREE.Vector3(tx, ty, tz), cdt)) return;
     st.camera.lookAt(tx, ty, tz);
   }
 
