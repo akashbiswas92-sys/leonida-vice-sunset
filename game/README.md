@@ -485,8 +485,13 @@ round the head; drag up or down (or use the wheel) to zoom in or out.
     towards you), Tip out (a short one over the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
     sweeps along the upper lip) and Lick lower lip. The jaw opens as far
     as the tongue needs.
-  - The tongue rests on the lower lip and chin, never sinking through
-    them. Its surface is textured like a real tongue: tiny bumps over the
+  - **Place the tongue** (under the tongue buttons): the tongue is its own
+    object, so it can be moved left/right, down/up and in/out, made wider
+    or narrower, longer or shorter, and tilted to one side. Changes show
+    at once (the tongue comes out while you adjust); **💾 Save tongue**
+    keeps them for that character, **Reset tongue** goes back.
+  - Out, it rests on top of the lower lip and covers it, then hangs in
+    front of the lip and chin, never sinking through them. Its surface is textured like a real tongue: tiny bumps over the
     top, a pale coat down the middle, a central groove, redder edges, a
     darker underside with fine veins, and a soft wet sheen rather than a
     plastic shine.

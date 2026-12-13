@@ -104,6 +104,24 @@ LVS.FaceStudio = (function () {
         tr.appendChild(button(b[0], P.tAnim === b[1].tAnim, function () { P = Object.assign(blankPreview(), b[1]); LVS.Face.preview(P); render(); }));
       });
       body.appendChild(tr);
+      // where the tongue sits and its size: it is its own object, so it can
+      // be placed to cover the lip properly on this character
+      var TT = T.tongue = T.tongue || {};
+      var tset = function (k) { return function (v) { TT[k] = v; if (!P.tAnim && !(P.tongue > 0.05)) { P.tAnim = "out"; LVS.Face.preview(P); } LVS.Face.tongueTune(rig(), TT); }; };
+      var mmf = function (v) { return v.toFixed(1) + "mm"; };
+      var tbox = el("details", "margin-top:4px;"); tbox.open = !!T._tOpen; tbox.ontoggle = function () { T._tOpen = tbox.open; };
+      tbox.appendChild(el("summary", "cursor:pointer;opacity:.9", "Place the tongue (left/right, up/down, width, tilt…)"));
+      tbox.appendChild(slider("Left ↔ right", TT.dx || 0, -10, 10, 0.1, tset("dx"), mmf));
+      tbox.appendChild(slider("Down ↕ up", TT.dy || 0, -10, 10, 0.1, tset("dy"), mmf));
+      tbox.appendChild(slider("In ↔ out", TT.dz || 0, -8, 8, 0.1, tset("dz"), mmf));
+      tbox.appendChild(slider("Width", TT.w || 1, 0.5, 1.6, 0.01, tset("w")));
+      tbox.appendChild(slider("Length", TT.len || 1, 0.5, 1.6, 0.01, tset("len")));
+      tbox.appendChild(slider("Tilt", TT.tilt || 0, -40, 40, 1, tset("tilt"), function (v) { return v.toFixed(0) + "°"; }));
+      var tf = el("div", "margin-top:2px;");
+      tf.appendChild(button("💾 Save tongue", false, function () { var r = rig(); var Tsv = clone(T); delete Tsv._tOpen; LVS.Face.saveTune(r, Tsv); saved = clone(T); toast("Tongue saved for this character"); }));
+      tf.appendChild(button("Reset tongue", false, function () { T.tongue = {}; LVS.Face.tongueTune(rig(), null); render(); }));
+      tbox.appendChild(tf);
+      body.appendChild(tbox);
       body.appendChild(el("div", "opacity:.6;margin-top:4px", "These are for trying out. In play the face follows the 🙂 Face mood (X key)."));
       return;
     }
