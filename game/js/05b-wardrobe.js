@@ -135,11 +135,11 @@ LVS.Wardrobe = (function () {
       { kind: "bottom", style: "plain", waist: 1.0, leg: 0.92, fit: 0.006, color: 0x1f2a2a, fabric: "lycra" },
       { kind: "shoes", style: "sneaker", color: 0x2c6e6a, color2: 0xf0f0ee }] },
     { name: "Burgundy sequins", who: "anya", pieces: [
-      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c },
+      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c, tint: 0x86525c, sequins: 1 },
       { kind: "glb", src: "assets/clothes/red_laceup_heels.glb", part: "shoes", color: 0xc01020 }] },     // open lace-ups, the straps wrapped up her calves
     { name: "Burgundy sequins (pumps)", who: "anya", pieces: [
-      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c },
-      { kind: "glb", src: "assets/clothes/burgundy_heels.glb", part: "shoes", color: 0x7a1424, lenK: 1.3, toeBox: true }] },   // closed pointed pumps
+      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c, tint: 0x86525c, sequins: 1 },
+      { kind: "glb", src: "assets/clothes/burgundy_heels.glb", part: "shoes", color: 0x7a1424, lenK: 1.3, toeBox: true, tint: 0xd8c0c4, sequins: 1 }] },   // closed pointed pumps
     { name: "Swim (coral)", who: "anya", pieces: [
       { kind: "bikiniTop", color: 0xf07a5f, fabric: "lycra" },
       { kind: "bikiniBottom", color: 0xf07a5f, fabric: "lycra" }] }

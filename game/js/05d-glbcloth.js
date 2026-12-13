@@ -483,7 +483,7 @@ LVS.GlbCloth = (function () {
     for (var v0 = 0; v0 < n; v0++) {
       var gy0 = G[v0 * 3 + 1], fr = frame(gy0);
       F[v0 * 3] = fr.bx + (G[v0 * 3] - fr.gx) * fr.sx;
-      F[v0 * 3 + 1] = mapY(gy0) - (role === "top" ? 0.026 * smoothstep(pLo + 0.18 * pH, pLo, gy0) : 0);   // a top's hem laps over the skirt's band
+      F[v0 * 3 + 1] = mapY(gy0);   // (a two-piece keeps its own little gap at the waist)
       F[v0 * 3 + 2] = fr.bz + (G[v0 * 3 + 2] - fr.gz) * fr.sz;
     }
     // …then laid over her like a mask, a few millimetres off the skin, keeping its folds. Where
@@ -1113,6 +1113,14 @@ LVS.GlbCloth = (function () {
       // rows without enough of her leg: copy the nearest row that has it
       for (var r3 = 0; r3 < NR; r3++) if (!(RL[r3 * NA] > 0)) { var nb3 = -1; for (var o3 = 1; o3 < NR && nb3 < 0; o3++) { if (r3 - o3 >= 0 && RL[(r3 - o3) * NA] > 0) nb3 = r3 - o3; else if (r3 + o3 < NR && RL[(r3 + o3) * NA] > 0) nb3 = r3 + o3; } if (nb3 >= 0) { cx[r3] = cx[nb3]; cz[r3] = cz[nb3]; for (var a3 = 0; a3 < NA; a3++) RL[r3 * NA + a3] = RL[nb3 * NA + a3]; } }
       var vsL = []; for (var v = 0; v < n; v++) if (keepV[v] && (G[v * 3] > 0 ? 1 : -1) === sd && placed[v * 3 + 1] > legY0[sd] - 0.02) vsL.push(v);
+      // lace-ups climb to just below her knee: the straps above the ankle are drawn up to there
+      var kn = sd === 1 ? j.knL : j.knR, kneeY = kn && Bl.M[sd === 1 ? 10 : 12] ? new THREE.Vector3(kn[0], kn[1], kn[2]).applyMatrix4(Bl.M[sd === 1 ? 10 : 12]).y : null;
+      var topS = -1e9; vsL.forEach(function (v) { if (placed[v * 3 + 1] > topS) topS = placed[v * 3 + 1]; });
+      var Ys = legY0[sd] + 0.01;
+      if (kneeY !== null && topS > Ys + 0.05 && pc.climb !== false) {
+        var kY = Math.max(1, Math.min(3, (kneeY - 0.06 - Ys) / (topS - Ys)));
+        vsL.forEach(function (v) { var y = placed[v * 3 + 1]; if (y > Ys) placed[v * 3 + 1] = Ys + (y - Ys) * kY; });
+      }
       // smooth lookups between rows and angles (no steps from one row to the next)
       var fr = function (y) { return Math.max(0, Math.min(NR - 1.001, (y - y0) / DY - 0.5)); };
       var cAt = function (y) { var f = fr(y), r = Math.floor(f), w = f - r; return [cx[r] + (cx[r + 1] - cx[r]) * w, cz[r] + (cz[r + 1] - cz[r]) * w]; };
@@ -1134,7 +1142,10 @@ LVS.GlbCloth = (function () {
       vsL.forEach(function (v) {
         var y = placed[v * 3 + 1], c = cAt(y), dx = placed[v * 3] - c[0], dz = placed[v * 3 + 2] - c[1], d = Math.hypot(dx, dz) || 1e-6;
         var k = at(K, y, dx, dz), rl = at(RL, y, dx, dz); if (!(k > 0)) return;
-        var nd = Math.max(d * k, rl + 0.0025), w = smoothstep(legY0[sd] - 0.02, legY0[sd] + 0.02, y);
+        // tight on her leg: on her outline + 2.5 mm, the strap's own thickness kept (so where two
+        // straps cross, the outer one stays outside)
+        var si = SMIN[row(y) * NA + ang(dx, dz)], th = si < 1e8 ? Math.min(0.003, Math.max(0, d - si)) : 0;
+        var nd = rl + 0.0025 + th, w = smoothstep(legY0[sd] - 0.02, legY0[sd] + 0.02, y);
         nd = d + (nd - d) * w;
         placed[v * 3] = c[0] + dx / d * nd; placed[v * 3 + 2] = c[1] + dz / d * nd;
       });
@@ -1183,6 +1194,27 @@ LVS.GlbCloth = (function () {
     return mesh;
   }
 
+  /* Sequins: each little cell of the texture is its own tilted disc, so it
+     catches the light on its own (glitter), on a base tinted to the outfit's
+     colour (pc.tint multiplies the file's own colours). */
+  function sequinize(mat, pc) {
+    if (pc.tint !== undefined) mat.color = new THREE.Color(pc.tint);
+    if (!pc.sequins) return;
+    mat.roughness = 0.34; mat.metalness = 0.45;
+    var N = pc.sequins > 1 ? pc.sequins : 260;
+    mat.onBeforeCompile = function (sh) {
+      sh.fragmentShader = sh.fragmentShader.replace("#include <normal_fragment_maps>", [
+        "#include <normal_fragment_maps>",
+        "#ifdef USE_UV",
+        "{ vec2 sc = floor(vUv * " + N.toFixed(1) + ");",
+        "  float h1 = fract(sin(dot(sc, vec2(12.9898, 78.233))) * 43758.5453), h2 = fract(sin(dot(sc, vec2(39.3468, 11.135))) * 24634.6345);",
+        "  normal = normalize(normal + 0.7 * vec3(h1 - 0.5, h2 - 0.5, 0.0)); }",
+        "#endif"].join("\n"));
+    };
+    mat.customProgramCacheKey = function () { return "lvs-sequins-" + N; };
+    mat.needsUpdate = true;
+  }
+
   /* ---------- from the wardrobe ---------- */
   function add(rig, body, j, mp, pc, hideArr, done) {
     hookAnimator();
@@ -1198,7 +1230,7 @@ LVS.GlbCloth = (function () {
           m.name = "cloth-" + pz.role; m.userData.role = pz.role; return m;
         }); }
       } catch (e) { if (window.console) console.warn("3D clothes:", e); }
-      if (mesh) [].concat(mesh).forEach(function (m) { (rig._cloth || (rig._cloth = [])).push(m); m.userData.piece = pc._pi; });
+      if (mesh) [].concat(mesh).forEach(function (m) { sequinize(m.material, pc); (rig._cloth || (rig._cloth = [])).push(m); m.userData.piece = pc._pi; });
       var ah = body.geometry.attributes.aHide; if (ah) ah.needsUpdate = true;
       if (done) done();
     }).catch(function (e) { if (window.console) console.warn("3D clothes: could not load " + url, e); });

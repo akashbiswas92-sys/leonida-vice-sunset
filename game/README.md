@@ -212,6 +212,9 @@ Outfits can use real 3D garments (`kind: "glb"` pieces). For Anya:
 - **Burgundy sequins (pumps)**: the same dress with closed pointed pumps.
 
 The files are in `assets/clothes/` (textures recompressed to 1024 px JPEG).
+The sequins are tinted to wine (`tint`) and glitter: every little cell of
+the texture is its own tilted disc that catches the light (`sequins: 1`).
+The top and skirt keep the small gap at the waist that the file has.
 Her skin is never hidden under clothes: every piece is laid just clear of
 her body instead.
 
@@ -261,7 +264,8 @@ Shoes, "a slightly bigger mask of the foot, keeping the design":
 - **Closed pumps** (`toeBox: true`, `lenK`). The toe box reaches a little
   further. Each slice is then grown, smoothly, until its outline clears her
   toes' outline by a few mm.
-- **Straps up the leg** (lace-ups). The straps are wrapped round her calf:
+- **Straps up the leg** (lace-ups). They are drawn up to just below her
+  knee, then wrapped tight round her calf:
   per height and angle, to the outline of her shin (a convex hull) plus
   3 mm. Each strap is scaled as a whole, so it stays smooth.
 - **Skinning.** Each part is weighted from the skin nearest to it (foot,
