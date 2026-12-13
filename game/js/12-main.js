@@ -745,7 +745,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    wearOutfit: wearOutfit, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
+    wearOutfit: wearOutfit, currentOutfit: currentOutfit, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {

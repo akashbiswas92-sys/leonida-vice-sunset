@@ -18,7 +18,11 @@
    - Talking (T): you type (or say, 🎤) anything; they answer in character,
      knowing the time, what they're doing, where their family is, who you
      are (their husband, a neighbour …) and what you talked about before.
-     The answer can come with an action: walk off, go home, fight, run.
+     The answer can come with an action: walk off, go home, fight, run,
+     call the police.
+   - They notice the world: what happens near them (fights, cars, the
+     police, what people say), who is around and what they wear and do,
+     and how you look and behave (see "what they notice" below).
    - Their lines are spoken by the TTS model in their own voice (or the
      browser's voices if that fails).
    Profiles, plans and the last few exchanges are kept per resident
@@ -30,7 +34,7 @@ LVS.Brain = (function () {
   var TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
   var FEM_VOICES = ["Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina", "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat"];
   var MAL_VOICES = ["Puck", "Charon", "Fenrir", "Orus", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi", "Sadachbia", "Sadaltager"];
-  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away"];
+  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away", "call_police"];
   var st = null, cfg = null, pending = {}, working = { text: null, tts: null }, actx = null, lastErr = "";
 
   /* ---------------- settings (this device only) ---------------- */
@@ -177,6 +181,201 @@ LVS.Brain = (function () {
   function wakeShift(R) { return R.brain ? R.brain.early || 0 : 0; }
   function bravery(R) { return R.brain && isFinite(R.brain.bravery) ? R.brain.bravery * 1.6 : null; }
 
+  /* ---------------- what they notice ----------------
+     Brained residents see and hear what happens near them: fights, cars,
+     who said what (js/06e-talk.js, 06f-fight.js and 04-vehicles.js call
+     note()). When you talk to one, they also look around: where they are,
+     the light, who is nearby and what those people are doing and wearing,
+     the cars and police, and you: your clothes, whether you're driving,
+     running, hurt or wanted — and whether you've changed since they last saw
+     you. Family members pass on what they saw. No extra AI calls: it all goes
+     into the next answer. */
+  var COLORS = [["black", 0x161616], ["charcoal", 0x3c3c3e], ["grey", 0x8c8c8c], ["white", 0xf3f3f1], ["cream", 0xebe1c9], ["beige", 0xc9b48e],
+    ["brown", 0x6b4423], ["tan", 0xb27c4c], ["maroon", 0x6e1622], ["red", 0xc62828], ["pink", 0xee90b2], ["orange", 0xe8791e], ["saffron", 0xf4a226],
+    ["yellow", 0xf0d02e], ["mustard", 0xc4a028], ["olive", 0x6b6b2c], ["green", 0x2e8b40], ["teal", 0x1f7f80], ["sky blue", 0x80b8e6], ["blue", 0x2b5cd6],
+    ["navy", 0x1c2a56], ["purple", 0x6a3d9a], ["lavender", 0xb9a2de]];
+  function colorName(hex) {
+    if (typeof hex !== "number") return "";
+    var r = hex >> 16 & 255, g = hex >> 8 & 255, b = hex & 255, best = "", bd = 1e9;
+    COLORS.forEach(function (c) {
+      var R2 = c[1] >> 16 & 255, G2 = c[1] >> 8 & 255, B2 = c[1] & 255, m = (r + R2) / 2;
+      var d = (2 + m / 256) * (r - R2) * (r - R2) + 4 * (g - G2) * (g - G2) + (2 + (255 - m) / 256) * (b - B2) * (b - B2);
+      if (d < bd) { bd = d; best = c[0]; }
+    });
+    return best;
+  }
+  function pieceWords(pc) {
+    var w = null, c = colorName(pc.color);
+    if (pc.kind === "top") w = { blazer: "blazer", jacket: "jacket", hoodie: "hoodie", bra: "crop top" }[pc.style] ||
+      (pc.hem < -0.6 ? "kurta" : pc.sleeve !== undefined && pc.sleeve < 0.5 ? "half-sleeve top" : "top");
+    else if (pc.kind === "bottom") w = { jeans: "jeans", joggers: "joggers", cargo: "cargo pants", brief: "shorts" }[pc.style] || "trousers";
+    else if (pc.kind === "skirt") w = pc.hem < -0.8 ? "long skirt" : "skirt";
+    else if (pc.kind === "sash") w = "drape over the shoulder";
+    else if (pc.kind === "shoes") w = { sandal: "sandals", sneaker: "sneakers", loafer: "loafers", boot: "boots" }[pc.style] || "shoes";
+    else if (pc.kind === "glb") w = pc.name || null;
+    return w ? (c ? c + " " : "") + w : null;
+  }
+  function outfitWords(o) {
+    if (!o) return "";
+    var ps = (o.pieces || []).map(pieceWords).filter(Boolean).slice(0, 4);
+    return ps.length ? ps.join(", ") + (o.name ? " (" + o.name + ")" : "") : o.name || "";
+  }
+  function castName(id) { var r = LVS.Cast && LVS.Cast.recs && LVS.Cast.recs[id]; return r ? r.name : null; }
+  // what a resident has on right now
+  function lookOf(O) {
+    if (O.bodyOf) { var n = castName(O.bodyOf); return n ? "looks strangely different today, like " + n : ""; }
+    var o = null;
+    try {
+      if (O.personal && O.personal.customSrc && LVS.Main.currentOutfit) o = LVS.Main.currentOutfit(O.personal.customSrc);
+      else if (P().residentOutfits) {
+        if (!O._look || O._look.i !== O.outfit) O._look = { i: O.outfit, o: P().residentOutfits(O)[O.outfit] };
+        o = O._look.o;
+      }
+    } catch (e) {}
+    return outfitWords(o);
+  }
+  // you, as people see you
+  function playerLook() {
+    var p = st.player, src = p.customSrc, o = null;
+    try { o = LVS.Main.currentOutfit ? LVS.Main.currentOutfit() : null; } catch (e) {}
+    if (o) return outfitWords(o);
+    var n = src && src.userData && src.userData.charId && castName(src.userData.charId);
+    return n ? "unusual clothes (looks like " + n + ")" : "ordinary clothes";
+  }
+  function shortLook(look) { return String(look || "").split(",")[0].replace(/\s*\(.*$/, ""); }
+  function playerTag() {
+    var me = st.player.resident;
+    if (me) return me.name;
+    var l = shortLook(playerLook());
+    return "a stranger" + (l && !/ordinary|unusual/.test(l) ? " in a " + l : "");
+  }
+  function playerDoing() {
+    var p = st.player, out = [], F = LVS.Fight && LVS.Fight._me;
+    if (p.inVehicle) out.push("sitting in the " + (p.inVehicle.desc || "car") + (Math.abs(p.inVehicle.speed || 0) > 22 ? ", driving far too fast" : ""));
+    else if (st.sprinting) out.push("running");
+    if (F && F.down) out.push("lying knocked out on the ground");
+    else if (F && F.max && F.hp < F.max * 0.5) out.push("bruised and hurt, as if from a fight");
+    var foes = LVS.Fight && LVS.Fight._fighters ? LVS.Fight._fighters().filter(function (R) { return R.ctl && R.ctl.mode === "fight"; }) : [];
+    if (foes.length) out.push("in a fist fight with " + foes.slice(0, 3).map(function (R) { return R.name; }).join(", "));
+    if (st.blocking) out.push("holding up their fists");
+    if (st.wanted > 0) out.push("wanted by the police (" + st.wanted + " star" + (st.wanted > 1 ? "s" : "") + ")");
+    return out.join("; ");
+  }
+  function absMin() { var pp = P(); return pp ? pp.clock.day * 1440 + pp.clock.min : 0; }
+  function ago(at) {
+    var m = absMin() - at, pp = P();
+    if (m < 3) return "just now";
+    if (m < 60) return Math.round(m) + " minutes ago";
+    if (m < 180) return "about " + Math.round(m / 60) + " hours ago";
+    var day = Math.floor(at / 1440), d = pp ? pp.clock.day - day : 0;
+    return d <= 0 ? "earlier today" : d === 1 ? "yesterday" : d + " days ago";
+  }
+  function sleeping(R) { return (R.act === "sleep" || R.act === "nap") && R.state !== "walk"; }
+  function bldg(x, z) { return LVS.City && LVS.City.buildingAt ? LVS.City.buildingAt(x, z) : null; }
+  var log = [], dirty = {};
+  // something happened at x,z; brained residents near enough remember it
+  function note(kind, text, x, z, o) {
+    o = o || {};
+    var pp = P(); if (!st || !pp || !pp.ready || !pp.ready() || !on()) return;
+    if (text.indexOf("{you}") >= 0) text = text.split("{you}").join(playerTag());
+    var at = absMin(), r = o.r || 20, speech = kind === "say", inB = bldg(x, z);
+    log.push({ at: at, kind: kind, t: text, x: x, z: z }); if (log.length > 80) log.shift();
+    pp.all().forEach(function (R) {
+      if (!R.brain || R.played || R === o.by || (o.skip && o.skip.indexOf(R) >= 0) || !R.root) return;
+      var d = Math.hypot(R.x - x, R.z - z), heard = false;
+      if (d > r) return;
+      if (sleeping(R)) { if (speech || d > r * 0.4) return; heard = true; }      // a loud fight wakes the nearest
+      if (bldg(R.x, R.z) !== inB) { if (speech || d > r * 0.5) return; heard = true; }   // through a wall: only noise
+      var b = R.brain, list = speech ? (b.heard = b.heard || []) : (b.seen = b.seen || []);
+      var t = text.split(R.name).join("you");
+      if (list.length && list[list.length - 1].t === t) return;
+      var e = { at: at, t: t, h: heard ? 1 : 0 }; if (t !== text) e.o = text;      // o: as others would say it
+      list.push(e);
+      if (list.length > (speech ? 10 : 12)) list.shift();
+      dirty[R.id] = R;
+    });
+  }
+  function flush() { Object.keys(dirty).forEach(function (id) { keep(dirty[id]); }); dirty = {}; }
+  function placeOf(R) {
+    var b = bldg(R.x, R.z);
+    if (b) return b === R.family.home.building ? "at home (" + (b.label || "home") + ")" : "inside " + (b.label || "a building");
+    var best = null, bd = 30;
+    (LVS.City.places ? LVS.City.places() : []).forEach(function (q) { var d = Math.hypot(q.x - R.x, q.z - R.z); if (q.label && d < bd) { bd = d; best = q; } });
+    return best ? (best.kind === "park" ? "in " : "on the street outside ") + best.label : "out on the street";
+  }
+  function lightNow() {
+    var h = P().clock.min / 60;
+    return h < 5 ? "the middle of the night, dark" : h < 7 ? "dawn" : h < 11 ? "morning" : h < 16 ? "bright afternoon" : h < 18.3 ? "late afternoon" : h < 19.6 ? "sunset over the bay" : h < 22 ? "evening, street lights on" : "late at night, dark";
+  }
+  function stateOf(O) {
+    var c = O.ctl;
+    if (c) return c.mode === "down" ? "lying knocked down on the ground" : c.mode === "fight" ? (c.police ? "chasing someone to arrest them" : "fighting") : "running away scared";
+    if (O.talk) return "talking with you";
+    return O.doing || "around";
+  }
+  // what they can see around them right now
+  function surroundings(R) {
+    var pp = P(), me = st.player.resident, inB = bldg(R.x, R.z), ppl = [];
+    pp.all().forEach(function (O) {
+      if (O === R || O === me || !O.root || O.root.visible === false) return;
+      var d = Math.hypot(O.x - R.x, O.z - R.z);
+      if (d > (inB ? 12 : 20) || bldg(O.x, O.z) !== inB) return;
+      ppl.push({ O: O, d: d });
+    });
+    ppl.sort(function (a, b) { return a.d - b.d; });
+    var lines = ppl.slice(0, 6).map(function (e) {
+      var O = e.O, rel = relation(R, O), lk = lookOf(O);
+      return O.name + (rel ? " (your " + rel + ")" : "") + ", " + Math.round(e.d) + " m away, " + stateOf(O) + (lk ? ", wearing " + lk : "");
+    });
+    if (ppl.length > 6) lines.push((ppl.length - 6) + " more neighbours");
+    if (!inB) {
+      var peds = (st.peds || []).filter(function (q) { return !q.off && Math.hypot(q.x - R.x, q.z - R.z) < 20; }).length;
+      var ko = (st.peds || []).filter(function (q) { return q.ko && Math.hypot(q.x - R.x, q.z - R.z) < 20; }).length;
+      if (peds) lines.push(peds + " passer" + (peds > 1 ? "s" : "") + "-by");
+      if (ko) lines.push(ko + " passer-by lying knocked out");
+      var cars = (st.cars || []).filter(function (c) { return !c.isPlayer && c.mesh && Math.hypot(c.mesh.position.x - R.x, c.mesh.position.z - R.z) < 22; }).map(function (c) { return "a " + c.desc; });
+      if (cars.length) lines.push("traffic: " + cars.slice(0, 3).join(", "));
+      var cops = (st.police || []).filter(function (c) { return c.mesh && Math.hypot(c.mesh.position.x - R.x, c.mesh.position.z - R.z) < 40; });
+      if (cops.length) lines.push(cops.length + " police jeep" + (cops.length > 1 ? "s" : "") + (st.wanted > 0 ? " with sirens flashing" : " parked nearby"));
+      if (st.heli && st.heli.mesh && st.heli.mesh.visible) lines.push("a police helicopter circling overhead");
+    }
+    return lines;
+  }
+  function recent(list, mins, n) {
+    var now = absMin();
+    return (list || []).filter(function (e) { return now - e.at <= mins; }).slice(-n);
+  }
+  function talkerKey() { var me = st.player.resident; return me ? "res:" + me.id : "cast:" + (LVS.Cast && LVS.Cast.active ? LVS.Cast.active() : "hero"); }
+  // everything they notice, as lines for the model
+  function senses(R) {
+    var b = R.brain, out = [];
+    out.push("Where you are: " + placeOf(R) + ". It is " + lightNow() + ".");
+    var around = surroundings(R);
+    out.push("Around you: " + (around.length ? around.join("; ") : "nobody else") + ".");
+    var seen = recent(b.seen, 1440, 6);
+    if (seen.length) out.push("Things you saw or heard happen: " + seen.map(function (e) { return e.t + " (" + (e.h ? "you only heard it, " : "") + ago(e.at) + ")"; }).join("; ") + ".");
+    var heard = recent(b.heard, 240, 5);
+    if (heard.length) out.push("What people said near you: " + heard.map(function (e) { return e.t + " (" + ago(e.at) + ")"; }).join("; ") + ".");
+    var mine = (b.seen || []).map(function (e) { return e.o || e.t; }), told = [];
+    R.family.members.forEach(function (O) {
+      if (O === R || !O.brain) return;
+      recent(O.brain.seen, 1440, 4).forEach(function (e) {
+        var t = e.o || e.t;
+        if (!e.h && mine.indexOf(t) < 0 && told.length < 3) told.push(O.first + " told you: " + t.split(R.name).join("you") + " (" + ago(e.at) + ")");
+      });
+    });
+    if (told.length) out.push("What your family told you: " + told.join("; ") + ".");
+    return out.join("\n");
+  }
+  // the person in front of them
+  function talkerSeen(R) {
+    var b = R.brain, look = playerLook(), doing = playerDoing(), key = talkerKey(), last = b.lastLook, out = "They are wearing " + look + ".";
+    if (doing) out += " Right now they are " + doing + ".";
+    if (last && last.who === key && last.look && last.look !== look) out += " Last time you saw them (" + ago(last.at) + ") they wore " + last.look + ", so they have changed clothes.";
+    b.lastLook = { who: key, look: look, at: absMin() };
+    return out;
+  }
+
   /* ---------------- conversation ---------------- */
   function whoIsTalking(R) {
     var p = st.player, me = p.resident;
@@ -199,10 +398,12 @@ LVS.Brain = (function () {
       (b.memory.length ? " You remember about the person talking to you: " + b.memory.join("; ") + "." : "") +
       "\nRules: stay in character, never mention being an AI or a game. Speak naturally in 1-3 short sentences (Indian English, a little Hindi is fine). " +
       "Keep it family-friendly. If someone is rude or threatening, react the way your personality would (bravery " + b.bravery.toFixed(1) + "/1)." +
+      " You notice the world around you (described in each message): the place, the light, the people near you and what they do, wear and say, what happened recently and how the person in front of you looks and behaves." +
+      " Like a real person, react to what stands out or matters to you (a fight you saw, new clothes, a speeding car, someone hurt), but don't list everything. What others told you may be wrong." +
       "\nAnswer as JSON: {\"say\": \"your words\", \"mood\": \"one word\", \"action\": one of " + JSON.stringify(ACTIONS) +
-      " (leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away), \"remember\": \"one short fact worth remembering about them, or empty\", " +
+      " (leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them), \"remember\": \"one short fact worth remembering about them, or empty\", " +
       "\"replies\": [\"3 short things the other person might say next\"]}";
-    var now = situation(R) + "\nThe person talking to you: " + whoIsTalking(R) + ".\n" +
+    var now = situation(R) + "\n" + senses(R) + "\nThe person talking to you: " + whoIsTalking(R) + ". " + talkerSeen(R) + "\n" +
       (said ? "They say: \"" + said + "\"" : "They have just walked up to you. Greet them in your own way.");
     var hist = (b.history || []).slice(-12).map(function (h) { return { role: h.r === "me" ? "model" : "user", parts: [{ text: h.t }] }; });
     return askJSON(sys, now, hist).then(function (o) {
@@ -279,6 +480,10 @@ LVS.Brain = (function () {
     }
     return h + '</div>';
   }
+  function noticedHtml(b) {
+    var l = recent((b.seen || []).concat(b.heard || []).sort(function (x, y) { return x.at - y.at; }), 1440, 3);
+    return l.length ? '<br><span style="opacity:.85">👁 Noticed: ' + l.map(function (e) { return esc(e.t) + ' <span style="opacity:.6">(' + ago(e.at) + ')</span>'; }).join(' · ') + '</span>' : '';
+  }
   function residentHtml(R, BTN) {
     attach(R);
     if (!key()) return "";
@@ -287,6 +492,7 @@ LVS.Brain = (function () {
     return '<div style="margin-top:5px;padding:5px 7px;border-radius:8px;background:rgba(120,90,255,.1);font-size:11px;line-height:1.4">' +
       '🤖 <b>' + esc(b.traits.join(" · ")) + '</b><br>' + esc(b.personality) +
       (b.plan && P() && b.plan.day === P().clock.day ? '<br>🎯 Today: ' + esc(b.plan.intention) + (b.plan.mood ? ' <span style="opacity:.7">(' + esc(b.plan.mood) + ')</span>' : '') : '') +
+      noticedHtml(b) +
       '<br><span style="opacity:.7">💭 Dream: ' + esc(b.dream) + ' · 🎙 ' + esc(b.voice) + '</span>' +
       ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New</button></div>';
   }
@@ -324,13 +530,20 @@ LVS.Brain = (function () {
   function init(state) {
     if (st) return; st = state; load();
     // brains made on an earlier visit come back as residents appear
+    setInterval(function () {
+      flush();
+      // the police coming after you is news
+      var w = st.wanted || 0;
+      if (w > (init.w || 0)) note("police", w === 1 ? "police started looking for {you}" : "police are chasing {you} hard now (" + w + " stars)", st.player.x, st.player.z, { r: 45 });
+      init.w = w;
+    }, 2000);
     var t = setInterval(function () {
       var pp = P(); if (!pp || !pp.ready || !pp.ready()) return;
       clearInterval(t);
       pp.all().forEach(attach);
     }, 2000);
   }
-  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, speak: speak, stopVoice: stopVoice, audio: audio,
+  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, senses: senses, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
     leisure: leisure, wakeShift: wakeShift, bravery: bravery, dayPlan: dayPlan, settingsHtml: settingsHtml, residentHtml: residentHtml, onClick: onClick,
     lastError: function () { return lastErr; } };
 })();

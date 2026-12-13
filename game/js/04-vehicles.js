@@ -487,16 +487,16 @@ LVS.Vehicles = (function () {
     st.cars = []; st.police = [];
     // common Indian road mix: lots of white & silver, one red hatch, grey SUV
     var fleet = [
-      { mk: function () { return makeCar(paint(0xeef0f2), "sedan"); }, enter: true },
-      { mk: function () { return makeCar(paint(0xa9adb3), "suv"); }, enter: true },
-      { mk: makeTaxi, enter: true },
-      { mk: function () { return makeCar(paint(0x7c0f0c, 0.3), "hatch"); }, enter: true },
+      { mk: function () { return makeCar(paint(0xeef0f2), "sedan"); }, enter: true, desc: "white sedan" },
+      { mk: function () { return makeCar(paint(0xa9adb3), "suv"); }, enter: true, desc: "silver SUV" },
+      { mk: makeTaxi, enter: true, desc: "black-and-yellow taxi" },
+      { mk: function () { return makeCar(paint(0x7c0f0c, 0.3), "hatch"); }, enter: true, desc: "red hatchback" },
       { mk: makeAuto, enter: false, slow: true },
-      { mk: function () { return makeCar(paint(0x22303f), "suv"); }, enter: true },
+      { mk: function () { return makeCar(paint(0x22303f), "suv"); }, enter: true, desc: "dark blue SUV" },
       { mk: makeAuto, enter: false, slow: true },
-      { mk: makeBus, enter: false, bus: true },
-      { mk: function () { return makeCar(paint(0xc9c4b8), "hatch"); }, enter: true },
-      { mk: function () { return makeCar(paint(0x2b2c30), "sedan"); }, enter: true }
+      { mk: makeBus, enter: false, bus: true, desc: "city bus" },
+      { mk: function () { return makeCar(paint(0xc9c4b8), "hatch"); }, enter: true, desc: "beige hatchback" },
+      { mk: function () { return makeCar(paint(0x2b2c30), "sedan"); }, enter: true, desc: "black sedan" }
     ];
     for (var i = 0; i < fleet.length; i++) {
       var lane = i % 2 === 0 ? (i % 4 === 0 ? -6.3 : -2.2) : (i % 4 === 1 ? 6.3 : 2.2);
@@ -505,7 +505,7 @@ LVS.Vehicles = (function () {
       m.rotation.y = lane < 0 ? 0 : Math.PI;
       scene.add(m);
       st.cars.push({
-        mesh: m, lane: lane, isPlayer: false, isPolice: false,
+        mesh: m, lane: lane, isPlayer: false, isPolice: false, desc: fleet[i].desc || "auto-rickshaw",
         enterable: fleet[i].enter, radius: m.userData.radius || 1.5,
         speed: (lane < 0 ? 1 : -1) * (fleet[i].bus ? 7 : fleet[i].slow ? 6.5 : 9.5),
         cruise: (fleet[i].bus ? 7 : fleet[i].slow ? 6.5 : 9.5),
@@ -516,7 +516,7 @@ LVS.Vehicles = (function () {
       var pm = makePoliceSUV();
       pm.position.set(p === 0 ? -6.3 : 6.3, 0, -140 + p * 260);
       scene.add(pm);
-      st.police.push({ mesh: pm, speed: 0, yaw: 0, isPolice: true, radius: 1.5 });
+      st.police.push({ mesh: pm, speed: 0, yaw: 0, isPolice: true, radius: 1.5, desc: "police jeep" });
     }
     // police helicopter
     var box = new THREE.BoxGeometry(1, 1, 1);
@@ -545,6 +545,7 @@ LVS.Vehicles = (function () {
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
+      if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got out of the " + v.desc, v.mesh.position.x, v.mesh.position.z, { r: 18 });
       var ex = LVS.Physics.resolveCircle(
         Math.max(-150, Math.min(54, v.mesh.position.x - 2.4)),
         Math.max(-195, Math.min(195, v.mesh.position.z)), 0.4);
@@ -563,6 +564,7 @@ LVS.Vehicles = (function () {
     });
     if (!best) { window.showToast("Walk closer to a car!"); return; }
     best.isPlayer = true; best.speed = 0;
+    if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into the " + best.desc + " and took it", best.mesh.position.x, best.mesh.position.z, { r: 18 });
     st.player.inVehicle = best;
     if (st.player.root) st.player.root.visible = false;
     var bc2 = LVS.State.$("btn-car"); if (bc2) bc2.textContent = "🚪 EXIT CAR";
@@ -606,6 +608,7 @@ LVS.Vehicles = (function () {
         var sp = LVS.State.$("speed-pill"); if (sp) sp.textContent = Math.round(Math.abs(c.speed) * 2.5) + " KMPH";
         if (Math.abs(c.speed) > 22) {
           playerSpeeding = true;
+          if (LVS.Brain && LVS.Brain.note && !(c.noteT > st.elapsed)) { c.noteT = st.elapsed + 8; LVS.Brain.note("car", "the " + c.desc + " came racing past at " + Math.round(Math.abs(c.speed) * 2.5) + " km/h, {you} driving", c.mesh.position.x, c.mesh.position.z, { r: 28 }); }
           if (st.wanted < 3) {
             st.wantedTimer += dt;
             if (st.wantedTimer > 3.5) { st.wanted = Math.min(3, st.wanted + 1); st.wantedTimer = 0; }

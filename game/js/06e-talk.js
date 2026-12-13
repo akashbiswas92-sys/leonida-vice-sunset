@@ -507,6 +507,7 @@ LVS.Talk = (function () {
       if (G.t > 0) return;
       if (G.i >= G.script.length) return end(key);
       var ln = G.script[G.i++], R = ln[0], text = ln[1];
+      heard(R, text, G.members);
       var d = Math.hypot(R.x - st.player.x, R.z - st.player.z);
       var dur = d < 7 ? say(R, text, false) : (R.mouthUntil = now() + Math.max(1.4, text.length * 0.062 + 0.5)) - now();
       bubble(R, text, dur + 0.4);
@@ -524,6 +525,12 @@ LVS.Talk = (function () {
   }
 
   /* ================= speech bubbles ================= */
+  // AI residents within earshot remember what was said (js/06k-brain.js)
+  function heard(R, text, to) {
+    if (!LVS.Brain || !LVS.Brain.note || !R) return;
+    var who = to && to.length ? to.filter(function (O) { return O !== R; }).map(function (O) { return O.first; }).join(" and ") : "";
+    LVS.Brain.note("say", R.name + (who ? " said to " + who : " said") + ': "' + text + '"', R.x, R.z, { r: 9, by: R });
+  }
   function bubble(R, text, dur) {
     lines = lines.filter(function (l) { return l.R !== R; });
     lines.push({ R: R, text: text, until: now() + dur });
@@ -676,7 +683,7 @@ LVS.Talk = (function () {
     o.push(["Goodbye.", function () { var t = R.role === "kid" ? "Bye bye!" : rnd(["Okay, take care!", "Chalo, see you!", "Bye! Come again."]); reply(t); convo.closing = now() + Math.min(2.5, t.length * 0.07 + 0.8); }]);
     return o;
   }
-  function reply(text) { if (!convo) return; convo.text = text; say(convo.R, text, true); render(); }
+  function reply(text) { if (!convo) return; convo.text = text; heard(convo.R, text.replace(/\s+/g, " ").slice(0, 160), [convo.R, { first: "{you}" }]); say(convo.R, text, true); render(); }
 
   /* ---- 🤖 an AI brain's conversation (js/06k-brain.js): you type or say
      anything, they answer in character, in their own voice ---- */
@@ -691,6 +698,7 @@ LVS.Talk = (function () {
     }).then(function (o) {
       if (convo !== c) return;
       c.wait = false; c.text = o.say; c.sugg = o.replies; c.mood = o.mood;
+      heard(R, o.say, [R, { first: "{you}" }]);
       aiVoice(R, o.say); render(); aiAction(c, o.action);
     }).catch(function (e) {
       if (convo !== c) return;
@@ -710,6 +718,10 @@ LVS.Talk = (function () {
     if (a === "go_home") after = function () { try { P.begin(R, "tv", false); } catch (e) {} };
     if (a === "fight") after = function () { if (LVS.Fight && LVS.Fight.provoke) LVS.Fight.provoke(R); };
     if (a === "run_away") after = function () { if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R); };
+    if (a === "call_police") after = function () {
+      st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0;
+      if (window.showToast) window.showToast("📞 " + R.first + " called the police on you!", 2400);
+    };
     if (!after) return;
     c.after = after;
     c.closing = now() + Math.min(4, c.text.length * 0.065 + 1.2);
@@ -718,6 +730,7 @@ LVS.Talk = (function () {
     text = String(text || "").trim().slice(0, 300);
     if (!text || !convo || convo.wait || convo.closing) return;
     if (LVS.Face && LVS.Face.speak && st.player && st.player.rig) LVS.Face.speak(st.player.rig, Math.max(0.9, text.length * 0.065));
+    if (LVS.Brain.note) LVS.Brain.note("say", "{you} said to " + convo.R.name + ': "' + text + '"', st.player.x, st.player.z, { r: 9, skip: [convo.R] });
     aiTurn(text);
   }
   var recog = null;
@@ -877,7 +890,7 @@ LVS.Talk = (function () {
     });
   }
 
-  function shout(R, text) { var d = say(R, text, false); bubble(R, text, d + 0.6); }
+  function shout(R, text) { var d = say(R, text, false); bubble(R, text, d + 0.6); if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("say", R.name + ' shouted: "' + text + '"', R.x, R.z, { r: 22, by: R }); }
   return { init: init, update: update, face: face, shout: shout, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
     _measure: measure, _convo: function () { return convo; }, _lines: function () { return lines; }, _groups: function () { return groups; } };
 })();

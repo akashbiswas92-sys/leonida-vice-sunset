@@ -1097,6 +1097,6 @@ LVS.Population = (function () {
     residents: function () { return residents.filter(function (R) { return !R.played; }); }, all: function () { return residents; },
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
-    setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize,
+    setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

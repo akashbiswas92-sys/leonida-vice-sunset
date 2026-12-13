@@ -1135,7 +1135,19 @@ game works as before (scripted talk, the browser's voices).
   time, what they're doing, where their family is, who you are (when you
   play a resident: their husband, their daughter, a neighbour…) and what
   you said before. An answer can come with an action: they walk off, go
-  home, start a fight, or run away.
+  home, start a fight, run away, or call the police on you.
+- **What they notice:** brained residents see and hear what happens near
+  them, and remember it for a day: fights (who hit whom, who was knocked
+  out), cars getting taken or racing past, the police coming after you, and
+  what people say and shout within earshot (group chats, your talks with
+  someone else). Through a wall or while asleep they only hear loud things.
+  When you talk to them they also look around: where they are, the light,
+  who is near them and what those people are doing and wearing (colours and
+  garments), passers-by, traffic, police jeeps and the helicopter, and you:
+  your clothes, whether you're driving, running, hurt, fighting or wanted,
+  and whether you've changed clothes since they last saw you. Family members
+  pass on what they saw ("Nisha told you…"). It all goes into the same
+  request, so it costs no extra calls. Their Cast row shows **👁 Noticed**.
 - **Voices:** their lines are spoken by Gemini's text-to-speech model in
   their own voice (🔊 AI voices on/off), or by the browser's voices if that
   fails. The usual 🔊 Voices setting still applies.

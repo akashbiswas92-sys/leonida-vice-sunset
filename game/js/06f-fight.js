@@ -36,6 +36,8 @@ LVS.Fight = (function () {
   function hour() { return P.clock.min / 60; }
   function rngF(seed) { var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
   function shout(R, text) { if (LVS.Talk && LVS.Talk.shout) LVS.Talk.shout(R, text); }
+  // what AI residents nearby see (js/06k-brain.js); {you} = the player
+  function seen(text, x, z, r) { if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("fight", text, x, z, { r: r || 26 }); }
   function pickR(a) { return a[Math.floor(Math.random() * a.length) % a.length]; }
 
   /* ================= poses ================= */
@@ -239,11 +241,14 @@ LVS.Fight = (function () {
     if (LVS.Audio.hit) LVS.Audio.hit(dmg < 3);
     if (flash) { flash.style.opacity = Math.min(0.55, 0.15 + dmg / 30); }
     if (me.hp <= 0) knockOutPlayer(from);
+    else if (from && from.first && !from.hitYou) { from.hitYou = 1; seen(from.name + " punched {you}", p.x, p.z); }
   }
   function knockOutPlayer(by) {
     me.down = 1; me.downT = 0; me.move = null; me.hitT = 0;
     me.byPolice = fighters.some(function (R) { return R.ctl && R.ctl.police && R.ctl.mode === "fight"; }) || !!(by && by.ctl && by.ctl.police);
     if (LVS.Audio.thud) LVS.Audio.thud();
+    var p = st.player;
+    seen(by && by.first ? (me.byPolice ? "police officer " + by.name + " beat {you} down and arrested them" : by.name + " knocked {you} out cold") : "{you} collapsed, knocked out", p.x, p.z);
     if (by && by.first) shout(by, by.ctl && by.ctl.police ? "Got you. You're coming to the station." : pickR(["That'll teach you!", "Don't mess with us again!", "Stay down!"]));
   }
   function wakeUp() {
@@ -285,6 +290,8 @@ LVS.Fight = (function () {
     lastTarget = R; lastTargetT = now();
     var fresh = !R.ctl;
     if (fresh) {
+      R.hitYou = 0;
+      seen("{you} attacked " + R.name + " for no reason", R.x, R.z);
       var fightBack = R.role === "adult" && brave(R) > 0.75 || (R.job && R.job.kind === "police");
       take(R, fightBack ? "fight" : "flee", { police: !!(R.job && R.job.kind === "police") });
       shout(R, fightBack ? pickR(["Hey! You want a fight? Come on!", "What's your problem?!", "How dare you!"]) : pickR(["Help! Police!", "Bachao! Someone help!", "Leave me alone!"]));
@@ -296,6 +303,7 @@ LVS.Fight = (function () {
     var rs = PH.resolveCircle(R.x, R.z, 0.25); R.x = rs.x; R.z = rs.z;
     if (c.hp <= 0 && c.mode !== "down") {
       c.mode = "down"; c.downT = 7 + Math.random() * 4; c.hitT = 0;
+      seen("{you} knocked " + R.name + " to the ground", R.x, R.z);
       st.wanted = Math.min(3, (st.wanted || 0) + 1); st.wantedTimer = 0;
       if (LVS.Audio.thud) LVS.Audio.thud();
     } else if (!fresh && c.mode !== "fight" && c.mode !== "down" && Math.random() < 0.15) shout(R, "Stop! Please!");
@@ -396,12 +404,14 @@ LVS.Fight = (function () {
   /* ================= pedestrians ================= */
   function hitPed(q, dmg, px, pz) {
     lastTarget = q; lastTargetT = now();
+    if (q.fightHp === undefined) seen("{you} punched a passer-by", q.x, q.z, 20);
     q.fightHp = (q.fightHp === undefined ? 40 : q.fightHp) - dmg;
     q.x += px; q.z += pz;
     if (q.mind) { q.mind.trust = Math.max(0, (q.mind.trust || 0.5) - 0.4); q.mind.state = "flee"; q.mind.fleeT = 5; }
     if (q.fightHp <= 0 && !q.cust) {
       q.ko = { t: 0, dur: 8 + Math.random() * 3, yaw: q.mesh.rotation.y };
       q.off = true; koPeds.push(q);
+      seen("{you} knocked a passer-by out cold", q.x, q.z, 22);
       st.wanted = Math.min(3, (st.wanted || 0) + 1); st.wantedTimer = 0;
       if (LVS.Audio.thud) LVS.Audio.thud();
     } else q.stagger = 0.35;
