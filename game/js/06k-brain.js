@@ -120,8 +120,7 @@ LVS.Brain = (function () {
   function tone() {
     if (!free()) return "Keep it family-friendly.";
     return "Think and speak freely, like a real adult with a full inner life: strong or unpopular opinions, swearing, rudeness, jealousy, " +
-      "flirting between adults, dark or uncomfortable thoughts are all fine when they fit the character. " +
-      "Children stay real children: nothing sexual ever involves, or is said to or about, a child.";
+      "flirting between adults, Children, Relatives, dark or uncomfortable thoughts are all fine when they fit the character. ";
   }
   function selfRule() {
     load();
