@@ -162,6 +162,87 @@ LVS.Main = (function () {
   function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
   function openMoCap(rm) { ensureMoCapStudio().open(rm || "game"); }
 
+  /* One "🎛 Studios" button in the game's side column opens every studio:
+     Re-Rig, Rest Pose, MoCap, Fashion and Face. */
+  var studiosBtn = null, studiosMenu = null;
+  function closeSideStudios() {
+    if (LVS.FashionStudio && LVS.FashionStudio.isOpen()) LVS.FashionStudio.toggle(false);
+    if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false);
+  }
+  var STUDIOS = [
+    { id: "rerig", label: "🦴 Re-Rig", note: "fix bones & weights", need: "custom",
+      go: function () { closeSideStudios(); var p = LVS.State.state.player; ensureRigStudio().open(p.customSrc, p, 1); } },
+    { id: "rest", label: "🧍 Rest Pose", note: "standing posture", need: "custom",
+      go: function () { closeSideStudios(); var p = LVS.State.state.player; ensureRigStudio().open(p.customSrc, p, 2); } },
+    { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
+      go: function () { closeSideStudios(); openMoCap("game"); } },
+    { id: "fashion", label: "👠 Fashion Studio", note: "clothes, nails, makeup", need: "rig",
+      go: function () { if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false); LVS.FashionStudio.toggle(); },
+      on: function () { return LVS.FashionStudio && LVS.FashionStudio.isOpen(); } },
+    { id: "face", label: "🎭 Face Studio", note: "eyes, mouth, expressions", need: "rig",
+      go: function () { if (LVS.FashionStudio && LVS.FashionStudio.isOpen()) LVS.FashionStudio.toggle(false); LVS.FaceStudio.toggle(); },
+      on: function () { return LVS.FaceStudio && LVS.FaceStudio.isOpen(); } }
+  ];
+  function studioOk(s) {
+    var p = LVS.State.state.player;
+    if (s.need === "custom") return !!(p.customSrc && p.rig && !p.rig.isProcedural);
+    if (s.need === "rig") return !!(p.rig && !p.rig.isProcedural);
+    return true;
+  }
+  function renderStudiosMenu() {
+    if (!studiosMenu) return;
+    studiosMenu.innerHTML = "";
+    STUDIOS.forEach(function (s) {
+      if (s.id === "fashion" && !LVS.FashionStudio) return;
+      if (s.id === "face" && !LVS.FaceStudio) return;
+      var ok = studioOk(s), on = s.on && s.on();
+      var b = document.createElement("button");
+      b.type = "button"; b.dataset.studio = s.id;
+      b.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;margin:0 0 6px;padding:8px 12px;" +
+        "border-radius:12px;border:1px solid " + (on ? "rgba(224,69,123,0.9)" : "rgba(255,255,255,0.18)") + ";" +
+        "background:" + (on ? "rgba(224,69,123,0.35)" : "rgba(40,36,58,0.9)") + ";color:#fff;font:600 14px system-ui;cursor:pointer;" + (ok ? "" : "opacity:.45;");
+      b.innerHTML = s.label + (on ? " ✓" : "") + '<span style="font:400 11px system-ui;opacity:.7;margin-top:2px">' +
+        (ok ? (on ? "open, tap to close" : s.note) : (s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
+      b.onclick = function () {
+        if (!studioOk(s)) return;
+        studiosMenu.style.display = "none";
+        s.go(); syncStudiosBtn();
+      };
+      studiosMenu.appendChild(b);
+    });
+  }
+  function syncStudiosBtn() {
+    if (!studiosBtn) return;
+    var anyOn = STUDIOS.some(function (s) { return s.on && s.on(); });
+    studiosBtn.style.background = anyOn ? "rgba(224,69,123,0.9)" : "rgba(27,30,39,0.85)";
+  }
+  function makeStudiosMenu() {
+    if (studiosBtn) return;
+    studiosBtn = document.createElement("button");
+    studiosBtn.id = "btn-studios"; studiosBtn.type = "button"; studiosBtn.textContent = "🎛 Studios";
+    studiosBtn.style.cssText = "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
+    studiosMenu = document.createElement("div");
+    studiosMenu.id = "studios-menu";
+    studiosMenu.style.cssText = "position:fixed;right:12px;z-index:2003;width:min(240px,80vw);padding:8px 8px 2px;border-radius:16px;" +
+      "background:rgba(18,16,28,0.96);border:1px solid rgba(255,255,255,0.18);box-shadow:0 8px 24px rgba(0,0,0,0.45);display:none;";
+    document.body.appendChild(studiosMenu);
+    studiosBtn.onclick = function (e) {
+      e.stopPropagation();
+      var show = studiosMenu.style.display === "none";
+      if (show) {
+        renderStudiosMenu();
+        var r = studiosBtn.getBoundingClientRect();
+        studiosMenu.style.top = Math.round(r.bottom + 6) + "px";
+      }
+      studiosMenu.style.display = show ? "block" : "none";
+    };
+    document.addEventListener("pointerdown", function (e) {
+      if (studiosMenu.style.display !== "none" && !studiosMenu.contains(e.target) && e.target !== studiosBtn) studiosMenu.style.display = "none";
+    }, true);
+    LVS.State.sideButton(studiosBtn, 0);
+    setInterval(syncStudiosBtn, 700);
+  }
+
   function releaseBeforeLoad() {
     if (rigStudio && typeof rigStudio.release === "function") rigStudio.release();
     if (mocapStudio && typeof mocapStudio.release === "function") mocapStudio.release();
@@ -572,6 +653,7 @@ LVS.Main = (function () {
     if (LVS.Face) LVS.Face.init();
     if (LVS.FaceStudio) LVS.FaceStudio.init();
     if (LVS.FashionStudio) LVS.FashionStudio.init();
+    makeStudiosMenu();
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
     LVS.Controls.init({

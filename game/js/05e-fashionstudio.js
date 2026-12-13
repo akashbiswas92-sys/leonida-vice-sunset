@@ -587,12 +587,7 @@ LVS.FashionStudio = (function () {
     if (btn) btn.style.background = open ? "rgba(224,69,123,0.9)" : "rgba(27,30,39,0.85)";
   }
   function init() {
-    if (btn) return;
-    btn = document.createElement("button");
-    btn.id = "btn-fashion-studio"; btn.type = "button"; btn.textContent = "👠 Fashion Studio";
-    btn.style.cssText = "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
-    btn.onclick = function () { toggle(); };
-    LVS.State.sideButton(btn, 2);
+    // opened from the "🎛 Studios" menu (js/12-main.js), no button of its own
   }
   return { init: init, toggle: toggle, isOpen: function () { return open; }, fileUrl: fileUrl, onDress: onDress, cosmetics: cosmetics, outfitOf: outfitOf, _look: function () { return look; } };
 })();

@@ -232,12 +232,7 @@ LVS.FaceStudio = (function () {
     if (btn) btn.style.background = open ? "rgba(224,69,123,0.9)" : "rgba(27,30,39,0.85)";
   }
   function init() {
-    if (btn) return;
-    btn = document.createElement("button");
-    btn.id = "btn-face-studio"; btn.type = "button"; btn.textContent = "🎭 Face Studio";
-    btn.style.cssText = "background:rgba(27,30,39,0.85);color:#fff;border:1px solid rgba(255,255,255,0.25);border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
-    btn.onclick = function () { toggle(); };
-    LVS.State.sideButton(btn, 7);
+    // opened from the "🎛 Studios" menu (js/12-main.js), no button of its own
   }
   // a new character: start the studio over on its face
   var lastRig = null;

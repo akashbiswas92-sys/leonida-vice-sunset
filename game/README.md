@@ -285,7 +285,7 @@ finger and thumb, on the nail side. Each finger is measured along its own
 bones, and the mask is glossy, deep red in the body shader.
 
 ### Fashion Studio (`js/05e-fashionstudio.js`)
-Tap **👠 Fashion Studio** while playing a character. She stands in a grey
+Open **🎛 Studios → 👠 Fashion Studio** while playing a character. She stands in a grey
 studio (the city and the HUD are hidden while it is open) with a 360° camera:
 drag to turn, pinch or wheel to zoom, two fingers or right-drag to move.
 The buttons give Front, Side, Back, **Top** (straight down) and **Bottom**
@@ -621,7 +621,7 @@ skin texture keep the earlier painted eyelids and mouth.
 
 ## Face Studio (`js/06h-facestudio.js`)
 
-Tap **🎭 Face Studio** to try every facial action on the character you are
+Open **🎛 Studios → 🎭 Face Studio** to try every facial action on the character you are
 playing and to place its eyes and mouth by hand. The camera holds on your
 whole head, from just under the chin to the crown (big hair included), in the space between
 the top buttons and the studio's panel, so all of the face can be tapped
@@ -869,6 +869,12 @@ All_Night_Dance (emote); her Alert clip is a crouched ready stance, so she
 stands in the game's own relaxed pose.
 
 ## Rig Studio and MoCap studio controls
+
+All the studios open from one **🎛 Studios** button at the top of the game's
+right-hand column: 🦴 Re-Rig, 🧍 Rest Pose (both for a loaded or cast 3D
+character), 🎬 MoCap, 👠 Fashion Studio and 🎭 Face Studio. The column's
+buttons (Studios, Outfit, Edit, Cast, Minds, People, Face) show only while
+playing, never on the title screen or inside the Rig and MoCap studios.
 
 - Outfit / Edit / Minds float only on the game screen; they no longer cover
   the studios' zoom bar.
