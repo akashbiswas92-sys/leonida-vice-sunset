@@ -152,11 +152,15 @@ LVS.NativeAnim = (function () {
     (rig.natFingers || []).forEach(function (f) { var ni2 = byName[f.name]; if (ni2 !== undefined) { map[f.idx] = ni2; order.push(f.idx); } });
     var parentIdx = rig.bones.map(function (b) { return rig.bones.indexOf(b.parent); });
     // the rig's bind orientation of each bone, in rig space
-    var bindW = rig.bones.map(function () { return new THREE.Quaternion(); });
-    rig.bones.forEach(function (b, k) {
-      var pq = parentIdx[k] >= 0 ? bindW[parentIdx[k]] : _q.identity();
-      bindW[k].copy(pq).multiply(rig.restQuats[k]);
-    });
+    // (parents first: the extra spine joints come after the head and
+    // collarbones in the list but are their parents)
+    var bindW = rig.bones.map(function () { return new THREE.Quaternion(); }), bdone = [];
+    var bvisit = function (k) {
+      if (bdone[k]) return; bdone[k] = true;
+      var pk = parentIdx[k]; if (pk >= 0) bvisit(pk);
+      bindW[k].copy(pk >= 0 ? bindW[pk] : _q.identity()).multiply(rig.restQuats[k]);
+    };
+    for (var bk = 0; bk < rig.bones.length; bk++) bvisit(bk);
     var modes = modesOf(na);
     var nb = na.bones.length, buf = { loc: [], wq: [] };
     for (var i = 0; i < nb; i++) { buf.loc.push(new THREE.Quaternion()); buf.wq.push(new THREE.Quaternion()); }

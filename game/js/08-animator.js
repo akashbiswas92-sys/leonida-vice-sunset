@@ -46,14 +46,19 @@ LVS.Animator = (function () {
     if (c[idx] !== undefined) return c[idx];
     var bones = rig.bones, V = THREE.Vector3, Q = THREE.Quaternion;
     // bind orientation and place of every bone, in rig space
-    if (!rig._bindW) {
-      rig._bindW = []; rig._bindP = [];
-      bones.forEach(function (b, k) {
-        var pi = bones.indexOf(b.parent);
-        var q = new Q().copy(pi >= 0 ? rig._bindW[pi] : new Q()).multiply(rig.restQuats[k]);
-        var p = pi >= 0 ? b.position.clone().applyQuaternion(rig._bindW[pi]).add(rig._bindP[pi]) : b.position.clone();
-        rig._bindW.push(q); rig._bindP.push(p);
-      });
+    // (parents first: a bone can come after its children in the list, as
+    // the extra spine joints of a Mixamo rig do)
+    if (!rig._bindW || rig._bindW.length !== bones.length) {
+      var bw = [], bp = [];
+      var visit = function (k) {
+        if (bw[k]) return;
+        var b = bones[k], pi = bones.indexOf(b.parent);
+        if (pi >= 0) visit(pi);
+        bw[k] = new Q().copy(pi >= 0 ? bw[pi] : new Q()).multiply(rig.restQuats[k]);
+        bp[k] = pi >= 0 ? b.position.clone().applyQuaternion(bw[pi]).add(bp[pi]) : b.position.clone();
+      };
+      for (var bk = 0; bk < bones.length; bk++) visit(bk);
+      rig._bindW = bw; rig._bindP = bp; rig._rpFrames = c = {};
     }
     var dirOf = function (k, depth) {
       // an extra bone points from its root to its tip
