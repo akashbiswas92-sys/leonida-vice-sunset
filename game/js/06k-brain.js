@@ -438,7 +438,11 @@ LVS.Brain = (function () {
   function uniformOf(R) { var pp = P(); return R.job && pp && pp.wardrobeOf ? pp.wardrobeOf(R).filter(function (o) { return o.job; })[0] || null : null; }
   function selfNow(R) {
     var b = R.brain, c = R.ctl, h = P().clock.min / 60, out = [], feel = [];
-    out.push("You are wearing " + (lookOf(R) || "your usual clothes") + ".");
+    var mine = lookOf(R);
+    out.push("You are wearing " + (mine || "your usual clothes") + ".");
+    if (mine === NAKED) out.push("You are naked right now: you have no clothes on at all, you know it, and so does anyone who sees you. React to that the way you really would (embarrassed, defiant, carefree, cold…), and keep it in mind.");
+    else if (/^only |nothing on top|nothing below|only a bra|only underwear/.test(mine)) out.push("You are only half dressed right now and you know it; anyone can see it.");
+    else if (/in the bath/.test(mine)) out.push("You are in the bath, naked.");
     var w = wardrobeNames(R);
     if (w.length > 1) out.push("Your clothes at home: " + w.join(", ") + ". You can go home and change whenever you like.");
     if (c && c.mode === "down") feel.push("dazed, lying on the ground");

@@ -706,12 +706,23 @@ LVS.Talk = (function () {
       reply(said ? howAreYou(R) : greeting(R));
     });
   }
+  // their line, spoken; the talk stays open until it has been said (convo.voiceUntil)
   function aiVoice(R, text) {
-    var est = Math.max(1.4, text.length * 0.062 + 0.5);
+    var est = Math.max(1.4, text.length * 0.062 + 0.5), c = convo;
     R.mouthUntil = now() + est;
+    if (c) c.voiceUntil = now() + est + 0.4;
     if (voiceMode === "off") return;
-    LVS.Brain.speak(R, text).then(function (d) { R.mouthUntil = now() + d; }, function () { say(R, text, true); });
+    if (c) c.voiceUntil = now() + 25;                       // waiting for the voice model (25 s at most)
+    LVS.Brain.speak(R, text).then(function (d) {
+      R.mouthUntil = now() + d;
+      if (c) c.voiceUntil = now() + d + 0.5;
+    }, function () {
+      var d2 = say(R, text, true);
+      if (c) c.voiceUntil = now() + Math.max(d2, est) + 0.5;
+    });
   }
+  // an AI talk may end once nothing is pending and their last line has been spoken
+  function aiDone(c) { return !c.wait && !(c.voiceUntil > now()); }
   function aiAction(c, a, o) {
     var R = c.R, after = null;
     if (a === "leave") after = function () {};
@@ -725,7 +736,7 @@ LVS.Talk = (function () {
     };
     if (!after) return;
     c.after = after;
-    c.closing = now() + Math.min(4, c.text.length * 0.065 + 1.2);
+    c.closing = now() + 0.8;                     // (and after their line is spoken: aiDone)
   }
   function aiSend(text) {
     text = String(text || "").trim().slice(0, 300);
@@ -757,7 +768,7 @@ LVS.Talk = (function () {
         var k = a.dataset.ai;
         if (k === "send") { var inp = box.querySelector("#talk-in"); aiSend(inp && inp.value); }
         else if (k === "mic") listen();
-        else if (k === "bye") { LVS.Audio.click(); aiSend("Goodbye!"); convo.closing = now() + 4; }
+        else if (k === "bye") { LVS.Audio.click(); aiSend("Goodbye!"); convo.closing = now() + 0.8; convo.closeBy = now() + 40; }
         else if (k === "s") aiSend(a.dataset.t);
       });
       box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "talk-in") { e.preventDefault(); aiSend(e.target.value); } });
@@ -861,7 +872,7 @@ LVS.Talk = (function () {
       var p = st.player, R2 = convo.R, d = Math.hypot(R2.x - p.x, R2.z - p.z);
       var moving = st.keys.KeyW || st.keys.KeyA || st.keys.KeyS || st.keys.KeyD || st.keys.ArrowUp || st.keys.ArrowDown || st.keys.ArrowLeft || st.keys.ArrowRight || Math.hypot(st.joyX || 0, st.joyY || 0) > 0.3;
       if (moving && now() - convo.t0 > 0.4) close();
-      else if (d > 4 || p.inVehicle || (convo.closing && now() > convo.closing) || (R2.lie && R2.state === "stay")) close();
+      else if (d > 4 || p.inVehicle || (convo.closing && now() > convo.closing && (!convo.ai || aiDone(convo) || now() > (convo.closeBy || convo.closing + 30))) || (R2.lie && R2.state === "stay")) close();
     }
     // the talk button
     var c = candidate();

@@ -1171,6 +1171,10 @@ game works as before (scripted talk, the browser's voices).
   limits can't be switched off by any app, and children always stay
   children. When Gemini refuses anyway, the talk falls back to the scripted
   lines and the reason shows as the last error.
+- **Ending a talk** (their action, or Goodbye) waits until their last line
+  has been spoken in full; then they walk off.
+- **Undressed:** a resident with no clothes on (or half dressed) knows it
+  and reacts in their own way; others see it too.
 - **Voice lines** are sent to the voice model as the bare words, with no
   direction in front (some voice models read a direction aloud).
 - **Voices:** their lines are spoken by Gemini's text-to-speech model in
