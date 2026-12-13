@@ -141,8 +141,12 @@ LVS.FashionStudio = (function () {
       var covered = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { covered[s] = 1; }); });
       fill = (L.fill || []).filter(function (pc) { var s = slots(pc); return s.length && s.some(function (x) { return !covered[x]; }); });
     }
-    // the studio's fitting base: a seamless base layer that stays on under everything
-    var base = world || (L.bare && !items.length) ? [] : BASE_LAYER.map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
+    // the studio's fitting base: a seamless base layer only where she has nothing on yet.
+    // A piece comes off as soon as a worn item covers its place (any top: the base top;
+    // any bottom, skirt or dress: the base shorts), so clothes go on her skin, not over it
+    var worn = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { worn[s] = 1; }); });
+    var base = world || (L.bare && !items.length) ? [] : BASE_LAYER.filter(function (pc) { return !slots(pc).some(function (s) { return worn[s]; }); })
+      .map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
     return { name: "✨ Studio look" + (k && k !== "hero" ? " (" + k + ")" : ""), who: k && k !== "hero" ? k : undefined, studio: true, pieces: base.concat(clone(fill), items) };
   }
   function register(k, L) {
@@ -392,7 +396,7 @@ LVS.FashionStudio = (function () {
     var on = look.items.map(function (w) { for (var i = 0; i < cat.length; i++) if (cat[i].id === w.id) return cat[i]; return null; }).filter(Boolean);
     if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", none
       ? "Nothing on. <b>💾 Save look</b> to keep her like this in the city, or put clothes on from the list below."
-      : "Only the fitting base layer (seamless, always on under the clothes). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
+      : "Only the fitting base layer (it comes off wherever she puts clothes on). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
     on.forEach(function (it) { itemRow(body, it, (/^(✨|⬆)/.test(it.group) ? "" : it.group + " · ") + it.name); });
     // everything she can put on
     body.appendChild(sub("👗 Clothes and shoes"));

@@ -293,8 +293,10 @@ The buttons give Front, Side, Back, **Top** (straight down) and **Bottom**
 a slow turntable.
 
 - **Her fitting base**: in the studio she starts from her own body, wearing
-  only a seamless grey base layer (sports-bra top and fitted shorts) that
-  stays on under everything. Then you dress her piece by piece.
+  only a seamless grey base layer (sports-bra top and fitted shorts). Then
+  you dress her piece by piece, and each base piece comes off as soon as
+  something covers its place: any top replaces the base top, any bottom,
+  skirt or dress the base shorts. Clothes go on her skin, never over it.
 - **🚫 None**: at the top of the Clothes tab (and "Take all off" at the
   bottom) takes everything off, base layer included. Saved, she wears
   nothing in the city too: the wardrobe shows None, her old outfit doesn't
