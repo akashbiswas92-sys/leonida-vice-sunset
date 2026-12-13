@@ -455,7 +455,7 @@ LVS.Brain = (function () {
     var pp = P(); if (!pp || !pp.ready || !pp.ready() || !on() || !pp.changeOutfit) return;
     pp.all().forEach(function (R) {
       var b = R.brain;
-      if (!b || R.played || !R.root || R.ctl || R.bathing || R.talk || R.convo || R.state !== "stay" || sleeping(R)) return;
+      if (!b || R.played || !R.root || R.ctl || R.bathing || R.talk || R.convo || R.state === "ctl" || sleeping(R)) return;   // (walking between rooms is fine)
       if (bldg(R.x, R.z) !== R.family.home.building) return;
       var name = wantWear(R); if (!name) return;
       var o = pp.wardrobeOf(R).filter(function (x) { return x.name === name; })[0];
