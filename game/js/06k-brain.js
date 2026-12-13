@@ -246,19 +246,27 @@ LVS.Brain = (function () {
   }
   function pieceWords(pc) {
     var w = null, c = colorName(pc.color);
-    if (pc.kind === "top") w = { blazer: "blazer", jacket: "jacket", hoodie: "hoodie", bra: "crop top" }[pc.style] ||
+    if (pc.kind === "top") w = { blazer: "blazer", jacket: "jacket", hoodie: "hoodie", bra: "bra" }[pc.style] ||
       (pc.hem < -0.6 ? "kurta" : pc.sleeve !== undefined && pc.sleeve < 0.5 ? "half-sleeve top" : "top");
-    else if (pc.kind === "bottom") w = { jeans: "jeans", joggers: "joggers", cargo: "cargo pants", brief: "shorts" }[pc.style] || "trousers";
+    else if (pc.kind === "bottom") w = { jeans: "jeans", joggers: "joggers", cargo: "cargo pants", brief: "underwear briefs" }[pc.style] || "trousers";
     else if (pc.kind === "skirt") w = pc.hem < -0.8 ? "long skirt" : "skirt";
     else if (pc.kind === "sash") w = "drape over the shoulder";
     else if (pc.kind === "shoes") w = { sandal: "sandals", sneaker: "sneakers", loafer: "loafers", boot: "boots" }[pc.style] || "shoes";
     else if (pc.kind === "glb") w = pc.name || null;
     return w ? (c ? c + " " : "") + w : null;
   }
+  var NAKED = "nothing at all (completely naked)";
+  function underwear(pc) { return pc.style === "bra" || pc.style === "brief"; }
   function outfitWords(o) {
     if (!o) return "";
-    var ps = (o.pieces || []).map(pieceWords).filter(Boolean).slice(0, 4);
-    return ps.length ? ps.join(", ") + (o.name ? " (" + o.name + ")" : "") : o.name || "";
+    var all = o.pieces || [], worn = all.filter(function (pc) { return pc.kind !== "shoes"; });
+    if (all.length && !worn.length) return "only " + all.map(pieceWords).filter(Boolean).join(", ") + " (otherwise naked)";
+    var ps = all.map(pieceWords).filter(Boolean).slice(0, 4);
+    if (worn.length && worn.every(underwear)) return "only underwear: " + ps.join(", ");
+    var top = worn.some(function (pc) { return pc.kind === "top" && !underwear(pc) || pc.kind === "glb"; }),
+      bottom = worn.some(function (pc) { return (pc.kind === "bottom" || pc.kind === "skirt") && !underwear(pc) || pc.kind === "glb"; });
+    var bare = !top && !bottom ? "" : !top ? ", nothing on top" : !bottom ? ", nothing below the waist but " + (worn.some(underwear) ? "underwear" : "bare skin") : "";
+    return ps.length ? ps.join(", ") + bare + (o.name ? " (" + o.name + ")" : "") : o.name || "";
   }
   function castName(id) { var r = LVS.Cast && LVS.Cast.recs && LVS.Cast.recs[id]; return r ? r.name : null; }
   // what a resident has on right now
@@ -266,7 +274,11 @@ LVS.Brain = (function () {
     if (O.bodyOf) { var n = castName(O.bodyOf); return n ? "looks strangely different today, like " + n : ""; }
     var o = null;
     try {
-      if (O.personal && O.personal.customSrc && LVS.Main.currentOutfit) o = LVS.Main.currentOutfit(O.personal.customSrc);
+      if (O.bathing) return "nothing (in the bath)";
+      if (O.personal && O.personal.customSrc && LVS.Main.currentOutfit) {
+        o = LVS.Main.currentOutfit(O.personal.customSrc);
+        if (!o && (!O.body || O.body === O.personal)) return NAKED;        // their own (bare) body, undressed
+      }
       else if (P().residentOutfits) {
         if (!O._look || O._look.i !== O.outfit) O._look = { i: O.outfit, o: P().residentOutfits(O)[O.outfit] };
         o = O._look.o;
@@ -279,15 +291,21 @@ LVS.Brain = (function () {
     var p = st.player, src = p.customSrc, o = null;
     try { o = LVS.Main.currentOutfit ? LVS.Main.currentOutfit() : null; } catch (e) {}
     if (o) return outfitWords(o);
+    if (src && src.userData && src.userData.baseBody && p.rig && !p.rig.isProcedural) return NAKED;   // a bare body with the outfit taken off
     var n = src && src.userData && src.userData.charId && castName(src.userData.charId);
-    return n ? "unusual clothes (looks like " + n + ")" : "ordinary clothes";
+    return n ? "their own outfit (they look like " + n + ")" : "ordinary clothes";
   }
   function shortLook(look) { return String(look || "").split(",")[0].replace(/\s*\(.*$/, ""); }
+  function strangerIn(look) {
+    if (look === NAKED) return "a naked stranger";
+    if (/^only /.test(look)) return "a stranger in just underwear";
+    var l = shortLook(look);
+    return "a stranger" + (l && !/ordinary|their own/.test(l) ? " in a " + l : "");
+  }
   function playerTag() {
     var me = st.player.resident;
     if (me) return me.name;
-    var l = shortLook(playerLook());
-    return "a stranger" + (l && !/ordinary|unusual/.test(l) ? " in a " + l : "");
+    return strangerIn(playerLook());
   }
   function playerDoing() {
     var p = st.player, out = [], F = LVS.Fight && LVS.Fight._me;
@@ -409,7 +427,7 @@ LVS.Brain = (function () {
   }
   // the person in front of them
   function talkerSeen(R) {
-    var b = R.brain, look = playerLook(), doing = playerDoing(), key = talkerKey(), last = b.lastLook, out = "They are wearing " + look + ".";
+    var b = R.brain, look = playerLook(), doing = playerDoing(), key = talkerKey(), last = b.lastLook, out = "They are wearing " + look + "." + (look === NAKED ? " (You can plainly see they have no clothes on.)" : /^only /.test(look) ? " (They are out in their underwear.)" : "");
     if (doing) out += " Right now they are " + doing + ".";
     if (last && last.who === key && last.look && last.look !== look) out += " Last time you saw them (" + ago(last.at) + ") they wore " + last.look + ", so they have changed clothes.";
     b.lastLook = { who: key, look: look, at: absMin() };

@@ -1144,7 +1144,8 @@ game works as before (scripted talk, the browser's voices).
   When you talk to them they also look around: where they are, the light,
   who is near them and what those people are doing and wearing (colours and
   garments), passers-by, traffic, police jeeps and the helicopter, and you:
-  your clothes, whether you're driving, running, hurt, fighting or wanted,
+  your clothes (or that you have none on, or only underwear, on a bare
+  body), whether you're driving, running, hurt, fighting or wanted,
   and whether you've changed clothes since they last saw you. Family members
   pass on what they saw ("Nisha told you…"). It all goes into the same
   request, so it costs no extra calls. Their Cast row shows **👁 Noticed**.
