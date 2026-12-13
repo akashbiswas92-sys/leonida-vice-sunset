@@ -491,6 +491,7 @@ LVS.Main = (function () {
 
   function updateCamera() {
     var st = LVS.State.state, p = st.player;
+    if (st.studioCam && st.studioCam(st.camera)) return;   // the Fashion Studio (js/05e-fashionstudio.js)
     if (st.camHook && st.camHook(st.camera)) return;   // a conversation close-up (js/06e-talk.js)
     var tx = p.inVehicle ? p.inVehicle.mesh.position.x : p.x;
     var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
@@ -564,6 +565,7 @@ LVS.Main = (function () {
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
     if (LVS.Face) LVS.Face.init();
     if (LVS.FaceStudio) LVS.FaceStudio.init();
+    if (LVS.FashionStudio) LVS.FashionStudio.init();
     if (LVS.Minds) LVS.Minds.init(st);   // needs, goals and learning for the crowd
 
     LVS.Controls.init({
@@ -650,7 +652,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
+    wearOutfit: wearOutfit, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {

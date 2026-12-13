@@ -42,6 +42,7 @@ js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
 js/05b-wardrobe.js    modern outfits: garment shells, hems, fabric shaders
 js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
 js/05d-glbcloth.js    3D clothes from GLB files: fitting, soft cloth, heels
+js/05e-fashionstudio.js Fashion Studio: wear and fix 3D clothes and shoes, nail polish, makeup
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
@@ -282,6 +283,39 @@ Anya has red nail polish on her toe and finger nails (`nails: true` in
 attribute (`aNail`) on the body: the last few mm of the tip of each toe,
 finger and thumb, on the nail side. Each finger is measured along its own
 bones, and the mask is glossy, deep red in the body shader.
+
+### Fashion Studio (`js/05e-fashionstudio.js`)
+Tap **👠 Fashion Studio** while playing a character. She stands in a grey
+studio (the city and the HUD are hidden while it is open) with a 360° camera:
+drag to turn, pinch or wheel to zoom, two fingers or right-drag to move.
+The buttons give Front, Side, Back, **Top** (straight down) and **Bottom**
+(straight up, through the floor) views, close-ups of the face and feet, and
+a slow turntable.
+
+- **👗 Clothes**: separate 3D items worn over her outfit: the wine sequin
+  tank top, the sequin mini skirt, the pointed pumps and the red lace-up
+  heels, plus any `.glb` you upload (choose Clothes or Shoes). An item
+  replaces only the part of her outfit it covers: a top replaces her top,
+  shoes her shoes. Her own piece goes only when everything it covered is
+  covered again, so she is never less dressed than her outfit.
+  **Fit ▾** fixes a worn item by hand:
+  - Clothes: off the skin (mm), tight to loose, up or down, hem length, and
+    whole / top only / bottom only for a two-piece.
+  - Shoes: size, toe length, closed toe box, straps up the leg.
+  - Both: colour (live) and sequin glitter.
+- **💅 Nails**: polish colour (swatches or any colour), gloss, fingers and
+  toes each on or off.
+- **💄 Makeup**: lipstick (colour, amount, lip size), blush, eyeshadow and
+  eyeliner, with presets (Natural, Evening, Bold red, Nude, None). Makeup is
+  drawn in the body shader from her face landmarks (`LVS.Face`), so it needs
+  a face the game can read.
+- **💾 Save look** keeps it per character (`localStorage` `lvs-look-<id>`).
+  It becomes her outfit **✨ Studio look** in 👗 Outfit, and her nails and
+  makeup stay on whatever she wears. Closing without saving puts the saved
+  look back.
+
+Uploaded files stay on the device (IndexedDB `lvs-fashion`, loaded as
+`idb:<id>` sources) and are listed for every character.
 
 ### Outfit from a photo (`js/05c-outfitphoto.js`)
 **📷 Outfit from a photo…** reads a full-body photo with MediaPipe pose and

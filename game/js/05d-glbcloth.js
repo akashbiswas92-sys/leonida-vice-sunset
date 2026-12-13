@@ -42,8 +42,10 @@ LVS.GlbCloth = (function () {
 
   function loadGlb(src) {
     if (cache[src]) return cache[src];
-    cache[src] = LVS.ensureGLTFLoader().then(function () {
-      return new Promise(function (res, rej) { new THREE.GLTFLoader().load(src, res, null, rej); });
+    // a file the player uploaded in the Fashion Studio lives on the device ("idb:<id>")
+    var where = /^idb:/.test(src) && LVS.FashionStudio ? LVS.FashionStudio.fileUrl(src.slice(4)) : Promise.resolve(src);
+    cache[src] = LVS.ensureGLTFLoader().then(function () { return where; }).then(function (u) {
+      return new Promise(function (res, rej) { new THREE.GLTFLoader().load(u, res, null, rej); });
     }).then(function (gl) {
       var mesh = null;
       gl.scene.updateMatrixWorld(true);
@@ -358,6 +360,9 @@ LVS.GlbCloth = (function () {
   /* ---------- fit a garment ---------- */
   function fitGarment(rig, body, j, mp, src, hideArr, piece, shared) {
     shared = shared || {};
+    // the Fashion Studio's hand fixes (all optional): ease = mm off the skin, loose 0..1 (how
+    // little it is drawn in to her shape), dy = mm up/down, len = hem length (x below the hips)
+    var PC = shared.pc || {}, LEN = PC.len || 1, DY = (PC.dy || 0) / 1000;
     var B = posedBody(rig, body);
     var gp = src.geo.attributes.position, n = gp.count, G = new Float32Array(gp.array);
     var Pb = B.P, reg = mp.reg;
@@ -433,7 +438,7 @@ LVS.GlbCloth = (function () {
     var gk = [gHem, gHip, gWaist, gBust, gTop], bk = [hipY - (gHip - gHem) * kSlope, hipY, waistY, bust.y, shY + 0.004];
     for (var kq = 1; kq < 5; kq++) if (gk[kq] <= gk[kq - 1] + 1e-4) gk[kq] = gk[kq - 1] + 1e-3;
     var mapY = function (v) {
-      if (v <= gk[1]) return bk[1] + (v - gk[1]) * kSlope;
+      if (v <= gk[1]) return bk[1] + (v - gk[1]) * kSlope * LEN;
       for (var k = 1; k < 4; k++) if (v <= gk[k + 1]) return bk[k] + (v - gk[k]) / (gk[k + 1] - gk[k]) * (bk[k + 1] - bk[k]);
       return bk[4] + (v - gk[4]) * kSlope;
     };
@@ -483,7 +488,7 @@ LVS.GlbCloth = (function () {
     for (var v0 = 0; v0 < n; v0++) {
       var gy0 = G[v0 * 3 + 1], fr = frame(gy0);
       F[v0 * 3] = fr.bx + (G[v0 * 3] - fr.gx) * fr.sx;
-      F[v0 * 3 + 1] = mapY(gy0);   // (a two-piece keeps its own little gap at the waist)
+      F[v0 * 3 + 1] = mapY(gy0) + DY;   // (a two-piece keeps its own little gap at the waist)
       F[v0 * 3 + 2] = fr.bz + (G[v0 * 3 + 2] - fr.gz) * fr.sz;
     }
     // …then laid over her like a mask, a few millimetres off the skin, keeping its folds. Where
@@ -498,13 +503,13 @@ LVS.GlbCloth = (function () {
       var r = HB.row(yv), fa = ((ang / (Math.PI * 2)) % 1 + 1) % 1 * HB.A, a0 = Math.floor(fa) % HB.A, a1 = (a0 + 1) % HB.A, t = fa - Math.floor(fa);
       return RD[r * HB.A + a0] * (1 - t) + RD[r * HB.A + a1] * t;
     };
-    var OFF = 0.005, crotchY0 = hips.y - 0.04 * tH;
+    var OFF = PC.ease !== undefined ? Math.max(0.001, PC.ease / 1000) : 0.005, crotchY0 = hips.y - 0.04 * tH;
     var rep = new Int32Array(W.n).fill(-1); for (var q0 = 0; q0 < n; q0++) if (rep[W.wid[q0]] < 0) rep[W.wid[q0]] = q0;
     var X = new Float32Array(W.n * 3); for (var w5 = 0; w5 < W.n; w5++) { var r5 = rep[w5]; X[w5 * 3] = F[r5 * 3]; X[w5 * 3 + 1] = F[r5 * 3 + 1]; X[w5 * 3 + 2] = F[r5 * 3 + 2]; }
     var Tw = []; var six = src.geo.index.array; for (var t0 = 0; t0 < six.length; t0 += 3) { var ta = W.wid[six[t0]], tb = W.wid[six[t0 + 1]], tc = W.wid[six[t0 + 2]]; if (ta !== tb && tb !== tc && ta !== tc) Tw.push(ta, tb, tc); }
     var NB0 = bodyNormals(Pb, B.n, body.geometry.index ? body.geometry.index.array : null);
     wrapOnto(X, W.n, E, Tw, Pb, NB0, B.n, {
-      use: trunk, off: OFF, ease: 0.003, pull: 0.85,
+      use: trunk, off: OFF, ease: 0.003, pull: 0.85 * (1 - Math.max(0, Math.min(1, PC.loose || 0))),
       keep: function (yv, nby) { return nby < -0.35; },                      // undersides: the cloth hangs
       radial: role === "top" ? null : function (x, yv, z) {
         if (yv > crotchY0) return null;
@@ -1252,18 +1257,18 @@ LVS.GlbCloth = (function () {
   function add(rig, body, j, mp, pc, hideArr, done) {
     hookAnimator();
     var gen = rig._clothGen || 0;   // clear() bumps this when the outfit changes
-    var url = (LVS.assetBase ? LVS.assetBase() : "") + pc.src;
+    var url = /^(blob:|idb:|data:)/.test(pc.src) ? pc.src : (LVS.assetBase ? LVS.assetBase() : "") + pc.src;
     loadGlb(pc.src).then(function (src) {
       if (rig._clothGen !== gen || !body.parent) return;      // changed clothes meanwhile
       var mesh = null;
       try {
         if (pc.part === "shoes") mesh = fitShoes(rig, body, j, mp, src, hideArr, pc);
-        else { var shared = {}; mesh = splitGarment(src).map(function (pz) {
+        else { var shared = { pc: pc }; mesh = splitGarment(src).filter(function (pz) { return !pc.only || pz.role === pc.only || pz.role === "dress"; }).map(function (pz) {
           var m = makeCloth(rig, body, pz, fitGarment(rig, body, j, mp, src, hideArr, pz, shared));
           m.name = "cloth-" + pz.role; m.userData.role = pz.role; return m;
         }); }
       } catch (e) { if (window.console) console.warn("3D clothes:", e); }
-      if (mesh) [].concat(mesh).forEach(function (m) { sequinize(m.material, pc); (rig._cloth || (rig._cloth = [])).push(m); m.userData.piece = pc._pi; });
+      if (mesh) [].concat(mesh).forEach(function (m) { sequinize(m.material, pc); (rig._cloth || (rig._cloth = [])).push(m); m.userData.piece = pc._pi; m.userData.item = pc._item; });
       var ah = body.geometry.attributes.aHide; if (ah) ah.needsUpdate = true;
       if (done) done();
     }).catch(function (e) { if (window.console) console.warn("3D clothes: could not load " + url, e); });

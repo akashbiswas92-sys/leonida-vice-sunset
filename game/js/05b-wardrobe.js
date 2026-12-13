@@ -547,24 +547,89 @@ LVS.Wardrobe = (function () {
     return makeGarmentMat(v);
   }
 
+  /* The body's own look, drawn in its shader (js/05e-fashionstudio.js sets it):
+     - nail polish where aNail is painted (1 = finger nails, 2 = toe nails): colour, gloss, and
+       fingers / toes each on or off;
+     - makeup from the face's landmarks (bind space, the face module measures them): lipstick,
+       blush on the cheeks, eyeshadow over the upper lids and a thin eyeliner at the lash line.
+     All amounts start at 0 except the nails (a deep red where a character has them painted). */
+  function lookUniforms(body) {
+    if (body.userData.lvsLook) return body.userData.lvsLook;
+    var v3 = function (x, y, z) { return new THREE.Vector3(x || 0, y || 0, z || 0); }, v4 = function () { return new THREE.Vector4(0, 0, 0, 0); };
+    var U = body.userData.lvsLook = {
+      uNailCol: { value: new THREE.Color(0x8c0a1e).convertSRGBToLinear() }, uNailF: { value: 1 }, uNailT: { value: 1 }, uNailRough: { value: 0.38 },
+      uLip: { value: v4() }, uMouth: { value: v4() }, uMouthR: { value: v4() },
+      uBlush: { value: v4() }, uCheekL: { value: v4() }, uCheekR: { value: v4() },
+      uShadow: { value: v4() }, uEyeL: { value: v4() }, uEyeR: { value: v4() }, uLiner: { value: 0 }
+    };
+    return U;
+  }
+  var LOOK_FRAG = [
+    "uniform vec3 uNailCol; uniform float uNailF, uNailT, uNailRough;",
+    "uniform vec4 uLip, uMouth, uMouthR, uBlush, uCheekL, uCheekR, uShadow, uEyeL, uEyeR; uniform float uLiner;",
+    "varying vec3 vBind; varying vec3 vBindN;",
+    "float lvsNailK = 0.0, lvsLipK = 0.0;",
+    "vec3 lvsLook(vec3 col) {",
+    "  float nf = vNail <= 1.2 ? vNail : 0.0, nt = vNail > 1.2 ? vNail - 1.0 : 0.0;",
+    "  lvsNailK = smoothstep(0.25, 0.6, nf * uNailF + nt * uNailT);",
+    "  col = mix(col, uNailCol, lvsNailK);",
+    "  vec3 q = vBind; float front = step(0.05, vBindN.z);",
+    "  if (uLip.a > 0.0) { vec2 d = (q.xy - uMouth.xy) / uMouthR.xy;",
+    "    lvsLipK = (1.0 - smoothstep(0.62, 1.0, length(d))) * step(uMouth.z - uMouthR.z, q.z) * front * uLip.a;",
+    "    col = mix(col, uLip.rgb * (0.7 + 0.4 * dot(col, vec3(0.3, 0.5, 0.2))), lvsLipK * 0.96); }",
+    "  if (uBlush.a > 0.0) { float k = (1.0 - smoothstep(0.15, 1.0, length(q - uCheekL.xyz) / uCheekL.w)) + (1.0 - smoothstep(0.15, 1.0, length(q - uCheekR.xyz) / uCheekR.w));",
+    "    col = mix(col, uBlush.rgb, clamp(k, 0.0, 1.0) * front * uBlush.a * 0.42); }",
+    "  for (int i = 0; i < 2; i++) { vec4 E = i == 0 ? uEyeL : uEyeR; if (E.w <= 0.0) continue; float s = E.w;",
+    "    float ax = abs(q.x - E.x) / (0.022 * s), inZ = step(E.z - 0.022 * s, q.z) * front;",
+    "    if (uShadow.a > 0.0) { vec2 d = vec2(ax, (q.y - (E.y + 0.0145 * s)) / (0.0075 * s));",
+    "      float k = (1.0 - smoothstep(0.5, 1.0, length(d))) * smoothstep(E.y + 0.0085 * s, E.y + 0.0105 * s, q.y) * inZ;",
+    "      col = mix(col, uShadow.rgb, k * uShadow.a * 0.75); }",
+    "    if (uLiner > 0.0) { float yl = E.y + 0.0098 * s + 0.003 * s * pow(max(0.0, ax - 0.4), 2.0) * sign(q.x - E.x) * sign(E.x - uMouth.x);",
+    "      float k = (1.0 - smoothstep(0.0006 * s, 0.0014 * s, abs(q.y - yl))) * (1.0 - smoothstep(1.0, 1.25, ax)) * inZ;",
+    "      col = mix(col, vec3(0.015, 0.012, 0.014), k * uLiner); }",
+    "  }",
+    "  return col; }"].join("\n");
   function patchBodyMaterial(body) {
-    var mats = Array.isArray(body.material) ? body.material : [body.material];
+    var mats = Array.isArray(body.material) ? body.material : [body.material], U = lookUniforms(body);
     mats.forEach(function (m) {
       if (m.userData.lvsHide) return;
       m.userData.lvsHide = true;
       var prev = m.onBeforeCompile;
       m.onBeforeCompile = function (sh, r) {
         if (prev) prev(sh, r);
-        sh.vertexShader = VERT_PARS_BODY + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide; vNail = aNail;");
-        sh.fragmentShader = "varying float vHide;\nvarying float vNail;\n" + sh.fragmentShader
+        for (var k in U) sh.uniforms[k] = U[k];
+        sh.vertexShader = VERT_PARS_BODY + "varying vec3 vBind; varying vec3 vBindN;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide; vNail = aNail; vBind = position; vBindN = normal;");
+        sh.fragmentShader = "varying float vHide;\nvarying float vNail;\n" + LOOK_FRAG + "\n" + sh.fragmentShader
           .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vHide > 0.5) discard;")
-          // nail polish: a glossy red where aNail is painted (a soft edge from the vertex blend)
-          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat nailK = smoothstep(0.25, 0.6, vNail);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.003, 0.012), nailK);")
-          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, nailK);");
+          .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = lvsLook(diffuseColor.rgb);")
+          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, uNailRough, lvsNailK), 0.3, lvsLipK * 0.8);");
       };
-      m.customProgramCacheKey = function () { return "lvs-body-hide-2"; };
+      m.customProgramCacheKey = function () { return "lvs-body-look-1"; };
       m.needsUpdate = true;
     });
+  }
+  /* Set a body's look. look = { nails: { color, fingers, toes, gloss }, makeup: { lip: { color, a },
+     blush: {...}, shadow: {...}, liner: a } }; F: the face (LVS.Face.ensure) for where things go. */
+  function setLook(body, look, F) {
+    if (!body) return;
+    patchBodyMaterial(body);
+    var U = lookUniforms(body), c = function (hex) { return new THREE.Color(hex).convertSRGBToLinear(); };
+    var N = (look && look.nails) || {};
+    if (N.color) U.uNailCol.value.copy(c(N.color));
+    U.uNailF.value = N.fingers === false ? 0 : 1; U.uNailT.value = N.toes === false ? 0 : 1;
+    U.uNailRough.value = N.gloss !== undefined ? 0.75 - 0.6 * N.gloss : 0.38;
+    var M = (look && look.makeup) || {};
+    var put = function (u, o) { var col = c(o && o.color || "#000000"); u.value.set(col.r, col.g, col.b, (o && o.a) || 0); };
+    put(U.uLip, M.lip); put(U.uBlush, M.blush); put(U.uShadow, M.shadow); U.uLiner.value = M.liner || 0;
+    if (F && F.eyeL && F.eyeR) {
+      var s = F.s, mx = F.mcx !== undefined ? F.mcx : F.cx, L = M.lipSize || 1;
+      U.uMouth.value.set(mx, F.mouthY + 0.0005 * s, F.mz, s);
+      U.uMouthR.value.set(F.mw * 0.53 * L, 0.0088 * s * L, 0.014 * s, 0);
+      var eL = F.eyeL, eR = F.eyeR, out = function (e) { return e[0] + (e[0] - F.cx) * 0.35; };
+      U.uCheekL.value.set(out(eL), F.eyeY - 0.03 * s, eL[2] + 0.004 * s, 0.022 * s);
+      U.uCheekR.value.set(out(eR), F.eyeY - 0.03 * s, eR[2] + 0.004 * s, 0.022 * s);
+      U.uEyeL.value.set(eL[0], eL[1], eL[2] + 0.01 * s, s); U.uEyeR.value.set(eR[0], eR[1], eR[2] + 0.01 * s, s);
+    } else { U.uLip.value.w = 0; U.uBlush.value.w = 0; U.uShadow.value.w = 0; U.uLiner.value = 0; U.uEyeL.value.w = 0; U.uEyeR.value.w = 0; }
   }
 
   /* Red nail polish on the toes and fingertips (a per-vertex mask, aNail):
@@ -583,7 +648,7 @@ LVS.Wardrobe = (function () {
     var dom = new Int16Array(n).fill(-1);
     for (var i = 0; i < n; i++) { var bw = 0.45, b = -1; for (var k = 0; k < 4; k++) if (sw[i * 4 + k] > bw) { bw = sw[i * 4 + k]; b = si[i * 4 + k]; } dom[i] = b; }
     // one group of vertices: axis a (towards the tips), up u (the nail side), across c
-    var group = function (bones, a, u, nailLen, upMin) {
+    var group = function (bones, a, u, nailLen, upMin, val) { val = val || 1;
       var c = new THREE.Vector3().crossVectors(a, u).normalize(), L = [];
       for (var i = 0; i < n; i++) if (bones.indexOf(dom[i]) >= 0) L.push(i);
       if (!L.length) return;
@@ -593,11 +658,11 @@ LVS.Wardrobe = (function () {
       L.forEach(function (i) {
         var k = key(i), t = Math.max(tip[k], tip[k - 1] === undefined ? -1e9 : tip[k - 1] - 0.002, tip[k + 1] === undefined ? -1e9 : tip[k + 1] - 0.002);
         var s = along(i), up = N[i * 3] * u.x + N[i * 3 + 1] * u.y + N[i * 3 + 2] * u.z, fw = N[i * 3] * a.x + N[i * 3 + 1] * a.y + N[i * 3 + 2] * a.z;
-        if (s > t - nailLen && up > upMin && fw < 0.75) M[i] = 1;
+        if (s > t - nailLen && up > upMin && fw < 0.75) M[i] = val;
       });
     };
     // toes: forward is +z, the nails face up
-    [21, 22].forEach(function (b) { group([b], new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), 0.009, 0.3); });
+    [21, 22].forEach(function (b) { group([b], new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), 0.009, 0.3, 2); });   // (2: toe nails)
     // fingers and thumbs: along the end joint, the nails on the back of the hand
     [[13, 15, 16, 23, 24, 25, 1], [14, 17, 18, 26, 27, 28, -1]].forEach(function (h) {
       var w = bp(h[0]), kn = bp(h[1]), th = bp(h[2]), f2 = bp(h[3]), f3 = bp(h[4]), t2 = bp(h[5]);
@@ -623,7 +688,7 @@ LVS.Wardrobe = (function () {
     g.setAttribute("aNail", new THREE.BufferAttribute(M, 1));
     if (!g.attributes.aHide) g.setAttribute("aHide", new THREE.BufferAttribute(new Float32Array(n), 1));
     patchBodyMaterial(body);
-    var cnt = 0; for (var q = 0; q < n; q++) cnt += M[q]; return cnt;
+    var cnt = 0; for (var q = 0; q < n; q++) cnt += M[q] > 0 ? 1 : 0; return cnt;
   }
 
   /* ------------------------------------------------------------- build */
@@ -836,6 +901,7 @@ LVS.Wardrobe = (function () {
     var body = bodyOf(rig);
     if (!body || !outfit) return;
     removeCloth(rig);
+    rig._outfit = outfit;
     var geo = body.geometry;
     if (!geo.attributes.normal) geo.computeVertexNormals();
     var mp = mapBody(body, j);
@@ -858,7 +924,8 @@ LVS.Wardrobe = (function () {
       for (var c = n0; c < rig._cloth.length; c++) rig._cloth[c].userData.piece = pi;
     });
     geo.attributes.aHide.needsUpdate = true;
+    if (LVS.FashionStudio) LVS.FashionStudio.onDress(rig);   // her saved nails and makeup (js/05e-fashionstudio.js)
   }
 
-  return { OUTFITS: OUTFITS, dress: dress, paintNails: paintNails, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
+  return { OUTFITS: OUTFITS, dress: dress, paintNails: paintNails, setLook: setLook, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
 })();

@@ -52,6 +52,7 @@ LVS.Cast = (function () {
       // the character's saved Rig Studio settings, or a fresh auto-rig
       var d = LVS.Main.buildSavedRig(src), rig = d.rig;
       LVS.Main.prepCustomRig(rig, d.joints, src);
+      rig._charId = def.id;
       if (def.nails && LVS.Wardrobe.paintNails) LVS.Wardrobe.paintNails(rig);     // red polish on her toe and finger nails
       var snap = { customSrc: src, rig: rig, root: rig.root, joints: d.joints, extraBones: d.extraBones, coreImpact: d.coreImpact,
         coreEdits: d.coreEdits, restPose: d.restPose, flipped: d.flipped };
