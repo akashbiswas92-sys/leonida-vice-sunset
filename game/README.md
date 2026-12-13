@@ -206,9 +206,14 @@ hip profile, then hang and flare; pleats are optional. Covered skin is
 hidden so it can't poke through.
 
 ### 3D clothes from GLB files (`js/05d-glbcloth.js`)
-Outfits can use real 3D garments (`kind: "glb"` pieces). The first is
-**Burgundy sequins** for Anya: a sequin tank top, a pencil mini skirt and
-stiletto pumps (`assets/clothes/`, textures recompressed to 1024 px JPEG).
+Outfits can use real 3D garments (`kind: "glb"` pieces). For Anya:
+- **Burgundy sequins**: a sequin tank top, a pencil mini skirt and red
+  open lace-up block heels whose straps wind up her calves.
+- **Burgundy sequins (pumps)**: the same dress with closed pointed pumps.
+
+The files are in `assets/clothes/` (textures recompressed to 1024 px JPEG).
+Her skin is never hidden under clothes: every piece is laid just clear of
+her body instead.
 
 How a garment is fitted:
 - **Separate objects.** An outfit file is split by what joins to what, so a
@@ -217,18 +222,15 @@ How a garment is fitted:
   are matched to hers.
 - **Width and depth.** These are set at a few anchor heights per piece and
   blended between them, so a low-poly mesh doesn't ripple.
-- **No skin through it.** Where her body would come through, the cloth is
-  pushed out:
-  - below the arms, to her outline (a convex hull, so cloth bridges hollows
-    and hangs from the bust and seat);
-  - over the shoulders, along the skin's normal.
-  Pushes spread to neighbouring points so folds keep their shape.
-- **Skin under it is hidden.** Coverage is sampled across the garment's
-  triangles. The two pieces share it, so the top's hem lapping over the
-  skirt's band leaves no gap.
-- **Skinning.** Each point is weighted from the nearest skin. Every frame it
-  is also kept over its own patch of skin, so a swinging thigh never comes
-  through.
+- **A body-shaped mask.** The garment is first drawn in to her shape, then
+  pushed out along its own surface until it is 5 mm clear of her skin
+  everywhere. The design (neckline, hems, sequin pattern) is kept. Below the
+  crotch a skirt bridges between the legs at her outline instead of going
+  in between them.
+- **Skinning.** Each point takes its weights from the nearest skin, so it
+  moves exactly with her. Under a skirt, points between the legs blend
+  both legs and the hips, so the skirt stretches with a walking thigh.
+  Every frame each point is also kept over its own patch of skin.
 
 Cloth simulation (soft, not stiff): Verlet integration with:
 - stiffness 0.12 (a soft spring home);
@@ -242,15 +244,36 @@ waistband and straps stay put. Leg capsules follow the flesh's own centre
 line (a thigh isn't centred on its bone), and each point may come no closer
 to a leg than it sits at rest. The settings are in `LVS.GlbCloth.CLOTH`.
 
-Shoes:
-- The heel angle is read from the shoe (its seat and insole). Her feet pitch
-  to it, the toes flatten, and her hips lift by the heel height.
-- The shoe is scaled to her foot length (`size`, default 1.04) and never
-  made narrower than her foot.
-- The toe box gets extra height over the toes (`toeRoom`, default 1.1).
-- The toe bones draw in a little while she wears heels.
-- Foot skin under the shoe is hidden.
-- Changing outfits undoes the heel pose.
+The cloth is computed in the scene's `onBeforeRender`. Three r128 uploads
+each object's geometry before that object's own `onBeforeRender` runs, so
+cloth computed there would be drawn a frame late and her moving legs would
+show through it.
+
+Shoes, "a slightly bigger mask of the foot, keeping the design":
+- **Heel angle.** It is read from the shoe's insole (over the heel and
+  under the ball). Her feet pitch to it, the toes lie flat, and her hips
+  lift by the heel height. Changing outfits undoes the heel pose.
+- **Placement.** The shoe's sole is placed under her foot, its back at
+  the back of her heel where it sits in the shoe. The shoe is scaled to
+  her foot's length and never made narrower than her foot.
+- **Foot mask.** Slice by slice along the foot, the shoe is widened to her
+  foot's width plus 3 mm.
+- **Closed pumps** (`toeBox: true`, `lenK`). The toe box reaches a little
+  further. Each slice is then grown, smoothly, until its outline clears her
+  toes' outline by a few mm.
+- **Straps up the leg** (lace-ups). The straps are wrapped round her calf:
+  per height and angle, to the outline of her shin (a convex hull) plus
+  3 mm. Each strap is scaled as a whole, so it stays smooth.
+- **Skinning.** Each part is weighted from the skin nearest to it (foot,
+  toes or shin), so the shoe bends with her toes and the straps move with
+  her calves.
+
+### Nail polish
+Anya has red nail polish on her toe and finger nails (`nails: true` in
+`js/06c-cast.js`; `LVS.Wardrobe.paintNails`). The mask is a per-vertex
+attribute (`aNail`) on the body: the last few mm of the tip of each toe,
+finger and thumb, on the nail side. Each finger is measured along its own
+bones, and the mask is glossy, deep red in the body shader.
 
 ### Outfit from a photo (`js/05c-outfitphoto.js`)
 **📷 Outfit from a photo…** reads a full-body photo with MediaPipe pose and

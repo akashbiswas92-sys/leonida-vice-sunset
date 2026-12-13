@@ -9,14 +9,13 @@
      hem go to hers, so it sits where it should.
    - Then across: slice by slice it is scaled to her width and depth (with
      a little ease), keeping its own shape, folds and flare.
-   - Then nothing of her may be outside it: any point of the garment inside
-     her (bust, hips, bottom) is pushed out to just over her skin, and the
-     push is smoothed so the fabric stays smooth.
+   - Then a body-shaped mask: drawn in to her shape and pushed out along its
+     own surface until it is 5 mm clear of her skin, smoothed so the fabric
+     stays smooth (her skin is never hidden).
    - Each point takes its bone weights from the skin under it; below the
      hips a skirt hangs from the hips as much as from the legs.
-   - The skin it covers is hidden, so the body can never show through. Legs
-     under a skirt stay (they walk out from under it); the skirt is pushed
-     off them instead.
+   - Under a skirt, points between the legs blend both legs and the hips, so
+     the skirt stretches with a walking thigh.
    - Soft cloth on top of the skinning: each point springs towards where the
      skin would carry it (soft stiffness 0.05–0.2), loses energy (damping
      0.2–0.4), feels a little more than normal gravity so light fabric hangs
@@ -30,7 +29,9 @@
    - High heels: the foot points down by the shoe's own heel angle, the toes
      bend back to lie flat, and the body is lifted so the ball of the foot
      stands on the sole; this is applied after every animation frame.
-   - Each shoe is skinned to its foot; the bare foot inside is hidden.
+   - A slightly bigger mask of the foot: widened slice by slice to her foot;
+     closed toe boxes (toeBox) grown smoothly over her toes; straps up the
+     leg (lace-ups) wrapped round her calf. Skinned to the nearest skin.
 
    Use: an outfit piece { kind: "glb", src: "assets/clothes/x.glb", part:
    "garment" | "shoes" } in js/05b-wardrobe.js. */
@@ -254,6 +255,106 @@ LVS.GlbCloth = (function () {
     return N;
   }
 
+  /* ---------- lay a garment over her like a mask a few mm off the skin, keeping its design ----------
+     X: welded points (moved in place), Wn of them; E: their edges; T: welded triangles.
+     o.use(i): which of her points count; o.off: the gap; o.pull: 0..1 how far a loose part comes in;
+     o.ease: looseness left; o.keep(p, nb): true where it should not come in (hangs instead);
+     o.radial(x, y, z): for parts that span both legs, {dx, dz, need} to her outline instead */
+  function wrapOnto(X, Wn, E, T, Pb, NB, nB, o) {
+    var cell = 0.03, grid = {};
+    for (var i = 0; i < nB; i++) {
+      if (!o.use(i)) continue;
+      var k = Math.floor(Pb[i * 3] / cell) + "," + Math.floor(Pb[i * 3 + 1] / cell) + "," + Math.floor(Pb[i * 3 + 2] / cell);
+      (grid[k] || (grid[k] = [])).push(i);
+    }
+    var near = function (x, y, z, R) {
+      var cx = Math.floor(x / cell), cy = Math.floor(y / cell), cz = Math.floor(z / cell), bd = 1e9, bi = -1;
+      for (var ox = -R; ox <= R; ox++) for (var oy = -R; oy <= R; oy++) for (var oz = -R; oz <= R; oz++) {
+        var L = grid[(cx + ox) + "," + (cy + oy) + "," + (cz + oz)]; if (!L) continue;
+        for (var l = 0; l < L.length; l++) { var c = L[l], ex = x - Pb[c * 3], ey = y - Pb[c * 3 + 1], ez = z - Pb[c * 3 + 2], d = ex * ex + ey * ey + ez * ez; if (d < bd) { bd = d; bi = c; } }
+      }
+      return bi;
+    };
+    var N = new Float32Array(Wn * 3);
+    var normals = function () {
+      N.fill(0);
+      for (var t = 0; t < T.length; t += 3) {
+        var a = T[t], b = T[t + 1], c = T[t + 2];
+        var ux = X[b * 3] - X[a * 3], uy = X[b * 3 + 1] - X[a * 3 + 1], uz = X[b * 3 + 2] - X[a * 3 + 2];
+        var vx = X[c * 3] - X[a * 3], vy = X[c * 3 + 1] - X[a * 3 + 1], vz = X[c * 3 + 2] - X[a * 3 + 2];
+        var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+        N[a * 3] += nx; N[a * 3 + 1] += ny; N[a * 3 + 2] += nz; N[b * 3] += nx; N[b * 3 + 1] += ny; N[b * 3 + 2] += nz; N[c * 3] += nx; N[c * 3 + 1] += ny; N[c * 3 + 2] += nz;
+      }
+      // outward: the side away from her skin
+      var vote = 0;
+      for (var w = 0; w < Wn; w++) {
+        var l = Math.hypot(N[w * 3], N[w * 3 + 1], N[w * 3 + 2]) || 1; N[w * 3] /= l; N[w * 3 + 1] /= l; N[w * 3 + 2] /= l;
+        if (w % 5) continue;
+        var bi = near(X[w * 3], X[w * 3 + 1], X[w * 3 + 2], 1); if (bi < 0) continue;
+        vote += (X[w * 3] - Pb[bi * 3]) * N[w * 3] + (X[w * 3 + 1] - Pb[bi * 3 + 1]) * N[w * 3 + 1] + (X[w * 3 + 2] - Pb[bi * 3 + 2]) * N[w * 3 + 2];
+      }
+      if (vote < 0) for (var q = 0; q < N.length; q++) N[q] = -N[q];
+    };
+    var D = new Float32Array(Wn * 3), D0 = new Float32Array(Wn * 3);
+    var smooth = function (passes, keepMax) {
+      for (var s = 0; s < passes; s++) {
+        var A = new Float32Array(Wn * 3), C = new Float32Array(Wn);
+        for (var e = 0; e < E.length; e += 2) { var a = E[e], b = E[e + 1]; for (var c = 0; c < 3; c++) { A[a * 3 + c] += D[b * 3 + c]; A[b * 3 + c] += D[a * 3 + c]; } C[a]++; C[b]++; }
+        for (var w = 0; w < Wn; w++) {
+          if (!C[w]) continue;
+          var sx = 0.5 * D[w * 3] + 0.5 * A[w * 3] / C[w], sy = 0.5 * D[w * 3 + 1] + 0.5 * A[w * 3 + 1] / C[w], sz = 0.5 * D[w * 3 + 2] + 0.5 * A[w * 3 + 2] / C[w];
+          if (keepMax && sx * sx + sy * sy + sz * sz < D0[w * 3] * D0[w * 3] + D0[w * 3 + 1] * D0[w * 3 + 1] + D0[w * 3 + 2] * D0[w * 3 + 2]) { sx = D0[w * 3]; sy = D0[w * 3 + 1]; sz = D0[w * 3 + 2]; }
+          D[w * 3] = sx; D[w * 3 + 1] = sy; D[w * 3 + 2] = sz;
+        }
+      }
+    };
+    var apply = function () { for (var q = 0; q < Wn * 3; q++) X[q] += D[q]; };
+    normals();
+    // 1) loose parts come in towards her (the change spread wide, so folds and seams stay)
+    if (o.pull > 0) for (var pi = 0; pi < 2; pi++) {
+      D.fill(0);
+      for (var w1 = 0; w1 < Wn; w1++) {
+        var x = X[w1 * 3], y = X[w1 * 3 + 1], z = X[w1 * 3 + 2], rd = o.radial && o.radial(x, y, z);
+        if (rd) { D[w1 * 3] = rd.dx * rd.need * o.pull; D[w1 * 3 + 2] = rd.dz * rd.need * o.pull; continue; }
+        var bi = near(x, y, z, 2); if (bi < 0) continue;
+        var nbx = NB[bi * 3], nby = NB[bi * 3 + 1], nbz = NB[bi * 3 + 2];
+        var sd = (x - Pb[bi * 3]) * nbx + (y - Pb[bi * 3 + 1]) * nby + (z - Pb[bi * 3 + 2]) * nbz;
+        if (sd <= o.off + o.ease || (o.keep && o.keep(y, nby))) continue;
+        var m = -(sd - o.off - o.ease) * o.pull; D[w1 * 3] = nbx * m; D[w1 * 3 + 1] = nby * m; D[w1 * 3 + 2] = nbz * m;
+      }
+      smooth(3, false); apply(); normals();
+    }
+    // 2) nothing of her outside it: each point out along its own normal until clear of her skin
+    for (var it = 0; it < (o.iters || 8); it++) {
+      D.fill(0); var any = 0;
+      for (var w2 = 0; w2 < Wn; w2++) {
+        var x2 = X[w2 * 3], y2 = X[w2 * 3 + 1], z2 = X[w2 * 3 + 2], rd2 = o.radial && o.radial(x2, y2, z2);
+        if (rd2) { if (rd2.need > 0) { D[w2 * 3] = rd2.dx * rd2.need; D[w2 * 3 + 2] = rd2.dz * rd2.need; any++; } continue; }
+        var b2 = near(x2, y2, z2, 1); if (b2 < 0) continue;
+        var nx = NB[b2 * 3], ny = NB[b2 * 3 + 1], nz = NB[b2 * 3 + 2];
+        var sd2 = (x2 - Pb[b2 * 3]) * nx + (y2 - Pb[b2 * 3 + 1]) * ny + (z2 - Pb[b2 * 3 + 2]) * nz;
+        if (sd2 >= o.off) continue;
+        var vx = N[w2 * 3], vy = N[w2 * 3 + 1], vz = N[w2 * 3 + 2], dn = vx * nx + vy * ny + vz * nz, amt;
+        if (o.outward) {
+          // out from the middle of the limb, in steps: inside a thin part (toes) the nearest skin
+          // may be the far side, so its normal can't be trusted
+          var od = o.outward(x2, y2, z2), dd = vx * od[0] + vy * od[1] + vz * od[2];
+          if (dd < 0) { vx = -vx; vy = -vy; vz = -vz; dd = -dd; }
+          if (dd < 0.3) { vx = od[0]; vy = od[1]; vz = od[2]; }
+          dn = vx * nx + vy * ny + vz * nz;
+          amt = dn >= 0.35 ? Math.min(0.006, (o.off - sd2) / dn) : 0.003;
+        } else {
+          if (dn < 0.35) { vx = nx; vy = ny; vz = nz; dn = 1; }
+          amt = Math.min(0.03, (o.off - sd2) / dn);
+        }
+        D[w2 * 3] = vx * amt; D[w2 * 3 + 1] = vy * amt; D[w2 * 3 + 2] = vz * amt; any++;
+      }
+      if (!any) break;
+      D0.set(D); smooth(2, true); apply();
+    }
+    return near;
+  }
+
   /* ---------- fit a garment ---------- */
   function fitGarment(rig, body, j, mp, src, hideArr, piece, shared) {
     shared = shared || {};
@@ -385,67 +486,32 @@ LVS.GlbCloth = (function () {
       F[v0 * 3 + 1] = mapY(gy0) - (role === "top" ? 0.026 * smoothstep(pLo + 0.18 * pH, pLo, gy0) : 0);   // a top's hem laps over the skirt's band
       F[v0 * 3 + 2] = fr.bz + (G[v0 * 3 + 2] - fr.gz) * fr.sz;
     }
-    // …then nothing of her outside it. Below the arms her outline is a convex hull (cloth
-    // bridges hollows and hangs from the bust and the seat); over the shoulders, the skin's
-    // own normal. Pushes spread to their neighbours so the garment keeps its folds.
+    // …then laid over her like a mask, a few millimetres off the skin, keeping its folds. Where
+    // cloth spans a hollow it does so: it hangs from the bust and the seat, and a skirt goes
+    // round both legs together (her outline there is a convex hull).
     var topHemB = twoPiece ? mapY(gTopHem) : waistY, RD = HB.R.slice(), drape = 0.55 * HB.dy;
     for (var dr = HB.NR - 2; dr >= 0; dr--) {
       var yd = HB.y0 + (dr + 0.5) * HB.dy;
-      var on = (yd < bust.y && yd > topHemB - 0.01) || yd < hipY;
-      if (on) for (var da = 0; da < HB.A; da++) { var up = RD[(dr + 1) * HB.A + da] - drape; if (up > RD[dr * HB.A + da]) RD[dr * HB.A + da] = up; }
+      if (yd < hipY) for (var da = 0; da < HB.A; da++) { var up = RD[(dr + 1) * HB.A + da] - drape; if (up > RD[dr * HB.A + da]) RD[dr * HB.A + da] = up; }
     }
     var rAt = function (yv, ang) {
       var r = HB.row(yv), fa = ((ang / (Math.PI * 2)) % 1 + 1) % 1 * HB.A, a0 = Math.floor(fa) % HB.A, a1 = (a0 + 1) % HB.A, t = fa - Math.floor(fa);
       return RD[r * HB.A + a0] * (1 - t) + RD[r * HB.A + a1] * t;
     };
-    var yArm = bust.y + 0.3 * (shY - bust.y);
-    var NB0 = bodyNormals(Pb, B.n, body.geometry.index ? body.geometry.index.array : null);
-    var ncell = 0.025, ngrid = {};
-    for (var nb0 = 0; nb0 < B.n; nb0++) {
-      if (reg[nb0] !== 0 || Pb[nb0 * 3 + 1] < yArm - 0.08) continue;
-      var nk = Math.floor(Pb[nb0 * 3] / ncell) + "," + Math.floor(Pb[nb0 * 3 + 1] / ncell) + "," + Math.floor(Pb[nb0 * 3 + 2] / ncell);
-      (ngrid[nk] || (ngrid[nk] = [])).push(nb0);
-    }
-    var gapAt = function (yv) { return yv < hipY ? 0.008 : 0.005; };
+    var OFF = 0.005, crotchY0 = hips.y - 0.04 * tH;
     var rep = new Int32Array(W.n).fill(-1); for (var q0 = 0; q0 < n; q0++) if (rep[W.wid[q0]] < 0) rep[W.wid[q0]] = q0;
     var X = new Float32Array(W.n * 3); for (var w5 = 0; w5 < W.n; w5++) { var r5 = rep[w5]; X[w5 * 3] = F[r5 * 3]; X[w5 * 3 + 1] = F[r5 * 3 + 1]; X[w5 * 3 + 2] = F[r5 * 3 + 2]; }
-    var need3 = function (w, o) {
-      var px = X[w * 3], py = X[w * 3 + 1], pz = X[w * 3 + 2]; o[0] = o[1] = o[2] = 0;
-      if (py < yArm) {
-        var r = HB.row(py), dx = px - HB.cx[r], dz = pz - HB.cz[r], d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
-        var rb = rAt(py, Math.atan2(dz, dx)), nd = rb > 0 ? rb + gapAt(py) + (role === "top" ? 0.006 * smoothstep(topHemB + 0.05, topHemB, py) : 0) - d : 0;
-        if (nd > 0) { o[0] = dx / d * nd; o[2] = dz / d * nd; }
+    var Tw = []; var six = src.geo.index.array; for (var t0 = 0; t0 < six.length; t0 += 3) { var ta = W.wid[six[t0]], tb = W.wid[six[t0 + 1]], tc = W.wid[six[t0 + 2]]; if (ta !== tb && tb !== tc && ta !== tc) Tw.push(ta, tb, tc); }
+    var NB0 = bodyNormals(Pb, B.n, body.geometry.index ? body.geometry.index.array : null);
+    wrapOnto(X, W.n, E, Tw, Pb, NB0, B.n, {
+      use: trunk, off: OFF, ease: 0.003, pull: 0.85,
+      keep: function (yv, nby) { return nby < -0.35; },                      // undersides: the cloth hangs
+      radial: role === "top" ? null : function (x, yv, z) {
+        if (yv > crotchY0) return null;
+        var r = HB.row(yv), dx = x - HB.cx[r], dz = z - HB.cz[r], d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
+        return { dx: dx / d, dz: dz / d, need: rAt(yv, Math.atan2(dz, dx)) + OFF + 0.002 - d };
       }
-      var blend = smoothstep(yArm - 0.05, yArm + 0.02, py);
-      if (blend > 0) {
-        var cxk = Math.floor(px / ncell), cyk = Math.floor(py / ncell), czk = Math.floor(pz / ncell), bd = 0.04 * 0.04, bi = -1;
-        for (var ox = -1; ox <= 1; ox++) for (var oy = -1; oy <= 1; oy++) for (var oz = -1; oz <= 1; oz++) {
-          var L = ngrid[(cxk + ox) + "," + (cyk + oy) + "," + (czk + oz)]; if (!L) continue;
-          for (var li = 0; li < L.length; li++) { var c = L[li], ex = px - Pb[c * 3], ey = py - Pb[c * 3 + 1], ez = pz - Pb[c * 3 + 2], dd = ex * ex + ey * ey + ez * ez; if (dd < bd) { bd = dd; bi = c; } }
-        }
-        if (bi >= 0) {
-          var s = (px - Pb[bi * 3]) * NB0[bi * 3] + (py - Pb[bi * 3 + 1]) * NB0[bi * 3 + 1] + (pz - Pb[bi * 3 + 2]) * NB0[bi * 3 + 2], g = 0.005;
-          if (s < g) { var k = (g - s) * blend; o[0] = o[0] * (1 - blend) + NB0[bi * 3] * k; o[1] = NB0[bi * 3 + 1] * k; o[2] = o[2] * (1 - blend) + NB0[bi * 3 + 2] * k; }
-        }
-      }
-    };
-    var D0 = new Float32Array(W.n * 3), Dv = new Float32Array(W.n * 3), tmp3 = [0, 0, 0];
-    for (var pit = 0; pit < (CLOTH.noPush ? 0 : 5); pit++) {
-      for (var w6 = 0; w6 < W.n; w6++) { need3(w6, tmp3); D0[w6 * 3] = tmp3[0]; D0[w6 * 3 + 1] = tmp3[1]; D0[w6 * 3 + 2] = tmp3[2]; }
-      Dv.set(D0);
-      for (var sp = 0; sp < 2; sp++) {
-        var Ac = new Float32Array(W.n * 3), Cn = new Float32Array(W.n);
-        for (var e3 = 0; e3 < E.length; e3 += 2) { var a3 = E[e3], b3 = E[e3 + 1]; for (var c3 = 0; c3 < 3; c3++) { Ac[a3 * 3 + c3] += Dv[b3 * 3 + c3]; Ac[b3 * 3 + c3] += Dv[a3 * 3 + c3]; } Cn[a3]++; Cn[b3]++; }
-        for (var w7 = 0; w7 < W.n; w7++) {
-          if (!Cn[w7]) continue;
-          var l0 = 0, l1 = 0;
-          for (var c4 = 0; c4 < 3; c4++) { var sv = 0.5 * Dv[w7 * 3 + c4] + 0.5 * Ac[w7 * 3 + c4] / Cn[w7]; l0 += D0[w7 * 3 + c4] * D0[w7 * 3 + c4]; l1 += sv * sv; Ac[w7 * 3 + c4] = sv; }
-          if (l1 >= l0) { Dv[w7 * 3] = Ac[w7 * 3]; Dv[w7 * 3 + 1] = Ac[w7 * 3 + 1]; Dv[w7 * 3 + 2] = Ac[w7 * 3 + 2]; }
-          else { Dv[w7 * 3] = D0[w7 * 3]; Dv[w7 * 3 + 1] = D0[w7 * 3 + 1]; Dv[w7 * 3 + 2] = D0[w7 * 3 + 2]; }
-        }
-      }
-      for (var w8 = 0; w8 < W.n * 3; w8++) X[w8] += Dv[w8];
-    }
+    });
     for (var p1 = 0; p1 < n; p1++) { var w9 = W.wid[p1]; F[p1 * 3] = X[w9 * 3]; F[p1 * 3 + 1] = X[w9 * 3 + 1]; F[p1 * 3 + 2] = X[w9 * 3 + 2]; }
     var TL = HB;
 
@@ -470,25 +536,27 @@ LVS.GlbCloth = (function () {
       }
       var ds = cand.map(function (c) { var ex = Pb[c * 3] - px, ey = Pb[c * 3 + 1] - py, ez = Pb[c * 3 + 2] - pz; return [ex * ex + ey * ey + ez * ez, c]; });
       ds.sort(function (a1, b1) { return a1[0] - b1[0]; });
-      var tot = 0;
-      for (var c0 = 0; c0 < Math.min(8, ds.length); c0++) {
-        var wgt = 1 / (ds[c0][0] + 1e-6), vi = ds[c0][1];
+      var tot = 0, bridge = role !== "top" && py < crotchY, kN = bridge ? 8 : 4;
+      for (var c0 = 0; c0 < Math.min(kN, ds.length); c0++) {
+        // over her skin: the very skin under it moves it, so it can't drift through her
+        var wgt = bridge ? 1 / (ds[c0][0] + 1e-6) : 1 / (ds[c0][0] * ds[c0][0] + 1e-12), vi = ds[c0][1];
         for (var kk = 0; kk < 4; kk++) { var bw = bsw[vi * 4 + kk]; if (bw > 0) Wt[wq * nb + bsi[vi * 4 + kk]] += wgt * bw; }
         tot += wgt;
       }
       if (!tot) Wt[wq * nb] = 1;
       else for (var bn = 0; bn < nb; bn++) Wt[wq * nb + bn] /= tot;
       // a skirt below the hips hangs from them as much as from the legs
-      if (py < crotchY) { var hk = 0.3; for (var bn2 = 0; bn2 < nb; bn2++) Wt[wq * nb + bn2] *= 1 - hk; Wt[wq * nb] += hk; }
+      if (bridge) { var hk = 0.3; for (var bn2 = 0; bn2 < nb; bn2++) Wt[wq * nb + bn2] *= 1 - hk; Wt[wq * nb] += hk; }
     }
-    for (var sm = 0; sm < 1; sm++) {
+    var WtKeep = Wt.slice(), lowW = new Uint8Array(W.n); for (var qq = 0; qq < n; qq++) if (role !== "top" && F[qq * 3 + 1] < crotchY) lowW[W.wid[qq]] = 1;
+    for (var sm = 0; sm < 5; sm++) {
       var A2 = new Float32Array(W.n * nb), C2 = new Float32Array(W.n);
       for (var e1 = 0; e1 < E.length; e1 += 2) {
         var a2 = E[e1], b2 = E[e1 + 1];
         for (var bb = 0; bb < nb; bb++) { A2[a2 * nb + bb] += Wt[b2 * nb + bb]; A2[b2 * nb + bb] += Wt[a2 * nb + bb]; }
         C2[a2]++; C2[b2]++;
       }
-      for (var w4 = 0; w4 < W.n; w4++) if (C2[w4]) for (var b3 = 0; b3 < nb; b3++) Wt[w4 * nb + b3] = 0.5 * Wt[w4 * nb + b3] + 0.5 * A2[w4 * nb + b3] / C2[w4];
+      for (var w4 = 0; w4 < W.n; w4++) if (C2[w4] && lowW[w4]) for (var b3 = 0; b3 < nb; b3++) Wt[w4 * nb + b3] = 0.5 * Wt[w4 * nb + b3] + 0.5 * A2[w4 * nb + b3] / C2[w4];   // only where a skirt spans her legs: the hem moves as one
     }
     var SI = new Uint16Array(n * 4), SW = new Float32Array(n * 4);
     for (var q2 = 0; q2 < n; q2++) {
@@ -517,47 +585,7 @@ LVS.GlbCloth = (function () {
       Free[W.wid[q4]] = Math.max(Free[W.wid[q4]], f);
     }
 
-    // hide the skin it covers (legs only well above the hem: they walk out from under a skirt)
-    if (hideArr) {
-      var dyH = 0.012, AH = 48, y0H = hemY - 0.02, NRH = Math.ceil((shY + 0.05 - y0H) / dyH);
-      var cov = new Float32Array(NRH * AH);     // the garment's radius in each cell, 0 = not covered
-      if (!shared.cov || shared.cov.length !== cov.length) shared.cov = new Float32Array(cov.length);
-      var putCov = function (px, py, pz) {
-        var rH = Math.floor((py - y0H) / dyH); if (rH < 0 || rH >= NRH) return;
-        var tr = TL.row(py), hx = px - TL.cx[tr], hz = pz - TL.cz[tr], hd = Math.sqrt(hx * hx + hz * hz);
-        var aH = Math.floor(((Math.atan2(hz, hx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * AH) % AH;
-        if (hd > cov[rH * AH + aH]) cov[rH * AH + aH] = hd;
-      };
-      var tix = src.geo.index.array;                 // sample all over each triangle, not just its corners
-      for (var t5 = 0; t5 < tix.length; t5 += 3) {
-        var ia5 = tix[t5] * 3, ib5 = tix[t5 + 1] * 3, ic5 = tix[t5 + 2] * 3;
-        var e1 = Math.hypot(F[ia5] - F[ib5], F[ia5 + 1] - F[ib5 + 1], F[ia5 + 2] - F[ib5 + 2]), e2 = Math.hypot(F[ia5] - F[ic5], F[ia5 + 1] - F[ic5 + 1], F[ia5 + 2] - F[ic5 + 2]), e3 = Math.hypot(F[ib5] - F[ic5], F[ib5 + 1] - F[ic5 + 1], F[ib5 + 2] - F[ic5 + 2]);
-        var ks = Math.min(24, Math.max(1, Math.ceil(Math.max(e1, e2, e3) / 0.005)));
-        for (var u5 = 0; u5 <= ks; u5++) for (var v5 = 0; v5 <= ks - u5; v5++) {
-          var bu = u5 / ks, bv = v5 / ks, bw = 1 - bu - bv;
-          putCov(F[ia5] * bw + F[ib5] * bu + F[ic5] * bv, F[ia5 + 1] * bw + F[ib5 + 1] * bu + F[ic5 + 1] * bv, F[ia5 + 2] * bw + F[ib5 + 2] * bu + F[ic5 + 2] * bv);
-        }
-      }
-      // fill small holes between the garment's points, then keep a margin from its edges
-      for (var pass = 0; pass < 2; pass++) for (var r5 = 0; r5 < NRH; r5++) for (var a5 = 0; a5 < AH; a5++) {
-        var i5 = r5 * AH + a5; if (cov[i5]) continue;
-        var l5 = cov[r5 * AH + (a5 + AH - 1) % AH], r6 = cov[r5 * AH + (a5 + 1) % AH], u5 = r5 + 1 < NRH ? cov[i5 + AH] : 0, d5 = r5 > 0 ? cov[i5 - AH] : 0;
-        if ((l5 && r6) || (u5 && d5)) cov[i5] = Math.max(l5, r6, u5, d5);
-      }
-      for (var c6 = 0; c6 < cov.length; c6++) { if (cov[c6] > shared.cov[c6]) shared.cov[c6] = cov[c6]; }
-      cov = shared.cov;                         // pieces together: what one lays over another's edge counts
-      var inside = function (r, a) { return r >= 0 && r < NRH && cov[r * AH + ((a + AH) % AH)] > 0; };
-      var legTop = hemY + 0.09 * (tH / 0.46);
-      for (var h0 = 0; h0 < B.n; h0++) {
-        var rg = reg[h0]; if (rg !== 0 && rg !== 2) continue;
-        var hy0 = Pb[h0 * 3 + 1]; if (rg === 2 && hy0 < legTop) continue;
-        var r7 = Math.floor((hy0 - y0H) / dyH); if (r7 < 1 || r7 >= NRH - 1) continue;
-        var tr2 = TL.row(hy0), qx = Pb[h0 * 3] - TL.cx[tr2], qz = Pb[h0 * 3 + 2] - TL.cz[tr2];
-        var a7 = Math.floor(((Math.atan2(qz, qx) + Math.PI * 2) % (Math.PI * 2)) / (Math.PI * 2) * AH) % AH, ok = true;
-        for (var oy2 = -1; oy2 <= 1 && ok; oy2++) for (var oa = -1; oa <= 1 && ok; oa++) if (!inside(r7 + oy2, a7 + oa)) ok = false;
-        if (ok && Math.sqrt(qx * qx + qz * qz) < cov[r7 * AH + a7] + 0.01) hideArr[h0] = 1;
-      }
-    }
+    // her skin is never hidden: the cloth is laid clear of it instead
 
     // capsules round the legs to keep the skirt off them
     var caps = [];
@@ -585,23 +613,49 @@ LVS.GlbCloth = (function () {
       var ds2 = pts.map(function (q) { var t7 = Math.max(0, Math.min(1, q.clone().sub(oa).dot(ab) / l2)); return q.distanceTo(oa.clone().addScaledVector(ab, t7)); });
       if (ds2.length > 10) caps.push({ bone: pr[0], a: oa, b: ob, r: quant(ds2, 0.92) });
     });
-    // each point's patch of skin and how far over it the cloth sits: while she moves the cloth
-    // may come closer, never through
-    var anc = new Int32Array(W.n).fill(-1), aoff = new Float32Array(W.n), an = body.geometry.attributes.normal;
-    var NB1 = bodyNormals(Pb, B.n, body.geometry.index ? body.geometry.index.array : null);
+    // each point's three nearest patches of skin and how far over them the cloth sits: while
+    // she moves it may move away, never closer (a swinging thigh carries the skirt with it)
+    var KA = 2, anc = new Int32Array(W.n * KA).fill(-1), aoff = new Float32Array(W.n * KA), seenA = new Uint8Array(W.n);
+    var NB1 = NB0;
     for (var q6 = 0; q6 < n; q6++) {
-      var w10 = W.wid[q6]; if (anc[w10] !== -1) continue; anc[w10] = -2;
-      var x6 = F[q6 * 3], y6 = F[q6 * 3 + 1], z6 = F[q6 * 3 + 2], ck = [Math.floor(x6 / cell), Math.floor(y6 / cell), Math.floor(z6 / cell)], bd6 = 0.035 * 0.035, bi6 = -1;
-      for (var ox6 = -1; ox6 <= 1; ox6++) for (var oy6 = -1; oy6 <= 1; oy6++) for (var oz6 = -1; oz6 <= 1; oz6++) {
+      var w10 = W.wid[q6]; if (seenA[w10]) continue; seenA[w10] = 1;
+      var x6 = F[q6 * 3], y6 = F[q6 * 3 + 1], z6 = F[q6 * 3 + 2], ck = [Math.floor(x6 / cell), Math.floor(y6 / cell), Math.floor(z6 / cell)], cand6 = [];
+      for (var ox6 = -2; ox6 <= 2; ox6++) for (var oy6 = -2; oy6 <= 2; oy6++) for (var oz6 = -2; oz6 <= 2; oz6++) {
         var L6 = grid[(ck[0] + ox6) + "," + (ck[1] + oy6) + "," + (ck[2] + oz6)]; if (!L6) continue;
-        for (var l6 = 0; l6 < L6.length; l6++) { var c6b = L6[l6], ex6 = x6 - Pb[c6b * 3], ey6 = y6 - Pb[c6b * 3 + 1], ez6 = z6 - Pb[c6b * 3 + 2], d6 = ex6 * ex6 + ey6 * ey6 + ez6 * ez6; if (d6 < bd6) { bd6 = d6; bi6 = c6b; } }
+        for (var l6 = 0; l6 < L6.length; l6++) { var c6b = L6[l6], ex6 = x6 - Pb[c6b * 3], ey6 = y6 - Pb[c6b * 3 + 1], ez6 = z6 - Pb[c6b * 3 + 2], d6 = ex6 * ex6 + ey6 * ey6 + ez6 * ez6; if (d6 < 0.08 * 0.08) cand6.push([d6, c6b]); }
       }
-      if (bi6 < 0) continue;
-      var s6 = (x6 - Pb[bi6 * 3]) * NB1[bi6 * 3] + (y6 - Pb[bi6 * 3 + 1]) * NB1[bi6 * 3 + 1] + (z6 - Pb[bi6 * 3 + 2]) * NB1[bi6 * 3 + 2];
-      if (s6 <= 0) continue;
-      anc[w10] = bi6; aoff[w10] = Math.max(0.003, Math.min(0.8 * s6, s6 - 0.002));
+      cand6.sort(function (u1, u2) { return u1[0] - u2[0]; });
+      var got = 0;
+      for (var m6 = 0; m6 < cand6.length && got < KA; m6++) {
+        var bi6 = cand6[m6][1], far6 = true;
+        for (var g6 = 0; g6 < got; g6++) { var o6 = anc[w10 * KA + g6]; if (Math.hypot(Pb[o6 * 3] - Pb[bi6 * 3], Pb[o6 * 3 + 1] - Pb[bi6 * 3 + 1], Pb[o6 * 3 + 2] - Pb[bi6 * 3 + 2]) < 0.012) far6 = false; }
+        if (!far6) continue;
+        var s6 = (x6 - Pb[bi6 * 3]) * NB1[bi6 * 3] + (y6 - Pb[bi6 * 3 + 1]) * NB1[bi6 * 3 + 1] + (z6 - Pb[bi6 * 3 + 2]) * NB1[bi6 * 3 + 2];
+        if (s6 <= 0.001) continue;
+        anc[w10 * KA + got] = bi6; aoff[w10 * KA + got] = Math.max(0.002, s6 - 0.0015); got++;
+      }
     }
-    return { bind: Bind, SI: SI, SW: SW, W: W, E: E, free: Free, caps: caps, hemY: hemY, anc: anc, aoff: aoff };
+    return { bind: Bind, SI: SI, SW: SW, W: W, E: E, free: Free, caps: caps, hemY: hemY, anc: anc, aoff: aoff, KA: KA };
+  }
+
+  // one step of 1→4 subdivision (midpoints), so the cloth has enough points to follow her
+  function subdivide(geo) {
+    var ix = geo.index.array, names = ["position", "normal", "uv"].filter(function (k) { return geo.attributes[k]; });
+    var A = {}; names.forEach(function (k) { A[k] = Array.prototype.slice.call(geo.attributes[k].array); });
+    var mid = {}, nv = geo.attributes.position.count, out = [];
+    var m = function (a, b) {
+      var key = a < b ? a + "_" + b : b + "_" + a; if (mid[key] !== undefined) return mid[key];
+      names.forEach(function (k) { var sz = geo.attributes[k].itemSize; for (var c = 0; c < sz; c++) A[k].push((A[k][a * sz + c] + A[k][b * sz + c]) / 2); });
+      return (mid[key] = nv++);
+    };
+    for (var t = 0; t < ix.length; t += 3) {
+      var a = ix[t], b = ix[t + 1], c = ix[t + 2], ab = m(a, b), bc = m(b, c), ca = m(c, a);
+      out.push(a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca);
+    }
+    var g = new THREE.BufferGeometry();
+    names.forEach(function (k) { g.setAttribute(k, new THREE.BufferAttribute(new Float32Array(A[k]), geo.attributes[k].itemSize)); });
+    g.setIndex(out);
+    return g;
   }
 
   /* ---------- an outfit's separate garments (a top and a skirt) as separate objects ---------- */
@@ -624,7 +678,7 @@ LVS.GlbCloth = (function () {
       if (lk < 0.15 * n || lk > 0.85 * n) continue;
       if (ul - lh > best) { best = ul - lh; split = s; }
     }
-    if (split < 0 || best < -0.06 * (hi - lo)) return [{ role: "dress", geo: geo, mat: src.mat }];
+    if (split < 0 || best < -0.06 * (hi - lo)) return [{ role: "dress", geo: subdivide(geo), mat: src.mat }];
     var up = {}; for (var u = split; u < CL.length; u++) up[CL[u].id] = 1;
     return ["bottom", "top"].map(function (role) {
       var want = role === "top", map = new Int32Array(n).fill(-1), keep = [], tri = [];
@@ -640,8 +694,24 @@ LVS.GlbCloth = (function () {
         g.setAttribute(nm, new THREE.BufferAttribute(arr, sz));
       });
       g.setIndex(tri);
-      return { role: role, geo: g, mat: src.mat };
+      return { role: role, geo: subdivide(g), mat: src.mat };
     });
+  }
+
+  var steppers = [], hooked = null;
+  function hookScene(o) {
+    while (o && o.parent) o = o.parent;
+    if (!o || !o.isScene || o.userData.glbClothHook) return;
+    o.userData.glbClothHook = true;
+    var prev = o.onBeforeRender;
+    o.onBeforeRender = function (renderer, scene, camera, rt) {
+      if (prev) prev.apply(this, arguments);
+      for (var i = steppers.length - 1; i >= 0; i--) {
+        var m = steppers[i], top = m; while (top.parent) top = top.parent;
+        if (!m.parent) { steppers.splice(i, 1); continue; }       // taken off
+        if (top === scene && m.visible) m.userData.step(renderer);
+      }
+    };
   }
 
   /* ---------- the cloth at run time ---------- */
@@ -656,7 +726,7 @@ LVS.GlbCloth = (function () {
     mat.roughness = 0.62; mat.metalness = 0.05;     // a little sequin sparkle, not plastic
     var mesh = new THREE.Mesh(geo, mat);
     mesh.frustumCulled = false; mesh.castShadow = true;
-    mesh.userData.isCloth = true; mesh.userData.glbCloth = true;
+    mesh.userData.isCloth = true; mesh.userData.glbCloth = true; mesh.userData.fit = fit;
     var Wn = fit.W.n, X = new Float32Array(Wn * 3), Xp = new Float32Array(Wn * 3), Tg = new Float32Array(Wn * 3), rest = new Float32Array(fit.E.length / 2);
     var rep = new Int32Array(Wn).fill(-1);
     for (var i = 0; i < n; i++) if (rep[fit.W.wid[i]] < 0) rep[fit.W.wid[i]] = i;
@@ -664,9 +734,9 @@ LVS.GlbCloth = (function () {
     var Mw = [], mv = new THREE.Vector3(), acc = new THREE.Vector3(), tv = new THREE.Vector3(), inv = new THREE.Matrix4();
     var capW = fit.caps.map(function () { return { a: new THREE.Vector3(), b: new THREE.Vector3(), r: 0 }; });
     var faceN = new Float32Array(Wn * 3), idx = geo.index.array;
-    mesh.onBeforeRender = function (renderer) {
+    var step = function (renderer) {
       var fr = renderer.info.render.frame;
-      if (fr === S.frame) return; S.frame = fr;
+      if (fr === S.frame) return; S.frame = fr;     // once per render (the scene hook runs before the count moves on)
       var now = performance.now(), dt = S.t ? Math.min(1 / 30, Math.max(1 / 120, (now - S.t) / 1000)) : 1 / 60; S.t = now;
       var sk = body.skeleton;
       for (var k = 0; k < sk.bones.length; k++) {
@@ -737,8 +807,9 @@ LVS.GlbCloth = (function () {
       }
       // never under her skin: each point stays over its patch (skinned here like her body)
       var bp = body.geometry.attributes.position.array, bnm = body.geometry.attributes.normal ? body.geometry.attributes.normal.array : null, bsI = body.geometry.attributes.skinIndex.array, bsW = body.geometry.attributes.skinWeight.array;
-      if (bnm) for (var w5 = 0; w5 < Wn; w5++) {
-        var ai = fit.anc[w5]; if (ai < 0) continue;
+      var KA = fit.KA || 1;
+      if (bnm && !CLOTH.noAnchor) for (var a5 = 0; a5 < Wn * KA; a5++) {
+        var w5 = Math.floor(a5 / KA), ai = fit.anc[a5]; if (ai < 0) continue;
         var sx0 = 0, sy0 = 0, sz0 = 0, nx0 = 0, ny0 = 0, nz0 = 0, bx = bp[ai * 3], by = bp[ai * 3 + 1], bz = bp[ai * 3 + 2], nxb = bnm[ai * 3], nyb = bnm[ai * 3 + 1], nzb = bnm[ai * 3 + 2];
         for (var k7 = 0; k7 < 4; k7++) {
           var wb = bsW[ai * 4 + k7]; if (!wb) continue; var me = Mw[bsI[ai * 4 + k7]].elements;
@@ -746,7 +817,7 @@ LVS.GlbCloth = (function () {
           nx0 += wb * (me[0] * nxb + me[4] * nyb + me[8] * nzb); ny0 += wb * (me[1] * nxb + me[5] * nyb + me[9] * nzb); nz0 += wb * (me[2] * nxb + me[6] * nyb + me[10] * nzb);
         }
         var nl = Math.sqrt(nx0 * nx0 + ny0 * ny0 + nz0 * nz0) || 1; nx0 /= nl; ny0 /= nl; nz0 /= nl;
-        var o5 = w5 * 3, sd = (X[o5] - sx0) * nx0 + (X[o5 + 1] - sy0) * ny0 + (X[o5 + 2] - sz0) * nz0, mo = fit.aoff[w5] * sc;
+        var o5 = w5 * 3, sd = (X[o5] - sx0) * nx0 + (X[o5 + 1] - sy0) * ny0 + (X[o5 + 2] - sz0) * nz0, mo = fit.aoff[a5] * sc;
         if (sd < mo) { var pu = mo - sd; X[o5] += nx0 * pu; X[o5 + 1] += ny0 * pu; X[o5 + 2] += nz0 * pu; if (fit.free[w5] > 0) { Xp[o5] += nx0 * pu; Xp[o5 + 1] += ny0 * pu; Xp[o5 + 2] += nz0 * pu; } }
       }
       // into the mesh's own space, with smooth normals across the texture seams
@@ -772,14 +843,19 @@ LVS.GlbCloth = (function () {
       }
       geo.attributes.position.needsUpdate = true; geo.attributes.normal.needsUpdate = true;
     };
+    // run before the renderer uploads geometry (an object's own onBeforeRender comes too late
+    // for that, so the cloth would trail her body by a frame)
+    mesh.userData.step = step;
     body.parent.add(mesh);
+    steppers.push(mesh); hookScene(body);
     return mesh;
   }
 
   /* ---------- shoes ---------- */
   function fitShoes(rig, body, j, mp, src, hideArr, pc) {
     pc = pc || {};
-    var size = pc.size || 1.04, toeRoom = pc.toeRoom === undefined ? 1.1 : pc.toeRoom;
+    src = { geo: subdivide(src.geo), mat: src.mat };     // enough points to follow her foot
+    var size = pc.size || 1, toeRoom = pc.toeRoom || 0, LENK = pc.lenK || 1, TOEBOX = !!pc.toeBox;   // closed pumps: the toe box reaches a little further, and is grown over her toes
     var gp = src.geo.attributes.position, n = gp.count, G = gp.array;
     var bb = new THREE.Box3().setFromBufferAttribute(gp), gy0 = bb.min.y, len = bb.max.z - bb.min.z;
     // the shoe's own heel: how high the heel seat stands above the ball of the foot
@@ -803,7 +879,14 @@ LVS.GlbCloth = (function () {
     };
     var seatUnder = Math.min(band(0.08, 0.2, 1), band(0.08, 0.2, -1)), ballY = insole(0.6, 0.75);
     if (!(ballY < 1e8)) ballY = gy0 + 0.06 * len;
-    var seatY = seatUnder < 1e8 ? seatUnder + 0.35 * (ballY - gy0) : ballY;
+    // the heel seat: the insole over the heel where the shoe has one (open sandals, block heels),
+    // else a little above the underside of the heel's top (closed pumps)
+    var seatIns = insole(0.06, 0.18);
+    var seatY = seatIns < 1e8 && seatIns > ballY + 0.04 * len ? seatIns : seatUnder < 1e8 ? seatUnder + 0.35 * (ballY - gy0) : ballY;
+    // the sole's own back and length (strap ends or bows can hang out behind the heel)
+    var zb = 1e9; for (var iz = 0; iz < n; iz++) if (G[iz * 3 + 1] <= seatY + 0.02 * len && G[iz * 3 + 2] < zb) zb = G[iz * 3 + 2];
+    if (!(zb < 1e8)) zb = bb.min.z;
+    var lenS = bb.max.z - zb;
     var heelA = Math.asin(Math.max(0, Math.min(0.75, (seatY - ballY) / (0.55 * len))));
     // the feet: their lateral axes in each bone's own frame, for the heel pose
     var rp = restPoseOf(rig), root = rootOf(rig);
@@ -818,7 +901,7 @@ LVS.GlbCloth = (function () {
       b.getWorldQuaternion(wq);
       ax[k] = new THREE.Vector3(1, 0, 0).applyQuaternion(wq.clone().invert ? wq.clone().invert() : wq.clone().inverse()).toArray();
     });
-    rig._heel = { a: heelA, lift: 0, ax: ax, toe: 1, toeS: 0.6 };
+    rig._heel = { a: heelA, lift: 0, ax: ax, toe: 1 };
     root.position.copy(keep.p); root.quaternion.copy(keep.q);
     // the feet in the heel pose, not yet lifted
     var B = posedBody(rig, body);
@@ -846,6 +929,11 @@ LVS.GlbCloth = (function () {
       L.forEach(function (i) { var dx = Pb[i * 3] - cxs, dz = Pb[i * 3 + 2] - czs; sxx += dx * dx; sxz += dx * dz; szz += dz * dz; });
       var th = 0.5 * Math.atan2(2 * sxz, sxx - szz); fwd.set(Math.cos(th), Math.sin(th)); if (fwd.y < 0) fwd.multiplyScalar(-1);
       L.forEach(function (i) { var s = (Pb[i * 3] - cxs) * fwd.x + (Pb[i * 3 + 2] - czs) * fwd.y; if (s > far) far = s; if (s < back) back = s; });
+      // the back of her heel where it sits in the shoe: the back-most point of the low part of
+      // the heel (in a steep heel the back of the ankle reaches further back than that)
+      var yLow = 1e9; L.forEach(function (i) { var s = (Pb[i * 3] - cxs) * fwd.x + (Pb[i * 3 + 2] - czs) * fwd.y; if (s < back + 0.3 * (far - back) && Pb[i * 3 + 1] < yLow) yLow = Pb[i * 3 + 1]; });
+      var heelBack = 1e9; L.forEach(function (i) { var s = (Pb[i * 3] - cxs) * fwd.x + (Pb[i * 3 + 2] - czs) * fwd.y; if (s < back + 0.3 * (far - back) && Pb[i * 3 + 1] < yLow + 0.045 && s < heelBack) heelBack = s; });
+      if (!(heelBack < 1e8)) heelBack = back;
       var flen = far - back, ballMin = 1e9, wMin = 1e9, wMax = -1e9;
       L.forEach(function (i) {
         var s = (Pb[i * 3] - cxs) * fwd.x + (Pb[i * 3 + 2] - czs) * fwd.y, u = (s - back) / flen;
@@ -853,13 +941,13 @@ LVS.GlbCloth = (function () {
         var lat = (Pb[i * 3] - cxs) * fwd.y - (Pb[i * 3 + 2] - czs) * fwd.x;     // across the foot, + towards her left
         if (lat < wMin) wMin = lat; if (lat > wMax) wMax = lat;
       });
-      footInfo[sd] = { c: [cxs, czs], fwd: fwd, back: back, far: far, len: flen, ballY: ballMin, w: wMax - wMin, latMid: (wMax + wMin) / 2 };
+      footInfo[sd] = { c: [cxs, czs], fwd: fwd, back: back, heelBack: heelBack, far: far, len: flen, ballY: ballMin, w: wMax - wMin, latMid: (wMax + wMin) / 2 };
     });
     var sides = Object.keys(footInfo);
     if (!sides.length) { rig._heel = null; return null; }
     // the shoe's scale: its length to the foot's (a pointed toe is longer)
     var flenAvg = sides.reduce(function (s, k) { return s + footInfo[k].len; }, 0) / sides.length;
-    var ss = flenAvg * 1.13 / len * size;
+    var ss = flenAvg * 1.13 / lenS * size;
     var ballTarget = (ballY - gy0) * ss;
     var ballNow = sides.reduce(function (s, k) { return Math.min(s, footInfo[k].ballY); }, 1e9);
     rig._heel.lift = ballTarget - ballNow;
@@ -876,57 +964,212 @@ LVS.GlbCloth = (function () {
       for (var v2 = 0; v2 < n; v2++) if ((G[v2 * 3] > 0 ? 1 : -1) === sd) { var x = G[v2 * 3] - cxShoe[sd]; if (x < mn) mn = x; if (x > mx) mx = x; }
       shoeW[sd] = mx - mn;
     });
-    var placed = new Float32Array(n * 3);
+    var placed = new Float32Array(n * 3), keepV = new Uint8Array(n);
     for (var v3 = 0; v3 < n; v3++) {
-      var sdS = G[v3 * 3] > 0 ? 1 : -1, F = footInfo[sdS] || footInfo[-sdS], fb = sdS > 0 ? 19 : 20;
-      if (!F) continue;
-      var sw = Math.max(ss, (F.w + 0.014) * size / shoeW[sdS]);       // never narrower than her foot
+      var sdS = G[v3 * 3] > 0 ? 1 : -1, F = footInfo[sdS] || footInfo[-sdS];
+      if (!F) continue; keepV[v3] = 1;
+      var sw = Math.max(ss, (F.w + 0.01) * size / shoeW[sdS]);       // never narrower than her foot
       var gyv = G[v3 * 3 + 1], uv3 = (G[v3 * 3 + 2] - bb.min.z) / len;
-      if (gyv > ballY) gyv = ballY + (gyv - ballY) * (1 + toeRoom * smoothstep(0.5, 0.72, uv3));   // more room over the toes
-      var lx = (G[v3 * 3] - cxShoe[sdS]) * sw, lz = (G[v3 * 3 + 2] - bb.min.z) * ss, ly = (gyv - gy0) * ss;
+      if (gyv > ballY && toeRoom) gyv = ballY + (gyv - ballY) * (1 + toeRoom * smoothstep(0.5, 0.72, uv3));
+      var lx = (G[v3 * 3] - cxShoe[sdS]) * sw, lz = (G[v3 * 3 + 2] - zb) * ss * (1 + (LENK - 1) * smoothstep(0.4, 0.7, (G[v3 * 3 + 2] - zb) / lenS)), ly = (gyv - gy0) * ss;
       // heel back of the shoe 4 mm behind her heel
-      var along = F.back - 0.004 + lz, wx = F.c[0] + F.fwd.x * along + F.fwd.y * (lx + F.latMid), wz = F.c[1] + F.fwd.y * along - F.fwd.x * (lx + F.latMid);
-      placed[v3 * 3] = wx; placed[v3 * 3 + 1] = ly; placed[v3 * 3 + 2] = wz;
-      inv.copy(Bl.M[fb]); if (inv.invert) inv.invert(); else inv.getInverse(Bl.M[fb]);
-      pv.set(wx, ly, wz).applyMatrix4(inv);
-      map[v3] = out.P.length / 3;
-      out.P.push(pv.x, pv.y, pv.z); out.SI.push(fb, 0, 0, 0); out.SW.push(1, 0, 0, 0);
-      if (uv) out.UV.push(uv.getX(v3), uv.getY(v3));
+      var along = F.heelBack - 0.004 + lz;
+      placed[v3 * 3] = F.c[0] + F.fwd.x * along + F.fwd.y * (lx + F.latMid);
+      placed[v3 * 3 + 1] = ly;
+      placed[v3 * 3 + 2] = F.c[1] + F.fwd.y * along - F.fwd.x * (lx + F.latMid);
     }
-    for (var t = 0; t < idx.length; t += 3) if (map[idx[t]] >= 0 && map[idx[t + 1]] >= 0 && map[idx[t + 2]] >= 0) out.I.push(map[idx[t]], map[idx[t + 1]], map[idx[t + 2]]);
-    // hide the bare foot inside: under the shoe's top in each column of its footprint (sampled
-    // over its triangles), and in its front, where the vamp closes over the toes, all of the foot
-    if (hideArr) {
-      var cell = 0.006, top = {}, bot = {}, fr = {};
-      var put = function (x, y, z, u) {
-        var key = Math.floor(x / cell) + "," + Math.floor(z / cell);
-        if (top[key] === undefined) { top[key] = y; bot[key] = y; fr[key] = u; }
-        else { if (y > top[key]) top[key] = y; if (y < bot[key]) bot[key] = y; fr[key] = Math.max(fr[key], u); }
+    // a slightly bigger mask of her foot, keeping the shoe's design: slice by slice from heel
+    // to toe, wider where her foot is wider, and where the shoe closes over the foot (the toe
+    // box) higher over her toes; open parts (the heel collar, the throat) keep their height
+    // straps that climb the leg (lace-ups, ankle straps): the leg points of each side, and the
+    // height where the foot ends and the leg begins
+    var legY0 = {}, legPts = { 1: [], "-1": [] };
+    [1, -1].forEach(function (sd) { var mx = -1e9; feet[sd].forEach(function (i) { if (Bl.P[i * 3 + 1] > mx) mx = Bl.P[i * 3 + 1]; }); legY0[sd] = mx - 0.03; });
+    for (var il = 0; il < B.n; il++) {
+      var mb = 0, mwl = -1; for (var kl = 0; kl < 4; kl++) if (bsw[il * 4 + kl] > mwl) { mwl = bsw[il * 4 + kl]; mb = bsi[il * 4 + kl]; }
+      var sdl = mb === 10 ? 1 : mb === 12 ? -1 : 0; if (!sdl) continue;     // the shin (the instep is the foot's, below)
+      var yl = Bl.P[il * 3 + 1]; if (yl > legY0[sdl] - 0.04 && yl < legY0[sdl] + 0.5) legPts[sdl].push(il);
+    }
+    var OFFS = 0.003, SL = 0.006;
+    [1, -1].forEach(function (sd) {
+      var Fi = footInfo[sd]; if (!Fi) return;
+      var toF = function (x, z) { var dx = x - Fi.c[0], dz = z - Fi.c[1]; return [dx * Fi.fwd.x + dz * Fi.fwd.y, dx * Fi.fwd.y - dz * Fi.fwd.x]; };
+      var s0 = Fi.back - 0.02, NSL = Math.ceil((Fi.len * 1.4 + 0.04) / SL), sl = function (sA) { return Math.max(0, Math.min(NSL - 1, Math.floor((sA - s0) / SL))); };
+      var fMn = new Float32Array(NSL).fill(1e9), fMx = new Float32Array(NSL).fill(-1e9), fTop = new Float32Array(NSL).fill(-1e9), fBot = new Float32Array(NSL).fill(1e9);
+      feet[sd].forEach(function (i) {
+        var st = toF(Bl.P[i * 3], Bl.P[i * 3 + 2]), k = sl(st[0]), y = Bl.P[i * 3 + 1];
+        fMn[k] = Math.min(fMn[k], st[1]); fMx[k] = Math.max(fMx[k], st[1]); fTop[k] = Math.max(fTop[k], y); fBot[k] = Math.min(fBot[k], y);
+      });
+      var vs = []; for (var v6 = 0; v6 < n; v6++) if (keepV[v6] && (G[v6 * 3] > 0 ? 1 : -1) === sd && placed[v6 * 3 + 1] < legY0[sd]) vs.push(v6);   // the foot part (straps up the leg: below)
+      var sMn = new Float32Array(NSL).fill(1e9), sMx = new Float32Array(NSL).fill(-1e9), roof = new Float32Array(NSL).fill(-1e9);
+      vs.forEach(function (v) {
+        var st = toF(placed[v * 3], placed[v * 3 + 2]), k = sl(st[0]);
+        sMn[k] = Math.min(sMn[k], st[1]); sMx[k] = Math.max(sMx[k], st[1]);
+      });
+      vs.forEach(function (v) {     // the top of the shoe over the middle of the foot
+        var st = toF(placed[v * 3], placed[v * 3 + 2]), k = sl(st[0]), mid = (sMn[k] + sMx[k]) / 2, hw = (sMx[k] - sMn[k]) / 2;
+        roof[k] = Math.max(roof[k], placed[v * 3 + 1]);
+      });
+      var kx = new Float32Array(NSL).fill(1), ky = new Float32Array(NSL).fill(1), base = new Float32Array(NSL), cen = new Float32Array(NSL);
+      for (var k = 0; k < NSL; k++) {
+        if (fMn[k] > 1e8 || sMn[k] > 1e8) continue;
+        cen[k] = (fMn[k] + fMx[k]) / 2; base[k] = fBot[k];
+        var fh = Math.max(Math.abs(fMx[k] - cen[k]), Math.abs(fMn[k] - cen[k])) + OFFS, sh = Math.min(sMx[k] - cen[k], cen[k] - sMn[k]);
+        if (sh > 0.003) kx[k] = Math.max(1, fh / sh);
+        var sMid = s0 + (k + 0.5) * SL;
+        if (false) ky[k] = 1 + (Math.min(6, Math.max(1, (fTop[k] + OFFS + 0.002 - fBot[k]) / (roof[k] - fBot[k]))) - 1) * smoothstep(Fi.back + 0.5 * Fi.len, Fi.back + 0.62 * Fi.len, sMid);   // only the toe box
+      }
+      // carry on past her toes (the pointed tip), and blend slice to slice
+      var last = -1; for (var k1 = 0; k1 < NSL; k1++) if (fMn[k1] < 1e8) last = k1;
+      for (var k2 = last + 1; k2 < NSL && last >= 0; k2++) { var f2 = Math.max(0, 1 - (k2 - last) / 6); kx[k2] = 1 + (kx[last] - 1) * f2; ky[k2] = 1 + (ky[last] - 1) * f2; cen[k2] = cen[last]; base[k2] = base[last]; }
+      var first = -1; for (var k3 = 0; k3 < NSL; k3++) if (fMn[k3] < 1e8) { first = k3; break; }
+      for (var k4 = first - 1; k4 >= 0 && first >= 0; k4--) { kx[k4] = kx[first]; ky[k4] = 1; cen[k4] = cen[first]; base[k4] = base[first]; }
+      var smx = function (A) { var O = new Float32Array(NSL); for (var q = 0; q < NSL; q++) { var m = 0, c = 0; for (var o = -3; o <= 3; o++) { var r = q + o; if (r < 0 || r >= NSL) continue; m += A[r]; c++; } O[q] = Math.max(A[q], m / c); } return O; };
+      kx = smx(kx); ky = smx(ky);
+      // the toe box: a pointed pump's toe is a low arch and toes are boxy, so each slice of the
+      // shoe is grown, angle by angle around the bottom middle of the slice, until its outline is
+      // a few mm over her toes' outline. One smooth growth factor per (slice, angle), blended
+      // between slices and angles: the shoe's shape and thickness scale together, no folds
+      var NA = 24, S = new Float32Array(NSL * NA), T = new Float32Array(NSL * NA), GF = new Float32Array(NSL * NA).fill(1);
+      var bin = function (dt, dy) { return ((Math.atan2(dy, dt) + 2 * Math.PI) % (2 * Math.PI)) / Math.PI * NA / 2; };   // 0..NA over 0..pi
+      var fk = function (sA) { return Math.max(0, Math.min(NSL - 1.001, (sA - s0) / SL - 0.5)); };
+      var Q = {};
+      vs.forEach(function (v) {
+        var st = toF(placed[v * 3], placed[v * 3 + 2]), k = sl(st[0]);
+        var t2 = cen[k] + (st[1] - cen[k]) * kx[k], y2 = placed[v * 3 + 1];
+        Q[v] = [st[0], t2, y2];
+        var dt = t2 - cen[k], dy = y2 - base[k] + 0.004, b0 = bin(dt, dy);
+        if (dy > 0.005 && b0 < NA) { var q = k * NA + Math.floor(b0), r = Math.hypot(dt, dy); if (r > S[q]) S[q] = r; }
+      });
+      feet[sd].forEach(function (i) {
+        var st = toF(Bl.P[i * 3], Bl.P[i * 3 + 2]), k0 = sl(st[0]); if (fMn[k0] > 1e8) return;
+        for (var o = -1; o <= 1; o++) {
+          var k = k0 + o; if (k < 0 || k > last) continue;
+          var dt = st[1] - cen[k], dy = Bl.P[i * 3 + 1] - base[k] + 0.004, b0 = bin(dt, dy); if (dy <= 0 || b0 >= NA) continue;
+          var q = k * NA + Math.floor(b0), r = Math.hypot(dt, dy); if (r > T[q]) T[q] = r;
+        }
+      });
+      for (var kg = 0; kg < NSL; kg++) {
+        var row = []; for (var ag = 0; ag < NA; ag++) if (S[kg * NA + ag] > 0) row.push(ag);
+        if (!row.length) continue;
+        for (var ag2 = 0; ag2 < NA; ag2++) if (!(S[kg * NA + ag2] > 0)) {      // fill the gaps around the arch
+          var lo = -1, hi = -1; row.forEach(function (x) { if (x < ag2) lo = x; else if (hi < 0) hi = x; });
+          S[kg * NA + ag2] = lo < 0 ? S[kg * NA + hi] : hi < 0 ? S[kg * NA + lo] : S[kg * NA + lo] + (S[kg * NA + hi] - S[kg * NA + lo]) * (ag2 - lo) / (hi - lo);
+        }
+        var rp = smoothstep(Fi.back + 0.5 * Fi.len, Fi.back + 0.62 * Fi.len, s0 + (kg + 0.5) * SL);
+        for (var ag3 = 0; ag3 < NA; ag3++) { var q = kg * NA + ag3; if (T[q] > 0 && S[q] > 0.002) GF[q] = 1 + (Math.min(4, Math.max(1, (T[q] + OFFS + 0.003) / S[q])) - 1) * rp * smoothstep(2, 5, Math.min(ag3, NA - 1 - ag3)); }   // the sides are kx's job
+      }
+      for (var kt = last + 1; kt < NSL && last >= 0; kt++) for (var at = 0; at < NA; at++) GF[kt * NA + at] = 1 + (GF[last * NA + at] - 1) * Math.max(0, 1 - (kt - last) / 5);
+      var spread = function (fn) { var O = new Float32Array(GF.length); for (var k = 0; k < NSL; k++) for (var a = 0; a < NA; a++) { var m = fn ? 0 : -1e9, c = 0; for (var ok = -1; ok <= 1; ok++) for (var oa = -1; oa <= 1; oa++) { var kk = k + ok, aa = a + oa; if (kk < 0 || kk >= NSL || aa < 0 || aa >= NA) continue; var g = GF[kk * NA + aa]; if (fn) { m += g; c++; } else m = Math.max(m, g); } O[k * NA + a] = fn ? m / c : m; } GF = O; };
+      spread(false); spread(true); spread(true); spread(true);
+      var Gat = function (sA, dt, dy) {
+        var kf = fk(sA), k0 = Math.floor(kf), wk = kf - k0, af = Math.max(0, Math.min(NA - 1.001, bin(dt, dy) - 0.5)), a0 = Math.floor(af), wa = af - a0;
+        var g = function (k, a) { return GF[Math.min(NSL - 1, k) * NA + Math.min(NA - 1, a)]; };
+        return (g(k0, a0) * (1 - wa) + g(k0, a0 + 1) * wa) * (1 - wk) + (g(k0 + 1, a0) * (1 - wa) + g(k0 + 1, a0 + 1) * wa) * wk;
       };
-      for (var t4 = 0; t4 < idx.length; t4 += 3) {
-        var A4 = idx[t4], B4 = idx[t4 + 1], C4 = idx[t4 + 2]; if (map[A4] < 0 || map[B4] < 0 || map[C4] < 0) continue;
-        var pa = [placed[A4 * 3], placed[A4 * 3 + 1], placed[A4 * 3 + 2]], pb = [placed[B4 * 3], placed[B4 * 3 + 1], placed[B4 * 3 + 2]], pc3 = [placed[C4 * 3], placed[C4 * 3 + 1], placed[C4 * 3 + 2]];
-        var ua = (G[A4 * 3 + 2] - bb.min.z) / len, ub = (G[B4 * 3 + 2] - bb.min.z) / len, uc = (G[C4 * 3 + 2] - bb.min.z) / len;
-        var mxE = Math.max(Math.hypot(pa[0] - pb[0], pa[2] - pb[2]), Math.hypot(pa[0] - pc3[0], pa[2] - pc3[2]), Math.hypot(pb[0] - pc3[0], pb[2] - pc3[2]));
-        var kk = Math.min(30, Math.max(1, Math.ceil(mxE / (cell * 0.5))));
-        for (var i4 = 0; i4 <= kk; i4++) for (var j4 = 0; j4 <= kk - i4; j4++) {
-          var bu = i4 / kk, bv = j4 / kk, bw = 1 - bu - bv;
-          put(pa[0] * bw + pb[0] * bu + pc3[0] * bv, pa[1] * bw + pb[1] * bu + pc3[1] * bv, pa[2] * bw + pb[2] * bu + pc3[2] * bv, ua * bw + ub * bu + uc * bv);
+      vs.forEach(function (v) {
+        var w = Q[v], k = sl(w[0]), t2 = w[1], y2 = w[2], ox = cen[k], oy = base[k] - 0.004;
+        var dt = t2 - ox, dy = y2 - oy, up = smoothstep(0.002, 0.007, dy);
+        if (up > 0 && TOEBOX) { var g = 1 + (Gat(w[0], dt, dy) - 1) * up; t2 = ox + dt * g; y2 = oy + dy * g; }
+        placed[v * 3 + 1] = y2;
+        placed[v * 3] = Fi.c[0] + Fi.fwd.x * w[0] + Fi.fwd.y * t2;
+        placed[v * 3 + 2] = Fi.c[1] + Fi.fwd.y * w[0] - Fi.fwd.x * t2;
+      });
+    });
+    // the straps above the foot: wrapped round her leg, a few mm off it, row by row (the leg's
+    // outline per angle around its middle at that height); each strap keeps its own thickness
+    [1, -1].forEach(function (sd) {
+      var LP = legPts[sd], y0 = legY0[sd] - 0.04, DY = 0.01, NR = 56, NA = 32, cx = new Float32Array(NR), cz = new Float32Array(NR), cn = new Float32Array(NR), RL = new Float32Array(NR * NA);
+      if (!LP.length) return;
+      var row = function (y) { return Math.max(0, Math.min(NR - 1, Math.floor((y - y0) / DY))); };
+      LP.forEach(function (i) { var r = row(Bl.P[i * 3 + 1]); cx[r] += Bl.P[i * 3]; cz[r] += Bl.P[i * 3 + 2]; cn[r]++; });
+      for (var r = 0; r < NR; r++) if (cn[r]) { cx[r] /= cn[r]; cz[r] /= cn[r]; }
+      for (var r1 = 0; r1 < NR; r1++) if (!cn[r1]) { var nb = -1; for (var o = 1; o < NR && nb < 0; o++) { if (r1 - o >= 0 && cn[r1 - o]) nb = r1 - o; else if (r1 + o < NR && cn[r1 + o]) nb = r1 + o; } if (nb >= 0) { cx[r1] = cx[nb]; cz[r1] = cz[nb]; } }
+      var ang = function (dx, dz) { return Math.floor(((Math.atan2(dz, dx) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * NA) % NA; };
+      // the outline per row: the convex hull of her shin within 2 cm of that height, measured
+      // along each angle from the row's middle (so it's whole and smooth, however sparse the mesh)
+      var byRow = []; for (var rb = 0; rb < NR; rb++) byRow.push([]);
+      LP.forEach(function (i) { byRow[row(Bl.P[i * 3 + 1])].push(i); });
+      var crs = function (o, p, q) { return (p[0] - o[0]) * (q[1] - o[1]) - (p[1] - o[1]) * (q[0] - o[0]); };
+      for (var rh = 0; rh < NR; rh++) {
+        var pts = []; for (var o = -2; o <= 2; o++) { var rr = rh + o; if (rr >= 0 && rr < NR) byRow[rr].forEach(function (i) { pts.push([Bl.P[i * 3], Bl.P[i * 3 + 2]]); }); }
+        if (pts.length < 6) continue;
+        pts.sort(function (p, q) { return p[0] - q[0] || p[1] - q[1]; });
+        var lo = [], hi = [];
+        pts.forEach(function (p) { while (lo.length > 1 && crs(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); });
+        for (var ih = pts.length - 1; ih >= 0; ih--) { var p = pts[ih]; while (hi.length > 1 && crs(hi[hi.length - 2], hi[hi.length - 1], p) <= 0) hi.pop(); hi.push(p); }
+        var H = lo.slice(0, -1).concat(hi.slice(0, -1)), mx = 0, mz = 0; H.forEach(function (p) { mx += p[0]; mz += p[1]; }); mx /= H.length; mz /= H.length;
+        cx[rh] = mx; cz[rh] = mz; cn[rh] = 1;
+        for (var ah = 0; ah < NA; ah++) {
+          var th = (ah + 0.5) / NA * 2 * Math.PI, dx = Math.cos(th), dz = Math.sin(th), best = 0;
+          for (var e = 0; e < H.length; e++) {
+            var A = H[e], B2 = H[(e + 1) % H.length], ex = B2[0] - A[0], ez = B2[1] - A[1], den = dx * ez - dz * ex; if (Math.abs(den) < 1e-12) continue;
+            var tt = ((A[0] - mx) * ez - (A[1] - mz) * ex) / den, uu = ((A[0] - mx) * dz - (A[1] - mz) * dx) / den;
+            if (tt > 0 && uu >= -1e-6 && uu <= 1 + 1e-6 && tt > best) best = tt;
+          }
+          RL[rh * NA + ah] = best;
         }
       }
-      [1, -1].forEach(function (sd) {
-        feet[sd].forEach(function (i) {
-          var cx = Math.floor(Bl.P[i * 3] / cell), cz = Math.floor(Bl.P[i * 3 + 2] / cell), hmin = 1e9, all = true, roof = true;
-          for (var ox = -1; ox <= 1; ox++) for (var oz = -1; oz <= 1; oz++) {
-            var kq = (cx + ox) + "," + (cz + oz), tp = top[kq];
-            if (tp === undefined) { all = false; continue; }
-            hmin = Math.min(hmin, tp);
-            if (!(fr[kq] > 0.62)) roof = false;
-          }
-          if (all && Bl.P[i * 3 + 1] < hmin + (roof ? 0.008 : 0.002)) hideArr[i] = 1;
-        });
+      // rows without enough of her leg: copy the nearest row that has it
+      for (var r3 = 0; r3 < NR; r3++) if (!(RL[r3 * NA] > 0)) { var nb3 = -1; for (var o3 = 1; o3 < NR && nb3 < 0; o3++) { if (r3 - o3 >= 0 && RL[(r3 - o3) * NA] > 0) nb3 = r3 - o3; else if (r3 + o3 < NR && RL[(r3 + o3) * NA] > 0) nb3 = r3 + o3; } if (nb3 >= 0) { cx[r3] = cx[nb3]; cz[r3] = cz[nb3]; for (var a3 = 0; a3 < NA; a3++) RL[r3 * NA + a3] = RL[nb3 * NA + a3]; } }
+      var vsL = []; for (var v = 0; v < n; v++) if (keepV[v] && (G[v * 3] > 0 ? 1 : -1) === sd && placed[v * 3 + 1] > legY0[sd] - 0.02) vsL.push(v);
+      // smooth lookups between rows and angles (no steps from one row to the next)
+      var fr = function (y) { return Math.max(0, Math.min(NR - 1.001, (y - y0) / DY - 0.5)); };
+      var cAt = function (y) { var f = fr(y), r = Math.floor(f), w = f - r; return [cx[r] + (cx[r + 1] - cx[r]) * w, cz[r] + (cz[r + 1] - cz[r]) * w]; };
+      var fa = function (dx, dz) { return ((Math.atan2(dz, dx) + 2 * Math.PI) % (2 * Math.PI)) / (2 * Math.PI) * NA - 0.5; };
+      var at = function (A, y, dx, dz) { var f = fr(y), r = Math.floor(f), w = f - r, g = fa(dx, dz), a0 = Math.floor(g), wa = g - a0, A0 = (a0 + NA) % NA, A1 = (a0 + 1 + NA) % NA;
+        return (A[r * NA + A0] * (1 - wa) + A[r * NA + A1] * wa) * (1 - w) + (A[(r + 1) * NA + A0] * (1 - wa) + A[(r + 1) * NA + A1] * wa) * w; };
+      // how far the straps sit from the middle of her leg, per (row, angle): their inner side
+      var SMIN = new Float32Array(NR * NA).fill(1e9);
+      vsL.forEach(function (v) { var y = placed[v * 3 + 1], c = cAt(y), dx = placed[v * 3] - c[0], dz = placed[v * 3 + 2] - c[1], q = row(y) * NA + ang(dx, dz), d = Math.hypot(dx, dz); if (d < SMIN[q]) SMIN[q] = d; });
+      // one scale per (row, angle) bringing the strap's inner side to her leg's outline + 3 mm,
+      // filled in where no strap passes and smoothed, so each strap is scaled as a whole
+      var K = new Float32Array(NR * NA), has = new Uint8Array(NR * NA);
+      for (var q = 0; q < NR * NA; q++) if (SMIN[q] < 1e8 && RL[q] > 0 && SMIN[q] > 0.004) { K[q] = (RL[q] + 0.003) / SMIN[q]; has[q] = 1; }
+      for (var it = 0; it < 40; it++) { var K2 = new Float32Array(K);
+        for (var r = 0; r < NR; r++) for (var a = 0; a < NA; a++) { var q2 = r * NA + a; if (has[q2] && it < 1) continue;
+          var m = 0, c = 0; for (var or = -1; or <= 1; or++) for (var oa = -1; oa <= 1; oa++) { var rr = r + or; if (rr < 0 || rr >= NR) continue; var qq = rr * NA + (a + oa + NA) % NA; if (K[qq] > 0) { m += K[qq]; c++; } }
+          if (c) K2[q2] = has[q2] ? 0.5 * K[q2] + 0.5 * m / c : m / c; }
+        K = K2; }
+      vsL.forEach(function (v) {
+        var y = placed[v * 3 + 1], c = cAt(y), dx = placed[v * 3] - c[0], dz = placed[v * 3 + 2] - c[1], d = Math.hypot(dx, dz) || 1e-6;
+        var k = at(K, y, dx, dz), rl = at(RL, y, dx, dz); if (!(k > 0)) return;
+        var nd = Math.max(d * k, rl + 0.0025), w = smoothstep(legY0[sd] - 0.02, legY0[sd] + 0.02, y);
+        nd = d + (nd - d) * w;
+        placed[v * 3] = c[0] + dx / d * nd; placed[v * 3 + 2] = c[1] + dz / d * nd;
       });
+    });
+    // each part moves with the foot under it (the front bends with her toes)
+    var nbB = body.skeleton.bones.length, Mb = new THREE.Matrix4(), pv2 = new THREE.Vector3();
+    var fcell = 0.02, fgrid = {};
+    feet[1].concat(feet[-1], legPts[1], legPts[-1]).forEach(function (i) { var k = Math.floor(Bl.P[i * 3] / fcell) + "," + Math.floor(Bl.P[i * 3 + 1] / fcell) + "," + Math.floor(Bl.P[i * 3 + 2] / fcell); (fgrid[k] || (fgrid[k] = [])).push(i); });
+    for (var v8 = 0; v8 < n; v8++) {
+      if (!keepV[v8]) continue;
+      var px = placed[v8 * 3], py = placed[v8 * 3 + 1], pz = placed[v8 * 3 + 2], cand = [];
+      for (var R = 1; R <= 6 && cand.length < 4; R++) {
+        cand.length = 0;
+        for (var ox = -R; ox <= R; ox++) for (var oy = -R; oy <= R; oy++) for (var oz = -R; oz <= R; oz++) {
+          var L = fgrid[(Math.floor(px / fcell) + ox) + "," + (Math.floor(py / fcell) + oy) + "," + (Math.floor(pz / fcell) + oz)];
+          if (L) for (var l = 0; l < L.length; l++) { var c = L[l]; cand.push([Math.pow(px - Bl.P[c * 3], 2) + Math.pow(py - Bl.P[c * 3 + 1], 2) + Math.pow(pz - Bl.P[c * 3 + 2], 2), c]); }
+        }
+      }
+      cand.sort(function (x1, x2) { return x1[0] - x2[0]; });
+      var Wv = {}, tot = 0;
+      cand.slice(0, 4).forEach(function (cd) { var wg = 1 / (cd[0] * cd[0] + 1e-12); tot += wg; for (var k = 0; k < 4; k++) { var bw = bsw[cd[1] * 4 + k]; if (bw > 0) Wv[bsi[cd[1] * 4 + k]] = (Wv[bsi[cd[1] * 4 + k]] || 0) + wg * bw; } });
+      var row = Object.keys(Wv).map(function (k) { return [Wv[k] / (tot || 1), +k]; }).sort(function (x1, x2) { return x2[0] - x1[0]; }).slice(0, 4);
+      if (!row.length) row = [[1, G[v8 * 3] > 0 ? 19 : 20]];
+      var sum = row.reduce(function (s0, r0) { return s0 + r0[0]; }, 0);
+      var e = Mb.elements; for (var z0 = 0; z0 < 16; z0++) e[z0] = 0;
+      var si4 = [0, 0, 0, 0], sw4 = [0, 0, 0, 0];
+      row.forEach(function (r0, k) { si4[k] = r0[1]; sw4[k] = r0[0] / sum; var me = Bl.M[r0[1]].elements; for (var z1 = 0; z1 < 16; z1++) e[z1] += me[z1] * sw4[k]; });
+      if (Mb.invert) Mb.invert(); else Mb.getInverse(Mb.clone());
+      pv2.set(px, py, pz).applyMatrix4(Mb);
+      map[v8] = out.P.length / 3;
+      out.P.push(pv2.x, pv2.y, pv2.z); out.SI.push(si4[0], si4[1], si4[2], si4[3]); out.SW.push(sw4[0], sw4[1], sw4[2], sw4[3]);
+      if (uv) out.UV.push(uv.getX(v8), uv.getY(v8));
     }
+    for (var t = 0; t < idx.length; t += 3) if (map[idx[t]] >= 0 && map[idx[t + 1]] >= 0 && map[idx[t + 2]] >= 0) out.I.push(map[idx[t]], map[idx[t + 1]], map[idx[t + 2]]);
+    // her feet are never hidden: the shoe is laid clear of them instead
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(out.P, 3));
     if (out.UV.length) geo.setAttribute("uv", new THREE.Float32BufferAttribute(out.UV, 2));

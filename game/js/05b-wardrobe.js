@@ -136,7 +136,10 @@ LVS.Wardrobe = (function () {
       { kind: "shoes", style: "sneaker", color: 0x2c6e6a, color2: 0xf0f0ee }] },
     { name: "Burgundy sequins", who: "anya", pieces: [
       { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c },
-      { kind: "glb", src: "assets/clothes/burgundy_heels.glb", part: "shoes", color: 0x7a1424 }] },
+      { kind: "glb", src: "assets/clothes/red_laceup_heels.glb", part: "shoes", color: 0xc01020 }] },     // open lace-ups, the straps wrapped up her calves
+    { name: "Burgundy sequins (pumps)", who: "anya", pieces: [
+      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c },
+      { kind: "glb", src: "assets/clothes/burgundy_heels.glb", part: "shoes", color: 0x7a1424, lenK: 1.3, toeBox: true }] },   // closed pointed pumps
     { name: "Swim (coral)", who: "anya", pieces: [
       { kind: "bikiniTop", color: 0xf07a5f, fabric: "lycra" },
       { kind: "bikiniBottom", color: 0xf07a5f, fabric: "lycra" }] }
@@ -490,7 +493,7 @@ LVS.Wardrobe = (function () {
     "  gCol = col; gH = h; gRough = rough; }"
   ].join("\n");
 
-  var VERT_PARS_BODY = "attribute float aHide;\nvarying float vHide;\n";
+  var VERT_PARS_BODY = "attribute float aHide;\nvarying float vHide;\nattribute float aNail;\nvarying float vNail;\n";
 
   function garmentMaterial(pc, j, mp) {
     var fab = FAB[pc.fabric] !== undefined ? FAB[pc.fabric] : 0;
@@ -552,12 +555,75 @@ LVS.Wardrobe = (function () {
       var prev = m.onBeforeCompile;
       m.onBeforeCompile = function (sh, r) {
         if (prev) prev(sh, r);
-        sh.vertexShader = VERT_PARS_BODY + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide;");
-        sh.fragmentShader = "varying float vHide;\n" + sh.fragmentShader.replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vHide > 0.5) discard;");
+        sh.vertexShader = VERT_PARS_BODY + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide; vNail = aNail;");
+        sh.fragmentShader = "varying float vHide;\nvarying float vNail;\n" + sh.fragmentShader
+          .replace("#include <clipping_planes_fragment>", "#include <clipping_planes_fragment>\nif (vHide > 0.5) discard;")
+          // nail polish: a glossy red where aNail is painted (a soft edge from the vertex blend)
+          .replace("#include <color_fragment>", "#include <color_fragment>\nfloat nailK = smoothstep(0.25, 0.6, vNail);\ndiffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.22, 0.003, 0.012), nailK);")
+          .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(roughnessFactor, 0.38, nailK);");
       };
-      m.customProgramCacheKey = function () { return "lvs-body-hide"; };
+      m.customProgramCacheKey = function () { return "lvs-body-hide-2"; };
       m.needsUpdate = true;
     });
+  }
+
+  /* Red nail polish on the toes and fingertips (a per-vertex mask, aNail):
+     the end bone of the toes / fingers / thumbs, the last few mm towards
+     the tip of each toe or finger (measured strip by strip across the
+     foot or hand, so short toes get their own tips), on the top side
+     (toes: facing up; fingers: the back of the hand). */
+  function paintNails(rig, body) {
+    body = body || bodyOf(rig);
+    if (!body || !body.skeleton) return;
+    var g = body.geometry, pos = g.attributes.position, n = pos.count, si = g.attributes.skinIndex.array, sw = g.attributes.skinWeight.array;
+    if (!g.attributes.normal) g.computeVertexNormals();
+    var nr = g.attributes.normal, P = pos.array, N = nr.array;
+    var M = new Float32Array(n), inv = body.skeleton.boneInverses;
+    var bp = function (b) { if (!inv[b]) return null; var m = inv[b].clone(); if (m.invert) m.invert(); else m.getInverse(inv[b]); return new THREE.Vector3().setFromMatrixPosition(m); };
+    var dom = new Int16Array(n).fill(-1);
+    for (var i = 0; i < n; i++) { var bw = 0.45, b = -1; for (var k = 0; k < 4; k++) if (sw[i * 4 + k] > bw) { bw = sw[i * 4 + k]; b = si[i * 4 + k]; } dom[i] = b; }
+    // one group of vertices: axis a (towards the tips), up u (the nail side), across c
+    var group = function (bones, a, u, nailLen, upMin) {
+      var c = new THREE.Vector3().crossVectors(a, u).normalize(), L = [];
+      for (var i = 0; i < n; i++) if (bones.indexOf(dom[i]) >= 0) L.push(i);
+      if (!L.length) return;
+      var SW = 0.004, tip = {}, key = function (i) { return Math.floor((P[i * 3] * c.x + P[i * 3 + 1] * c.y + P[i * 3 + 2] * c.z) / SW); };
+      var along = function (i) { return P[i * 3] * a.x + P[i * 3 + 1] * a.y + P[i * 3 + 2] * a.z; };
+      L.forEach(function (i) { var k = key(i), s = along(i); if (tip[k] === undefined || s > tip[k]) tip[k] = s; });
+      L.forEach(function (i) {
+        var k = key(i), t = Math.max(tip[k], tip[k - 1] === undefined ? -1e9 : tip[k - 1] - 0.002, tip[k + 1] === undefined ? -1e9 : tip[k + 1] - 0.002);
+        var s = along(i), up = N[i * 3] * u.x + N[i * 3 + 1] * u.y + N[i * 3 + 2] * u.z, fw = N[i * 3] * a.x + N[i * 3 + 1] * a.y + N[i * 3 + 2] * a.z;
+        if (s > t - nailLen && up > upMin && fw < 0.75) M[i] = 1;
+      });
+    };
+    // toes: forward is +z, the nails face up
+    [21, 22].forEach(function (b) { group([b], new THREE.Vector3(0, 0, 1), new THREE.Vector3(0, 1, 0), 0.009, 0.3); });
+    // fingers and thumbs: along the end joint, the nails on the back of the hand
+    [[13, 15, 16, 23, 24, 25, 1], [14, 17, 18, 26, 27, 28, -1]].forEach(function (h) {
+      var w = bp(h[0]), kn = bp(h[1]), th = bp(h[2]), f2 = bp(h[3]), f3 = bp(h[4]), t2 = bp(h[5]);
+      if (!w || !kn || !th || !f3) return;
+      var a = new THREE.Vector3().subVectors(kn, w).normalize();
+      var tu = new THREE.Vector3().subVectors(th, w); tu.addScaledVector(a, -tu.dot(a)).normalize();
+      var palm = h[6] > 0 ? new THREE.Vector3().crossVectors(a, tu) : new THREE.Vector3().crossVectors(tu, a);
+      var back = palm.normalize().negate();
+      // every finger chain under this hand (some rigs give each finger its own bones), thumb apart
+      var bones = body.skeleton.bones, hand = bones[h[0]], thumbs = [bones[h[2]], bones[h[5]]];
+      bones.forEach(function (e, ei) {
+        if (!e.parent || e.children.some(function (c) { return c.isBone; })) return;     // finger tips only
+        var up = e, inThumb = false, under = false;
+        while (up) { if (thumbs.indexOf(up) >= 0) inThumb = true; if (up === hand) { under = true; break; } up = up.parent; }
+        if (!under || inThumb || e === hand) return;
+        var pi = bones.indexOf(e.parent), pe = bp(ei), pp = bp(pi); if (!pe || !pp) return;
+        var da = new THREE.Vector3().subVectors(pe, pp); if (da.length() < 1e-4) return; da.normalize();
+        var db = back.clone().addScaledVector(da, -back.dot(da)).normalize();
+        group(pi === h[0] ? [ei] : [pi, ei], da, db, 0.007, 0.25);
+      });
+      if (t2) { var ta = new THREE.Vector3().subVectors(t2, th).normalize(); var tb = back.clone().addScaledVector(ta, -back.dot(ta)).normalize(); group([h[5]], ta, tb, 0.007, 0.1); }
+    });
+    g.setAttribute("aNail", new THREE.BufferAttribute(M, 1));
+    if (!g.attributes.aHide) g.setAttribute("aHide", new THREE.BufferAttribute(new Float32Array(n), 1));
+    patchBodyMaterial(body);
+    var cnt = 0; for (var q = 0; q < n; q++) cnt += M[q]; return cnt;
   }
 
   /* ------------------------------------------------------------- build */
@@ -794,5 +860,5 @@ LVS.Wardrobe = (function () {
     geo.attributes.aHide.needsUpdate = true;
   }
 
-  return { OUTFITS: OUTFITS, dress: dress, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
+  return { OUTFITS: OUTFITS, dress: dress, paintNails: paintNails, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
 })();
