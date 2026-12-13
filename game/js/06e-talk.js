@@ -677,6 +677,59 @@ LVS.Talk = (function () {
     return o;
   }
   function reply(text) { if (!convo) return; convo.text = text; say(convo.R, text, true); render(); }
+
+  /* ---- 🤖 an AI brain's conversation (js/06k-brain.js): you type or say
+     anything, they answer in character, in their own voice ---- */
+  function aiTurn(said) {
+    var c = convo; if (!c) return;
+    var R = c.R, B = LVS.Brain;
+    c.wait = true; c.you = said || ""; c.sugg = []; render();
+    B.audio();                                   // (unlocks sound on phones: this runs from a tap)
+    B.meet(R).then(function () {
+      if (!R.brain) throw new Error(B.lastError() || "no personality");
+      return B.chat(R, said);
+    }).then(function (o) {
+      if (convo !== c) return;
+      c.wait = false; c.text = o.say; c.sugg = o.replies; c.mood = o.mood;
+      aiVoice(R, o.say); render(); aiAction(c, o.action);
+    }).catch(function (e) {
+      if (convo !== c) return;
+      c.wait = false; c.ai = false; c.err = (e && e.message) || String(e);
+      reply(said ? howAreYou(R) : greeting(R));
+    });
+  }
+  function aiVoice(R, text) {
+    var est = Math.max(1.4, text.length * 0.062 + 0.5);
+    R.mouthUntil = now() + est;
+    if (voiceMode === "off") return;
+    LVS.Brain.speak(R, text).then(function (d) { R.mouthUntil = now() + d; }, function () { say(R, text, true); });
+  }
+  function aiAction(c, a) {
+    var R = c.R, after = null;
+    if (a === "leave") after = function () {};
+    if (a === "go_home") after = function () { try { P.begin(R, "tv", false); } catch (e) {} };
+    if (a === "fight") after = function () { if (LVS.Fight && LVS.Fight.provoke) LVS.Fight.provoke(R); };
+    if (a === "run_away") after = function () { if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R); };
+    if (!after) return;
+    c.after = after;
+    c.closing = now() + Math.min(4, c.text.length * 0.065 + 1.2);
+  }
+  function aiSend(text) {
+    text = String(text || "").trim().slice(0, 300);
+    if (!text || !convo || convo.wait || convo.closing) return;
+    if (LVS.Face && LVS.Face.speak && st.player && st.player.rig) LVS.Face.speak(st.player.rig, Math.max(0.9, text.length * 0.065));
+    aiTurn(text);
+  }
+  var recog = null;
+  function listen() {
+    var SR = window.SpeechRecognition || window.webkitSpeechRecognition; if (!SR || !convo) return;
+    try {
+      recog = new SR(); recog.lang = "en-IN"; recog.interimResults = false; recog.maxAlternatives = 1;
+      recog.onresult = function (ev) { var t = ev.results[0] && ev.results[0][0] && ev.results[0][0].transcript; if (t) aiSend(t); };
+      recog.onend = function () { recog = null; render(); };
+      recog.start(); render();
+    } catch (e) { recog = null; }
+  }
   function render() {
     if (!box) {
       box = document.createElement("div");
@@ -684,9 +737,19 @@ LVS.Talk = (function () {
       box.style.cssText = "position:fixed;left:50%;bottom:56px;transform:translateX(-50%);width:min(560px,94vw);z-index:2100;background:rgba(18,16,28,0.93);" +
         "color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:16px;padding:12px 14px;font:13px/1.4 system-ui;";
       document.body.appendChild(box);
-      box.addEventListener("click", function (e) { var b = e.target.closest("[data-o]"); if (b && convo) pickOpt(+b.dataset.o); });
+      box.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-o]"); if (b && convo) { pickOpt(+b.dataset.o); return; }
+        var a = e.target.closest("[data-ai]"); if (!a || !convo) return;
+        var k = a.dataset.ai;
+        if (k === "send") { var inp = box.querySelector("#talk-in"); aiSend(inp && inp.value); }
+        else if (k === "mic") listen();
+        else if (k === "bye") { LVS.Audio.click(); aiSend("Goodbye!"); convo.closing = now() + 4; }
+        else if (k === "s") aiSend(a.dataset.t);
+      });
+      box.addEventListener("keydown", function (e) { if (e.key === "Enter" && e.target.id === "talk-in") { e.preventDefault(); aiSend(e.target.value); } });
     }
     if (!convo) { box.style.display = "none"; return; }
+    if (convo.ai) { renderAI(); return; }
     var R = convo.R, opts = convo.opts = menu();
     var role = R.job ? R.job.kind : (R.role === "kid" ? (R.kind === "boy" ? "boy" : "girl") : (R.role === "elder" ? "grandparent" : "homemaker"));
     var h = '<div style="font:700 13px system-ui;color:#ffb3cf">' + esc(R.name) + ' <span style="font-weight:400;opacity:.65">· ' + role + ' · ' + esc(R.doing || "") + '</span></div>' +
@@ -698,7 +761,27 @@ LVS.Talk = (function () {
     box.innerHTML = h + '</div>';
     box.style.display = "block";
   }
-  function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+  function renderAI() {
+    var c = convo, R = c.R, b = R.brain;
+    var keepIn = box.querySelector("#talk-in"), typed = keepIn && document.activeElement === keepIn ? keepIn.value : "";
+    var bt = "background:rgba(255,255,255,.1);color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:12px;padding:5px 10px;font:12px system-ui;cursor:pointer";
+    var h = '<div style="font:700 13px system-ui;color:#ffb3cf">🤖 ' + esc(R.name) + ' <span style="font-weight:400;opacity:.65">· ' + esc(R.doing || "") +
+      (b && b.traits.length ? ' · ' + esc(b.traits.slice(0, 3).join(", ")) : '') + (c.mood ? ' · ' + esc(c.mood) : '') + '</span></div>' +
+      (c.you ? '<div style="opacity:.6;font-size:12px;margin-top:4px">You: “' + esc(c.you) + '”</div>' : '') +
+      '<div style="margin:6px 0 8px;font-size:14px">' + (c.wait ? '<span style="opacity:.7">' + (b ? "…" : "🤖 getting to know " + esc(R.first) + "…") + '</span>' : '“' + esc(c.text) + '”') + '</div>';
+    if (!c.closing) {
+      h += '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="talk-in" maxlength="300" autocomplete="off" placeholder="Say something to ' + esc(R.first) + '…" value="' + esc(typed) + '" style="flex:1;min-width:0;padding:7px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#24202f;color:#fff;font:13px system-ui"' + (c.wait ? " disabled" : "") + '>' +
+        ((window.SpeechRecognition || window.webkitSpeechRecognition) ? '<button type="button" data-ai="mic" style="' + bt + (recog ? ';background:#c0567a' : '') + '">🎤</button>' : '') +
+        '<button type="button" data-ai="send" style="' + bt + ';background:#5ce1ff;color:#111;border:none;font-weight:700">Send</button></div>' +
+        '<div style="display:flex;flex-wrap:wrap;gap:6px">' + (c.sugg || []).map(function (t) { return '<button type="button" data-ai="s" data-t="' + esc(t) + '" style="' + bt + '">' + esc(t) + '</button>'; }).join("") +
+        '<button type="button" data-ai="bye" style="' + bt + '">Goodbye.</button></div>';
+    }
+    box.innerHTML = h;
+    box.style.display = "block";
+    var inp = box.querySelector("#talk-in");
+    if (inp && typed) { inp.focus(); inp.setSelectionRange(typed.length, typed.length); }
+  }
   function pickOpt(i) {
     if (convo && convo.opts && convo.opts[i] && !convo.closing) {
       LVS.Audio.click();
@@ -712,12 +795,17 @@ LVS.Talk = (function () {
     R.talk = true; R.convo = null;
     convo = { R: R, text: "", cam: null, t0: now() };
     lines = lines.filter(function (l) { return l.R !== R; });
+    if (LVS.Brain && LVS.Brain.on()) { convo.ai = true; aiTurn(null); return; }      // 🤖 (js/06k-brain.js)
     reply(greeting(R));
   }
   function close() {
     if (!convo) return;
     convo.R.talk = false; convo.R.chatCD = now() + 8;
+    var after = convo.after;
     convo = null;
+    if (recog) try { recog.stop(); } catch (e) {}
+    if (LVS.Brain) LVS.Brain.stopVoice();
+    if (after) try { after(); } catch (e) {}
     if (window.speechSynthesis) try { speechSynthesis.cancel(); } catch (e) {}
     render();
   }

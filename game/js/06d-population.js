@@ -658,7 +658,8 @@ LVS.Population = (function () {
       if (within(h, 20.0, 20.6)) return "eat";
       return "tv";
     }
-    var wake = R.role === "elder" ? 5.5 : 6.0, bed = R.role === "elder" ? 21.5 : 22.5;
+    var B = LVS.Brain, sh = B && R.brain ? B.wakeShift(R) : 0;        // an AI brain's early bird or late riser (js/06k-brain.js)
+    var wake = (R.role === "elder" ? 5.5 : 6.0) + sh, bed = (R.role === "elder" ? 21.5 : 22.5) + sh;
     if (h < wake + j * 0.3 || h >= bed + j) return "sleep";
     if (cook && (within(h, 6.85, 7.7) || within(h, 19.2, 20.0) || (!R.job && within(h, 11.6, 12.7)))) return "cook";
     if (R.job) {
@@ -675,13 +676,13 @@ LVS.Population = (function () {
       if (h < 7.6) return "park";
       if (h < 12.6) return "tv";
       if (within(h, 13.3, 16.0)) return "nap";
-      if (within(h, 16.0, 18.3)) return R.seed % 3 ? "park" : "visit";
+      if (within(h, 16.0, 18.3)) return (B && R.brain && B.leisure(R, "evening")) || (R.seed % 3 ? "park" : "visit");
       return "tv";
     }
     if (h < 9.0) return "idle";
-    if (h < 11.5) return R.seed % 4 === 1 ? "visit" : "errand";
+    if (h < 11.5) return (B && R.brain && B.leisure(R, "morning")) || (R.seed % 4 === 1 ? "visit" : "errand");
     if (within(h, 13.3, 15.0)) return "nap";
-    if (within(h, 16.0, 18.0)) return R.seed % 2 ? "park" : "visit";
+    if (within(h, 16.0, 18.0)) return (B && R.brain && B.leisure(R, "evening")) || (R.seed % 2 ? "park" : "visit");
     return "tv";
   }
   var HOME_ACTS = { sleep: 1, nap: 1, bath: 1, wash: 1, cook: 1, eat: 1, tv: 1, study: 1, idle: 1 };

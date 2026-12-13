@@ -8,7 +8,7 @@
    comes rigged (Mixamo, Meshy ...) keeps its own skeleton, skin weights and
    animations. The load window lists its animations: pick which replace the
    game's Idle, Walk, Run, Jump and Emote; the rest become the character's
-   extra actions (🎬 Actions, next to Punch). A model without a skeleton is
+   extra actions (🎬 Actions, on the fight pad). A model without a skeleton is
    auto-rigged (fix it later in 🎛 Studios → Re-Rig). Loaded characters are
    kept on the device (IndexedDB) and come back on the next visit.
 
@@ -314,6 +314,11 @@ LVS.Cast = (function () {
     LVS.Main.playerChanged();
     renderPanel();
     if (!quiet) story(R);
+    // 🤖 with an AI brain: who they are and what they mean to do today
+    if (LVS.Brain && LVS.Brain.on()) LVS.Brain.meet(R).then(function (pl) {
+      if (p.resident !== R || !R.brain) return;
+      toast("🤖 " + R.first + ": " + R.brain.traits.slice(0, 3).join(", ") + (pl && pl.intention ? ". Today: " + pl.intention : ""), 6000);
+    });
     goalT = 0;
     return true;
   }
@@ -346,15 +351,42 @@ LVS.Cast = (function () {
     if (watchEl) watchEl.style.display = "none";
   }
   function residentById(id) { var P = LVS.Population; return P ? P.all().filter(function (R) { return R.id === id; })[0] : null; }
+  // the resident you play takes on whatever body they have now
+  function syncPlayedBody(R) {
+    var p = st.player, P = POP(); if (!P || p.resident !== R) return;
+    if (R.body) KEYS.forEach(function (k) { p[k] = R.body[k]; });
+    else {
+      var K = P.kindOf(R.kind);
+      p.customSrc = null; p.rig = R.rig; p.root = R.root; p.joints = K.joints;
+      p.extraBones = []; p.coreImpact = {}; p.coreEdits = {}; p.restPose = K.restPose || {}; p.flipped = false;
+    }
+    p.root.visible = true; p.root.position.set(p.x, p.y, p.z); p.root.rotation.set(0, p.yaw, 0);
+    p.humanRig = null; R.playClips = null;
+    LVS.Main.playerChanged();
+  }
+  /* Swap from the picker: any 3D character. The one you play: you go on
+     as the resident, in that body. One living in another resident: it
+     moves over. */
+  function swapFromPicker(R, id) {
+    var p = st.player, rec = recs[id]; if (!R || !rec) return false;
+    if (rec.inResident === R) return true;
+    if (id === active && !p.resident) {
+      if (!playResident(R, true)) return false;
+      return swap(R, id);
+    }
+    if (rec.inResident) unswap(rec.inResident, true);
+    return swap(R, id);
+  }
   function swap(R, id, restoring) {
     var rec = recs[id], P = LVS.Population;
-    if (!R || !rec || !P || R.played) return false;
+    if (!R || !rec || !P) return false;
     if (!rec.ped || rec.ped.off || !rec.ped.cust) { toast(rec.name + " isn't free right now"); return false; }
     if (R.bodyOf) unswap(R, true);
     var snap = rec.ped.cust;
     rec.ped.off = true; rec.ped.cust = null; rec.ped.mesh = null;
     rec.inResident = R; R.bodyOf = id;
     P.setBody(R, snap);
+    syncPlayedBody(R);
     if (restoring) return true;
     saveSwaps(); renderPanel();
     toast(R.first + " now lives in " + rec.name + "'s body", 2000);
@@ -362,10 +394,11 @@ LVS.Cast = (function () {
   }
   function unswap(R, quiet) {
     var P = LVS.Population;
-    if (!R || !R.bodyOf || !P || R.played) return false;
+    if (!R || !R.bodyOf || !P) return false;
     var snap = P.restoreBody(R), rec = recs[R.bodyOf];
     R.bodyOf = null;
     if (rec) { rec.inResident = null; makePed(rec, snap, R.x + 0.8, R.z, R.yaw); }
+    syncPlayedBody(R);
     if (!quiet) { saveSwaps(); renderPanel(); toast(R.first + " has their own body back"); }
     return true;
   }
@@ -603,6 +636,7 @@ LVS.Cast = (function () {
         LVS.NativeAnim.SLOTS.forEach(function (sl) { ls.map[sl[0]] = g[sl[0]] || ""; });
         ls.joints = LVS.NativeAnim.joints(na, false);
       }
+      ls.pad = LVS.FightPad ? LVS.FightPad.guess(na ? na.clips : []) : null;     // 🎮 A B X Y
       renderPanel();
     }).catch(function (e) {
       if (loadState !== ls) return;
@@ -619,6 +653,7 @@ LVS.Cast = (function () {
     if (h) ls.height = Math.max(0.5, Math.min(2.4, parseFloat(h.value) || 1.7));
     if (b) ls.bare = b.checked;
     readClipForm(ls.map);
+    if (ls.pad && LVS.FightPad) LVS.FightPad.read(panel, ls.pad);
   }
   function readClipForm(map) {
     if (!panel || !map) return;
@@ -630,6 +665,7 @@ LVS.Cast = (function () {
     ls.stage = "adding"; renderPanel();
     addLoaded(ls.src, { name: ls.name, height: ls.height, bare: ls.bare, clipMap: ls.src.userData.nativeAnim ? ls.map : null, buf: ls.buf, fileName: ls.fileName })
       .then(function (rec) {
+        if (ls.pad && LVS.FightPad) LVS.FightPad.save(rec.id, ls.pad);
         ls.done = true; loadState = null;
         toast(rec.name + " is in the city", 2000);
         if (andPlay) { playAs(rec.id); if (panel) panel.style.display = "none"; }
@@ -643,7 +679,7 @@ LVS.Cast = (function () {
   // the slot selectors: Idle, Walk, Run, Jump, Emote -> one of the model's clips or the game's own
   function clipTable(na, map) {
     var h = '<div style="margin:6px 0 2px;font-weight:700">🎞 Animations (' + na.clips.length + ')</div>' +
-      '<div style="opacity:.7;font-size:11px;margin-bottom:4px">Pick which of the model\'s animations replace the game\'s own. The rest become extra actions (🎬 next to Punch).</div>';
+      '<div style="opacity:.7;font-size:11px;margin-bottom:4px">Pick which of the model\'s animations replace the game\'s own. The rest become extra actions (🎬 on the fight pad); any of them can also go on a fight button below.</div>';
     LVS.NativeAnim.SLOTS.forEach(function (sl) {
       h += '<label style="display:flex;align-items:center;gap:6px;margin:3px 0"><span style="width:62px">' + SLOT_ICON[sl[0]] + ' ' + sl[1] + '</span>' +
         '<select data-slot="' + sl[0] + '" style="flex:1;min-width:0;padding:5px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:12px system-ui">' +
@@ -673,6 +709,7 @@ LVS.Cast = (function () {
       '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0">Height <input id="ld-h" type="number" min="0.5" max="2.4" step="0.01" value="' + ls.height.toFixed(2) + '" style="width:72px;padding:4px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff"> m</label>' +
       '<label style="display:flex;align-items:center;gap:6px;font-size:12px;margin:3px 0"><input id="ld-bare" type="checkbox"' + (ls.bare ? " checked" : "") + '> Bare body: the wardrobe dresses them</label>';
     if (na && na.clips.length) h += clipTable(na, ls.map);
+    if (ls.pad && LVS.FightPad) h += LVS.FightPad.table(na ? na.clips : [], ls.pad);
     h += '<div style="display:flex;gap:6px;margin-top:10px">' + bigBtn("ld-add", "Add to the city", "#5ce1ff", "#111") + bigBtn("ld-play", "Add & play", "linear-gradient(90deg,#ff3e8a,#ff8a3d)") + '</div>';
     return h;
   }
@@ -687,19 +724,21 @@ LVS.Cast = (function () {
       '<button type="button" data-c="an-close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>';
     if (!na || !na.clips.length) return h + '<div style="opacity:.8">This character has no animations of its own.</div>';
     var map = animFor && animMap ? animMap : (animMap = Object.assign({}, na.clipMap || LVS.NativeAnim.guess(na)));
-    return h + clipTable(na, map) + '<div style="display:flex;gap:6px;margin-top:10px">' + bigBtn("an-save", "Save", "#5ce1ff", "#111") + '</div>';
+    if (!animPad && LVS.FightPad) animPad = LVS.FightPad.mapFor(id, na.clips);
+    return h + clipTable(na, map) + (animPad ? LVS.FightPad.table(na.clips, animPad) : '') + '<div style="display:flex;gap:6px;margin-top:10px">' + bigBtn("an-save", "Save", "#5ce1ff", "#111") + '</div>';
   }
-  var animMap = null;
+  var animMap = null, animPad = null;
   function saveAnims() {
     var id = animFor, src = srcOf(id), na = src && src.userData.nativeAnim;
     if (!na) return;
     readClipForm(animMap);
+    if (animPad && LVS.FightPad) { LVS.FightPad.save(id, LVS.FightPad.read(panel, animPad)); LVS.FightPad.sync(); }
     na.clipMap = Object.assign({}, animMap);
     setClipMap(id, na.clipMap);
     LVS.NativeAnim.remap(rigOf(id));
     if (LVS.Actions) LVS.Actions.refresh();
-    animFor = null; animMap = null;
-    toast("Animations saved");
+    animFor = null; animMap = null; animPad = null;
+    toast("Animations and fight buttons saved");
     renderPanel();
   }
 
@@ -719,12 +758,14 @@ LVS.Cast = (function () {
       ["pointerdown", "touchstart", "wheel", "scroll"].forEach(function (ev) { panel.addEventListener(ev, function () { touchedAt = Date.now(); }, { passive: true }); });
       panel.addEventListener("change", function (e) {
         if (e.target.matches("select[data-slot]")) { if (loadState) readLoadForm(); else if (animMap) readClipForm(animMap); renderPanel(true); }
+        if (e.target.matches("select[data-pad-slot]") && LVS.FightPad) { if (loadState && loadState.pad) LVS.FightPad.read(panel, loadState.pad); else if (animPad) LVS.FightPad.read(panel, animPad); }
       });
     }
     panel.style.display = "block";
     if (!panelTimer) panelTimer = setInterval(function () {
       if (!panel || panel.style.display === "none") { clearInterval(panelTimer); panelTimer = 0; return; }
-      if (!loadState && !animFor && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
+      var typing = document.activeElement && panel.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+      if (!loadState && !animFor && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
     }, 1000);
   }
   var panelTimer = 0, touchedAt = 0, lastHtml = "";
@@ -748,21 +789,26 @@ LVS.Cast = (function () {
     if (c === "ld-cancel") { cancelLoad(); return; }
     if (c === "ld-add") { finishLoad(false); return; }
     if (c === "ld-play") { finishLoad(true); return; }
-    if (c === "an-close") { animFor = null; animMap = null; renderPanel(); return; }
+    if (c === "an-close") { animFor = null; animMap = null; animPad = null; renderPanel(); return; }
     if (c === "an-save") { saveAnims(); return; }
-    if (c === "anims") { animFor = b.dataset.id; animMap = null; renderPanel(); return; }
+    if (c === "anims") { animFor = b.dataset.id; animMap = null; animPad = null; renderPanel(); return; }
     if (c === "retry") { var dd = DEFS.filter(function (x) { return x.id === b.dataset.id; })[0]; if (dd) tryLoad(dd); return; }
     if (c === "rm") { if (confirm("Remove " + recs[b.dataset.id].name + " from the city?")) removeCharacter(b.dataset.id); return; }
     if (c === "play") { if (playAs(b.dataset.id)) panel.style.display = "none"; return; }
     if (c === "speed" && P) { P.clock.speed = +b.dataset.v; renderPanel(); return; }
     if (c === "voices" && LVS.Talk) { LVS.Talk.cycleVoices(); renderPanel(); return; }
     var R = b.dataset.r ? residentById(b.dataset.r) : null;
-    if (c === "res") { openRes = openRes === b.dataset.r ? null : b.dataset.r; swapPick = false; renderPanel(); return; }
+    if (/^ai-/.test(c) && LVS.Brain && LVS.Brain.onClick(c, R, panel, function () { renderPanel(); })) return;   // 🤖 (js/06k-brain.js)
+    if (c === "res") {
+      openRes = openRes === b.dataset.r ? null : b.dataset.r; swapPick = false; renderPanel();
+      if (openRes && R && LVS.Brain && R.brain) LVS.Brain.meet(R).then(function () { renderPanel(); });   // today's plan
+      return;
+    }
     if (!R) return;
-    if (c === "watch") { watch(R); return; }
+    if (c === "watch") { watch(R); if (LVS.Brain) LVS.Brain.meet(R); return; }
     if (c === "rplay") { if (playResident(R)) panel.style.display = "none"; return; }
     if (c === "swap") { swapPick = !swapPick; renderPanel(); return; }
-    if (c === "swapto") { swap(R, b.dataset.id); swapPick = false; return; }
+    if (c === "swapto") { swapFromPicker(R, b.dataset.id); swapPick = false; renderPanel(); return; }
     if (c === "unswap") { unswap(R); return; }
     if (c === "unown") { forgetOwn(R); return; }
   }
@@ -819,6 +865,7 @@ LVS.Cast = (function () {
       var fams = P.families(), res = P.all(), home = 0, work = 0, out = 0;
       res.forEach(function (R) { if (R.act === "work" && R.state === "stay") work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
       h += '<div style="opacity:.65;font-size:11px;margin-bottom:4px">They live by a daily routine. Tap someone to see what they\'re doing, then Watch, Play their day, or Swap their body for a 3D character\'s.</div>' +
+        (LVS.Brain ? LVS.Brain.settingsHtml(BTN) : '') +
         '<div style="margin-bottom:5px;font-size:12px">🕰 ' + P.clockText() + ' · Day ' + P.clock.day + ' ' + [1, 5, 20, 60].map(function (v) {
           return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:2px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;padding:1px 6px;color:#fff;font:11px system-ui;background:' + (P.clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
         }).join('') + '</div>' +
@@ -838,19 +885,27 @@ LVS.Cast = (function () {
           var d = Math.round(Math.hypot(R.x - p.x, R.z - p.z));
           h += '<div style="margin:2px 0 6px 22px;font-size:12px"><div style="opacity:.8;margin-bottom:4px">' + esc(R.name) + ' · ' + (R.role === "kid" ? "child" : R.role) +
             (R.job ? ' · ' + R.job.kind : '') + ' · ' + d + ' m away</div>';
-          if (R.played) h += '<div style="color:#5ce1ff">You are living ' + esc(R.first) + '\'s day.</div>';
-          else {
+          if (R.played) h += '<div style="color:#5ce1ff;margin-bottom:4px">You are living ' + esc(R.first) + '\'s day.</div>';
+          {
             h += '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
-              '<button type="button" data-c="watch" data-r="' + R.id + '" style="' + BTN + '">👁 Watch</button>' +
-              '<button type="button" data-c="rplay" data-r="' + R.id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)">🎮 Play</button>' +
+              (R.played ? '' : '<button type="button" data-c="watch" data-r="' + R.id + '" style="' + BTN + '">👁 Watch</button>' +
+              '<button type="button" data-c="rplay" data-r="' + R.id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)">🎮 Play</button>') +
               '<button type="button" data-c="swap" data-r="' + R.id + '" style="' + BTN + (swapPick ? 'background:rgba(201,167,255,.3);' : '') + '">🔁 Swap</button>' +
               (R.bodyOf ? '<button type="button" data-c="unswap" data-r="' + R.id + '" style="' + BTN + '">↩ Own body</button>' : '') +
-              (R.personal && !R.bodyOf ? '<button type="button" data-c="unown" data-r="' + R.id + '" style="' + BTN + '" title="Back to the shared body, rig and clothes">↺ Reset look</button>' : '') + '</div>';
+              (R.personal && !R.bodyOf && !R.played ? '<button type="button" data-c="unown" data-r="' + R.id + '" style="' + BTN + '" title="Back to the shared body, rig and clothes">↺ Reset look</button>' : '') + '</div>';
+            if (LVS.Brain) h += LVS.Brain.residentHtml(R, BTN);
             if (swapPick) {
-              var free = order.filter(function (id) { var r = recs[id]; return r && r.ped && !r.ped.off && r.ped.cust && !(id === active && !p.resident); });
+              // every 3D character: the one you play (you go on as the resident,
+              // in that body), ones in other residents (they move over)
+              var all = order.filter(function (id) { var r = recs[id]; return r && r.inResident !== R; });
               h += '<div style="margin-top:5px;font-size:11px;opacity:.8">Live ' + esc(R.first) + '\'s day in the body of:</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px">' +
-                (free.length ? free.map(function (id) { return '<button type="button" data-c="swapto" data-r="' + R.id + '" data-id="' + id + '" style="' + BTN + '">' + esc(recs[id].name) + '</button>'; }).join("")
-                  : '<span style="opacity:.7">No 3D character is free (the one you play can\'t be swapped).</span>') + '</div>';
+                (all.length ? all.map(function (id) {
+                  var r = recs[id], you = id === active && !p.resident, ready = you || r.inResident || (r.ped && !r.ped.off && r.ped.cust);
+                  var note = you ? " (you: become " + R.first + ")" : r.inResident ? " (now in " + r.inResident.first + ")" : ready ? "" : " (not in the city yet)";
+                  return '<button type="button" data-c="swapto" data-r="' + R.id + '" data-id="' + id + '" style="' + BTN + (ready ? "" : "opacity:.45;") + '"' + (ready ? "" : " disabled") + '>' +
+                    esc(r.name) + '<span style="opacity:.65;font-weight:400">' + esc(note) + '</span></button>';
+                }).join("")
+                  : '<span style="opacity:.7">No 3D character loaded yet: ➕ Load 3D above.</span>') + '</div>';
             }
           }
           h += '</div>';

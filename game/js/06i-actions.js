@@ -1,7 +1,7 @@
 /* MODULE 6i: 🎬 ACTIONS — the extra animations a loaded character came with.
    A rigged model (Mixamo, Meshy ...) often brings more clips than the game's
    Idle / Walk / Run / Jump / Emote: waving, agreeing, a dance, a pose. The
-   ones not picked for those (Cast → 🎞) are listed here, next to Punch (or
+   ones not picked for those (Cast → 🎞) are listed here, in the fight pad's corner (or
    press G on a keyboard). Tap one to play it; it plays on until you move,
    or tap it again. */
 LVS.Actions = (function () {
@@ -66,14 +66,21 @@ LVS.Actions = (function () {
     window.addEventListener("keydown", function (e) {
       if (e.code === "KeyG" && st.appMode === "game" && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) toggleMenu();
     });
-    // the button sits with Block and Punch (js/06f-fight.js makes that row)
+    // the button sits in the fight pad's top-left corner (js/06j-fightpad.js),
+    // or with Block and Punch without it
     var tries = 0, wait = setInterval(function () {
-      var punch = document.getElementById("btn-punch");
-      if (!punch && ++tries < 600) return;
+      var fp = document.getElementById("fight-pad"), punch = document.getElementById("btn-punch");
+      if (!fp && !punch && ++tries < 600) return;
       clearInterval(wait);
       btn = document.createElement("button");
       btn.id = "btn-actions"; btn.type = "button"; btn.className = "act-btn";
       btn.innerHTML = "<span>🎬</span><span>ACTIONS</span>";
+      if (fp) {
+        btn.className = "act-btn pad-mini"; btn.innerHTML = "🎬"; btn.title = "Actions (G)";
+        btn.style.left = "2px"; btn.style.top = "4px";
+        btn.addEventListener("pointerdown", function (e) { e.preventDefault(); toggleMenu(); });
+        fp.appendChild(btn); sync(); return;
+      }
       btn.style.display = "none";
       btn.addEventListener("pointerdown", function (e) { e.preventDefault(); toggleMenu(); });
       if (punch && punch.parentNode) punch.parentNode.insertBefore(btn, punch.parentNode.firstChild);

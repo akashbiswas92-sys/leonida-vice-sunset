@@ -736,12 +736,27 @@ painted on, so the eyes themselves don't look around.
 Hand-to-hand fights with the people of the city, with no weapons and no
 blood.
 
-**You:**
-- **Punch:** Q, or the 👊 PUNCH button. Pressing again within half a
-  second chains a combo: jab, cross, hook, then a kick. You turn to
-  face whoever is in front of you.
-- **Block:** hold C, or 🛡 BLOCK. Hits from the front do a fifth of the
-  damage, and you move slowly while guarding.
+**You — the 🎮 fight pad (`js/06j-fightpad.js`):** four round buttons laid
+out like a controller: **Y** on top, **X** left, **B** right, **A** at the
+bottom (keys Q = A, R = B, C = X, V = Y; a real gamepad's A B X Y work
+too). Each button does whatever you give it, per character (⚙ in the
+pad's corner, the load window, or 🎞 in the Cast panel):
+- the game's own moves: 👊 Punch combo (jab, cross, hook, then a kick on
+  repeated presses), Jab, Cross, Hook, 🦵 Kick, 🛡 Block (hold);
+- any of the character's own animations (a Mixamo "Punching", "Kick",
+  "Block"…): it plays, and the hit lands part-way through. One whose name
+  says block / guard is held like Block.
+- Defaults: A = Punch combo, B = Kick, X = Block, Y = Hook. A loaded
+  model's punch, kick and block clips are picked for you when their names
+  say so. Saved per character (`lvs-fightpad-<id>`).
+- **🔥 Combos:** a run of quick presses (each within 0.7 s of the last)
+  ends in a finishing move that hits 1.6× harder instead of the last
+  button's own move: A A Y → Hook, X B → Kick, B B A → Cross by default
+  (a model's spin / flying / special clip takes the first one). Add, change
+  or remove them in ⚙; any game move or the character's clip can finish.
+- You turn to face whoever is in front of you.
+- **Block:** hits from the front do a fifth of the damage, and you move
+  slowly while guarding.
 - **Health:** the bar under the minimap. It refills once nobody has hit
   you for six seconds, and the screen edges flash red when you're hit.
 - **Knocked out:** you wake up at City Hospital (₹100 bill). If the police
@@ -1074,7 +1089,7 @@ animation choices (`lvs-clipmap-<id>`), and come back on your next visit.
 The old "put your character in the city" (taking over a crowd member)
 is gone: loaded characters are their own people.
 
-**🎬 Actions** (next to Punch, key **G**): the extra clips of the
+**🎬 Actions** (the fight pad's top-left corner, key **G**): the extra clips of the
 character you play. Tap one to play it; it loops until you move.
 
 **🏘 City residents (below):** the residents of the district, by family,
@@ -1092,6 +1107,46 @@ button; the clock speed and 🔊 Voices are here too). Tap someone to open:
   character's rig, weights, skills and animations. The resident keeps
   their mind and routine; the character stops roaming meanwhile.
   **↩ Own body** gives the body back. Swaps are remembered (`lvs-swaps`).
+  The picker lists every 3D character: the one you play (you then go on
+  as the resident, in that body) and ones living in another resident
+  (they move over). The resident you're playing can be swapped too.
+
+### 🤖 AI brains (`js/06k-brain.js`, optional)
+
+With your own Gemini API key (from Google AI Studio), residents get a mind
+written by Google's Gemini models. Open **👥 Cast → 🏘 City residents →
+🤖 AI brains**, paste the key and Save. The key is kept only in this
+browser (`lvs-ai-key`) and only ever sent to Google's Gemini API
+(`generativelanguage.googleapis.com`); 🗑 removes it. Without a key the
+game works as before (scripted talk, the browser's voices).
+
+- **A profile per resident**, made when you first talk to them, watch or
+  play them, or tap **🤖 Give … a brain** in their Cast row: personality,
+  traits, how they speak, likes, dislikes, a dream, bravery, chattiness,
+  whether they're an early bird, and one of Gemini's voices to suit them.
+  **↻ New** makes another.
+- **Their day:** each game day they decide what they mean to do (an
+  intention, shown in the Cast list and when you play them) and how they
+  spend their free morning and evening (errands, visits, the park, home).
+  Their routine follows it, and their bravery decides whether they fight
+  back or run.
+- **Talking (T):** type anything (or 🎤 speak, where the browser can) or
+  tap one of the suggested replies. They answer in character, knowing the
+  time, what they're doing, where their family is, who you are (when you
+  play a resident: their husband, their daughter, a neighbour…) and what
+  you said before. An answer can come with an action: they walk off, go
+  home, start a fight, or run away.
+- **Voices:** their lines are spoken by Gemini's text-to-speech model in
+  their own voice (🔊 AI voices on/off), or by the browser's voices if that
+  fails. The usual 🔊 Voices setting still applies.
+- **Models:** text `gemini-flash-latest` (then `gemini-2.5-flash`,
+  `gemini-flash-lite-latest`), voice `gemini-3.8-flash-lite-tts` (then
+  `gemini-3.8-flash-tts`, `gemini-2.5-flash-preview-tts`). Under *Models*
+  you can name others; one that isn't available is skipped. 🧪 Test checks
+  the key. Each conversation turn and each spoken line is a request
+  billed to your key.
+- Kept per resident: `lvs-brain-<id>` (profile, today's plan, the last
+  exchanges and a few things they remember about you).
 
 **Studios, Outfit and Edit for residents.** Everyone of a kind (man,
 woman, boy, girl) shares one body mesh and one set of outfit meshes, so a

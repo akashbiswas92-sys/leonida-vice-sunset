@@ -4,6 +4,7 @@ LVS.Controls = (function () {
   function init(cb) {
     var st = LVS.State.state;
     window.addEventListener("keydown", function (e) {
+      if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;   // typing (a chat, a name) never moves you
       st.keys[e.code] = true;
       if (st.appMode !== "game") return;
       if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 6.4; st.player.onGround = false; LVS.Audio.jump(); }

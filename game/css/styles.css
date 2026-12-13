@@ -208,6 +208,13 @@
     body:not([data-mode="game"]) #people-panel, body:not([data-mode="game"]) #fashion-studio,
     body:not([data-mode="game"]) #fashion-stage, body:not([data-mode="game"]) #face-studio,
     body:not([data-mode="game"]) #watch-pill, body:not([data-mode="game"]) #goal-pill, body:not([data-mode="game"]) #actions-menu { display: none !important; }
+    body:not([data-mode="game"]) #pad-setup { display: none !important; }
+    /* 🎮 the fight pad: A B X Y in a diamond, like a controller (js/06j-fightpad.js) */
+    #fight-pad { position: relative; width: 150px; height: 150px; flex: none; }
+    #fight-pad .pad-btn { position: absolute; width: 48px; height: 48px; gap: 0; padding: 0; touch-action: none; }
+    #fight-pad .pad-btn b { font-size: 18px; line-height: 18px; }
+    #fight-pad .pad-btn span { font-size: 7.5px; font-weight: 800; max-width: 46px; overflow: hidden; white-space: nowrap; letter-spacing: -0.2px; }
+    #fight-pad .pad-mini { position: absolute; width: 36px; height: 36px; font-size: 16px; }
     /* Re-Rig, Rest Pose and MoCap live in the "🎛 Studios" menu now */
     #btn-rerig, #btn-restpose, #btn-mocap-hud { display: none !important; }
 

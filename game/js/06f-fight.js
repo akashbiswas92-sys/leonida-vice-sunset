@@ -1,9 +1,10 @@
 /* MODULE 6f: FIGHTING — hand-to-hand fights with the people of the city.
 
-   You:
-   - Q (or 👊 PUNCH) throws a combo: jab, cross, hook, then a kick if you
-     keep pressing. You turn to face whoever is in front of you.
-   - Hold C (or 🛡 BLOCK) to guard: hits from the front do a fifth of the
+   You (the 🎮 fight pad, js/06j-fightpad.js, sets which button does what):
+   - 👊 Punch combo: jab, cross, hook, then a kick if you keep pressing.
+     Single moves (jab, cross, hook, kick) and the character's own
+     animations work the same way. You turn to face whoever is in front.
+   - Hold 🛡 Block to guard: hits from the front do a fifth of the
      damage, and you move slowly.
    - A health bar sits under the minimap. It refills slowly once nobody has
      hit you for a few seconds.
@@ -155,11 +156,35 @@ LVS.Fight = (function () {
   function canAct() { var p = st.player; return st.appMode === "game" && !p.inVehicle && !me.down && p.onGround !== false; }
   function punch() {
     if (!canAct()) return;
-    if (me.move) { if (me.move.t > me.move.def.hitAt) me.queued = true; return; }
-    if (LVS.Talk && LVS.Talk._convo && LVS.Talk._convo()) LVS.Talk.close();
+    if (me.move) { if (me.move.t > me.move.def.hitAt) me.queued = "combo"; return; }
     var idx = now() - me.comboT < 0.55 ? (me.combo + 1) % MOVES.length : 0;
     me.combo = idx;
-    var def = MOVES[idx];
+    startMove(MOVES[idx]);
+  }
+  /* one move from the fight pad: "jab" … "kick", "combo", or "clip:<name>"
+     (one of the character's own animations: the hit lands part-way in) */
+  function moveDef(a) {
+    for (var i = 0; i < MOVES.length; i++) if (MOVES[i].name === a) return MOVES[i];
+    if (!/^clip:/.test(a)) return null;
+    var nm = a.slice(5), rig = st.player.rig, nv = rig && rig.native, c = null;
+    if (nv && nv.na) for (var k = 0; k < nv.na.clips.length; k++) if (nv.na.clips[k].name === nm) c = nv.na.clips[k];
+    if (!c) return null;
+    var kick = /kick/i.test(nm), heavy = /uppercut|hook|elbow|heavy|knee/i.test(nm), dur = Math.max(0.3, Math.min(3, c.duration));
+    return { name: "clip", clip: nm, dur: dur, hitAt: dur * 0.45, dmg: kick ? 20 : heavy ? 15 : 11, range: kick ? 1.45 : 1.25, push: kick ? 0.7 : 0 };
+  }
+  // opts.power: a 🔥 combo finisher (js/06j-fightpad.js) hits harder
+  function act(a, opts) {
+    if (!a || !canAct()) return;
+    if (a === "combo" && !(opts && opts.power)) { punch(); return; }
+    if (me.move) { if (me.move.t > me.move.def.hitAt) { me.queued = a; me.queuedOpts = opts || null; } return; }
+    var def = moveDef(a === "combo" ? "hook" : a); if (def) startMove(def, opts);
+  }
+  function startMove(def, opts) {
+    if (opts && opts.power) {
+      def = Object.assign({}, def, { dmg: Math.round(def.dmg * opts.power), push: (def.push || 0.25) * 1.5, range: def.range + 0.15 });
+      if (window.showToast) window.showToast("🔥 " + (opts.label || "Combo!"), 1100);
+    }
+    if (LVS.Talk && LVS.Talk._convo && LVS.Talk._convo()) LVS.Talk.close();
     me.move = { def: def, t: 0, hit: false };
     me.lastAct = now();
     // turn to the nearest person in front of you
@@ -235,7 +260,10 @@ LVS.Fight = (function () {
   }
 
   /* ================= residents ================= */
-  function brave(R) { return rngF(R.seed * 7.31) + (R.kind === "man" ? 0.3 : 0) + (R.job && R.job.kind === "police" ? 1 : 0); }
+  function brave(R) {
+    var ai = LVS.Brain && R.brain ? LVS.Brain.bravery(R) : null;      // an AI brain's own courage (js/06k-brain.js)
+    if (ai !== null) return ai + (R.job && R.job.kind === "police" ? 1 : 0);
+    return rngF(R.seed * 7.31) + (R.kind === "man" ? 0.3 : 0) + (R.job && R.job.kind === "police" ? 1 : 0); }
   function maxHp(R) { return R.job && R.job.kind === "police" ? 90 : (R.role === "elder" ? 35 : (R.kind === "man" ? 60 : 45)); }
   function take(R, mode, extra) {
     if (R.ctl) { R.ctl.mode = mode; return R.ctl; }
@@ -416,8 +444,8 @@ LVS.Fight = (function () {
     overlay.style.cssText = "position:fixed;inset:0;z-index:2400;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,0.0);transition:background .6s;pointer-events:none;";
     overlay.innerHTML = '<div style="background:rgba(18,16,28,0.92);color:#fff;border-radius:16px;padding:14px 18px;font:600 15px system-ui;max-width:86vw;text-align:center"></div>';
     document.body.appendChild(overlay);
-    // touch buttons
-    var pad = document.querySelector("#touch-controls .pad-right");
+    // touch buttons: the 🎮 fight pad (js/06j-fightpad.js); this row only without it
+    var pad = !LVS.FightPad && document.querySelector("#touch-controls .pad-right");
     if (pad) {
       var row = document.createElement("div"); row.className = "pad-row";
       row.innerHTML = '<button id="btn-block" class="act-btn" type="button"><span>🛡</span><span>BLOCK</span></button>' +
@@ -465,12 +493,13 @@ LVS.Fight = (function () {
   function update(dt) {
     if (!st || !P) return;
     buildHud();
+    if (LVS.FightPad) LVS.FightPad.poll();    // a real gamepad's A B X Y
     var p = st.player;
     // your move
     if (me.move) {
       me.move.t += dt;
       if (!me.move.hit && me.move.t >= me.move.def.hitAt) { me.move.hit = true; landPlayerHit(me.move.def); me.comboT = now(); }
-      if (me.move.t >= me.move.def.dur) { me.move = null; if (me.queued) { me.queued = false; punch(); } }
+      if (me.move.t >= me.move.def.dur) { me.move = null; if (me.queued) { var q = me.queued, qo = me.queuedOpts; me.queued = false; me.queuedOpts = null; if (q === "combo" && !qo) punch(); else act(q, qo); } }
     }
     if (me.hitT > 0) me.hitT -= dt;
     if (me.down) {
@@ -515,8 +544,18 @@ LVS.Fight = (function () {
     if (!forArms) lastMode = mode;
     if (me.down) return { t: me.downT, clips: CLIP.down };
     if (me.hitT > 0) return { t: 0.42 - me.hitT, clips: CLIP.hit };
-    if (me.move) { var d = me.move.def; return { t: me.move.t, clips: CLIP[d.name], arms: armsFor(d.name, me.move.t, d.dur, d.hitAt) }; }
-    if (st.blocking && mode !== "jump") return { t: now(), clips: CLIP.block, arms: armsFor("block", 0, 1, 1) };
+    if (me.move) {
+      var d = me.move.def;
+      if (d.clip) return { t: me.move.t, native: d.clip };          // the character's own animation
+      return { t: me.move.t, clips: CLIP[d.name], arms: armsFor(d.name, me.move.t, d.dur, d.hitAt) };
+    }
+    if (st.blocking && mode !== "jump") {
+      if (st.blockClip) {                                              // its own block: up to its middle, then held
+        var bc = moveDef("clip:" + st.blockClip);
+        if (bc) return { t: Math.min(now() - (st.blockT0 || 0), bc.dur * 0.5), native: st.blockClip };
+      }
+      return { t: now(), clips: CLIP.block, arms: armsFor("block", 0, 1, 1) };
+    }
     var engaged = now() - me.lastAct < 2.5 || fighters.some(function (R) { return R.ctl && R.ctl.mode === "fight" && Math.hypot(R.x - st.player.x, R.z - st.player.z) < 4; });
     if (engaged && (mode === "idle" || (forArms && lastMode === "idle"))) return { t: now(), clips: CLIP.guard, arms: armsFor("guard", 0, 1, 1) };
     return null;
@@ -531,12 +570,16 @@ LVS.Fight = (function () {
     buildHud();
     window.addEventListener("keydown", function (e) {
       if (!st || st.appMode !== "game" || (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) return;
+      if (LVS.FightPad) return;                 // the pad has the keys (Q R C V)
       if (e.code === "KeyQ" && !e.repeat) punch();
       if (e.code === "KeyC") st.blocking = true;
     });
-    window.addEventListener("keyup", function (e) { if (e.code === "KeyC") st.blocking = false; });
+    window.addEventListener("keyup", function (e) { if (!LVS.FightPad && e.code === "KeyC") st.blocking = false; });
   }
 
-  return { init: init, update: update, punch: punch, playerAnim: playerAnim,
+  // an AI brain decided to start a fight (js/06k-brain.js)
+  function provoke(R) { if (!R || R.role === "kid" || R.ctl) return; take(R, "fight"); }
+  function flee(R) { if (!R || R.ctl) return; take(R, "flee"); }
+  return { init: init, update: update, punch: punch, act: act, playerAnim: playerAnim, provoke: provoke, flee: flee,
     _me: me, _fighters: function () { return fighters; }, _hitResident: hitResident, _hurtPlayer: hurtPlayer };
 })();

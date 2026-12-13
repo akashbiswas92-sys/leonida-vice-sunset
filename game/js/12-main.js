@@ -564,7 +564,9 @@ LVS.Main = (function () {
       var moving = mode !== "idle";
       var ac = !fa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
       var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
-      if (fa) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
+      if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
+      else if (fa && fa.clips) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
+      else if (fa) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
       else if (ac && LVS.Animator.playNative(p.rig, ac.name, ac.t, p.restPose)) { /* played */ }
       else if (rp && rp.clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, rp.clips);
       else LVS.Animator.update(p.rig, mode, mode === "jump" ? p.airT : st.elapsed, p.restPose, st.mocapClips);
@@ -647,6 +649,8 @@ LVS.Main = (function () {
     // takes priority over both once it finishes rigging
     loadDefaultHero();
     if (LVS.Cast) LVS.Cast.start(st);    // the 3D characters you can be, and the residents (js/06c-cast.js)
+    if (LVS.FightPad) LVS.FightPad.init(st); // 🎮 A B X Y fight buttons (js/06j-fightpad.js)
+    if (LVS.Brain) LVS.Brain.init(st);       // 🤖 Gemini personalities for the residents (optional, your own key)
     if (LVS.Actions) LVS.Actions.init(st);   // a loaded character's extra animations
     if (LVS.Population) LVS.Population.init(st); // the families living in the city district
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
