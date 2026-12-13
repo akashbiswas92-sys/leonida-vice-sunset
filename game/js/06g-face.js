@@ -1075,7 +1075,7 @@ LVS.Face = (function () {
     });
   }
   /* ---------- the tongue: it can come out ----------
-     A soft tube from the back of the mouth to a rounded tip, bent along a
+     A soft tube from the back of the mouth to a pointed tip, bent along a
      curve through the lips' opening to wherever the tip is wanted: out,
      up over the upper lip (licking), down, or to one side. Its shape is
      worked out again only while it moves. */
@@ -1208,9 +1208,10 @@ LVS.Face = (function () {
       Sd.copy(X).addScaledVector(Tn, -X.dot(Tn)).normalize();
       Nr.crossVectors(Tn, Sd).normalize();
       if (roll) { var ra = roll * Math.min(1, t * 1.6), cr = Math.cos(ra), sr = Math.sin(ra), sx = Sd.clone(); Sd.multiplyScalar(cr).addScaledVector(Nr, sr); Nr.multiplyScalar(cr).addScaledVector(sx, -sr); }   // tilted to one side
-      // a broad blade with a wide, rounded tip
-      var e = t < 0.8 ? 0 : (t - 0.8) / 0.2, prof = Math.pow(Math.max(0, 1 - Math.pow(e, 2.6)), 1 / 2.6);
-      var hw = hwB * (1 - 0.3 * up * t) * (0.86 + 0.14 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * prof, th = thB * (1.2 - 0.55 * t) * (1 + 0.7 * up * t) * Math.sqrt(prof);     // licking, the tip bunches up thicker
+      // a real tongue's outline: broad at the back, tapering over its front half to a pointed tip
+      // (a narrow rounded point, not a square end); thinner toward the tip
+      var e = t < 0.42 ? 0 : (t - 0.42) / 0.58, prof = Math.pow(Math.max(0, 1 - Math.pow(e, 1.7)), 0.62), profT = Math.pow(Math.max(0, 1 - Math.pow(e, 3)), 0.4);
+      var hw = hwB * 1.06 * (1 - 0.3 * up * t) * (0.86 + 0.14 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * prof, th = thB * (1.2 - 0.6 * t) * (1 + 0.7 * up * t) * profT;     // licking, the tip bunches up thicker
       for (var j = 0; j <= TC; j++) {
         var an = j / TC * Math.PI * 2, cs = Math.cos(an), sn = Math.sin(an);
         var cx = (cs < 0 ? -1 : 1) * Math.pow(Math.abs(cs), 0.6), sv = (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), 0.9);   // flat top and bottom

@@ -560,7 +560,8 @@ round the head; drag up or down (or use the wheel) to zoom in or out.
   - Quick buttons: Wink, Pout, Kiss, Clear.
   - **👅 Tongue:** sliders for how far out it is, the tip down or up, and
     the tip left or right, plus buttons: Tongue out (the mouth wide open
-    and a broad tongue hanging over the lower lip towards the chin, its top
+    and a tongue, broad at the back and tapering to a pointed tip, hanging
+    over the lower lip towards the chin, its top
     towards you), Tip out (a short one over the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
     sweeps along the upper lip) and Lick lower lip. The jaw opens as far
     as the tongue needs.
