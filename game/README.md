@@ -910,7 +910,12 @@ stands in the game's own relaxed pose.
     waist and hips, and fuller figures keep their arms just clear of the
     body.
   - Models built in a wide A-stance (over about 9° per leg) are brought to
-    a natural stance.
+    a natural stance. Upright legs reach lower, so the hips are raised by
+    exactly what the soles sank (measured once per character), and her
+    bare feet and toes stand on the ground instead of in it.
+  - A character's own clips (e.g. Anya's walk) are grounded the same way:
+    once per clip, the hips are moved so her soles touch the ground at
+    their lowest point in the loop.
   - The bundled hero has hand-made weights, and her arm drop and stance are
     unchanged.
 

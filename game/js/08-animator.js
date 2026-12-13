@@ -243,7 +243,40 @@ LVS.Animator = (function () {
     });
   }
 
+  /* Feet on the ground after the A-stance fix below. Bringing a wide stance's
+     feet under the hips makes each leg reach lower (it was slanted, now it's
+     upright), so without this the soles and toes sink into the pavement or
+     the studio floor. Once per rig: stand it in the plain pose, find how far
+     the lowest points of the soles went below the ground, and raise the hips
+     by that much. */
+  var _sv = null;
+  function stanceLift(rig, restPose) {
+    if (!(rig.legSpreadL > 0.16 || rig.legSpreadR > 0.16)) return 0;   // the stance isn't touched
+    var body = LVS.Wardrobe && LVS.Wardrobe.bodyOf ? LVS.Wardrobe.bodyOf(rig) : null;
+    if (!body || !body.boneTransform || !rig.root || !rig.bones[0].parent) return 0;
+    var pos = body.geometry.attributes.position, n = pos.count, lo = Infinity, hi = -Infinity, i, y;
+    for (i = 0; i < n; i++) { y = pos.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
+    var cut = lo + (hi - lo) * 0.03, sole = [];          // the lowest 3% of the body: soles, heels, toes
+    for (i = 0; i < n; i++) if (pos.getY(i) < cut) sole.push(i);
+    if (!sole.length) return 0;
+    var step = Math.max(1, Math.floor(sole.length / 700));
+    var keepQ = rig.bones.map(function (b) { return b.quaternion.clone(); }), keepP = rig.bones[0].position.clone();
+    applyClipFrame(rig, {}, 0, "idle", restPose);         // the plain standing pose (its lift is 0 meanwhile)
+    rig.root.updateMatrixWorld(true);
+    if (!_sv) _sv = new THREE.Vector3();
+    var groundY = rig.root.matrixWorld.elements[13], low = Infinity;
+    for (i = 0; i < sole.length; i += step) {
+      body.boneTransform(sole[i], _sv).applyMatrix4(body.matrixWorld);
+      if (_sv.y - groundY < low) low = _sv.y - groundY;
+    }
+    rig.bones.forEach(function (b, k) { b.quaternion.copy(keepQ[k]); });
+    rig.bones[0].position.copy(keepP);
+    if (!isFinite(low) || low >= 0) return 0;             // only ever lift feet out of the ground
+    return Math.min(0.12, -low) / (rig.bones[0].parent.getWorldScale(_sv).y || 1);
+  }
+
   function applyClipFrame(rig, f, t, mode, restPose) {
+    if (rig._stanceLift === undefined) { rig._stanceLift = 0; rig._stanceLift = stanceLift(rig, restPose); }
     // bring the upper arms down to ~77° below horizontal, whatever the
     // model's bind pose (T-pose, A-pose): swinging an arm that still sticks
     // out sideways lifts it towards horizontal at the front of each stride
@@ -256,7 +289,9 @@ LVS.Animator = (function () {
     var dropL = targetDropL - clavL;
     var dropR = -targetDropR - clavR;
 
-    rig.bones[0].position.y = rig.hipsRestY + (f.hipsY || 0);
+    // seated poses place the hips on the seat themselves
+    var seated = (f.thLX || 0) < -1 && (f.thRX || 0) < -1;
+    rig.bones[0].position.y = rig.hipsRestY + (f.hipsY || 0) + (seated ? 0 : rig._stanceLift);
     if (rig.hipsRestX !== undefined) rig.bones[0].position.x = rig.hipsRestX + (f.hipsX || 0);
     applyRestAndDelta(rig, 0, 0, f.hipsYaw || 0, f.hipsRoll || 0, restPose);
     applyRestAndDelta(rig, 1, f.spineX || f.spineTiltX || 0, f.spineY || 0, f.spineTiltZ || 0, restPose);

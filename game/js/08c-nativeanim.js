@@ -171,6 +171,8 @@ LVS.NativeAnim = (function () {
     var nv = rig.native; if (!nv) return false;
     var clip = clipName ? nv.na.clips.filter(function (c) { return c.name === clipName; })[0] : nv.modes[mode];
     if (!clip) return false;
+    var lifts = nv.lift || (nv.lift = {});
+    if (lifts[clip.name] === undefined) { lifts[clip.name] = 0; lifts[clip.name] = groundLift(rig, clip); }
     var T = clip.duration, tt = ((t % T) + T) % T;
     sample(nv.na, clip, tt, nv.buf);
     var B = nv.na.bones, wq = nv.buf.wq, map = nv.map, tgt = nv.tgt, bones = rig.bones;
@@ -196,8 +198,48 @@ LVS.NativeAnim = (function () {
       var dx = (h[0] - (a[0] + (e[0] - a[0]) * f)), dz = (h[2] - (a[2] + (e[2] - a[2]) * f));
       var restY = nv.na.restHipsY !== undefined ? nv.na.restHipsY : a[1];
       bones[0].position.set(nv.hips0.x + dx * sx * 0.6, nv.hips0.y + (h[1] - restY), nv.hips0.z + dz * sx * 0.6);
-    }
+    } else bones[0].position.copy(nv.hips0);
+    bones[0].position.y += lifts[clip.name];
     return true;
+  }
+
+  /* Feet on the ground. A clip made for another body moves the hips by that
+     body's own measures, so her soles can end up under the floor (toes cut
+     off by the pavement) or floating. Once per clip: play the loop through,
+     find how low her soles go, and lift (or lower) the hips so that, at
+     their lowest, they touch the ground under her. */
+  var _gv = null;
+  function soleOf(body) {
+    var pos = body.geometry.attributes.position, n = pos.count, lo = Infinity, hi = -Infinity, i;
+    for (i = 0; i < n; i++) { var y = pos.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
+    var cut = lo + (hi - lo) * 0.03, out = [];       // the lowest 3% of her height: soles, heels and toes
+    for (i = 0; i < n; i++) if (pos.getY(i) < cut) out.push(i);
+    var step = Math.max(1, Math.floor(out.length / 700));
+    return out.filter(function (v, k) { return k % step === 0; });
+  }
+  function groundLift(rig, clip) {
+    var body = LVS.Wardrobe && LVS.Wardrobe.bodyOf ? LVS.Wardrobe.bodyOf(rig) : null;
+    if (!body || !body.boneTransform || !rig.root || !rig.bones[0] || !rig.bones[0].parent) return 0;
+    var nv = rig.native, sole = nv.sole || (nv.sole = soleOf(body));
+    if (!sole.length) return 0;
+    if (!_gv) _gv = new THREE.Vector3();
+    var keepQ = rig.bones.map(function (b) { return b.quaternion.clone(); }), keepP = rig.bones[0].position.clone();
+    var T = clip.duration || 1, N = 16, low = Infinity;
+    for (var s = 0; s < N; s++) {
+      apply(rig, null, T * s / N, clip.name);
+      rig.root.updateMatrixWorld(true);
+      var groundY = rig.root.matrixWorld.elements[13];     // the rig stands on the ground at its origin
+      for (var k = 0; k < sole.length; k++) {
+        body.boneTransform(sole[k], _gv).applyMatrix4(body.matrixWorld);
+        if (_gv.y - groundY < low) low = _gv.y - groundY;
+      }
+    }
+    rig.bones.forEach(function (b, i) { b.quaternion.copy(keepQ[i]); });
+    rig.bones[0].position.copy(keepP);
+    rig.root.updateMatrixWorld(true);
+    if (!isFinite(low)) return 0;
+    var sc = rig.bones[0].parent.getWorldScale(_gv).y || 1;
+    return Math.max(-0.12, Math.min(0.12, -low)) / sc;  // in the hips' own units
   }
 
   /* ---- the model's own joints and skin weights for the game rig ---- */
