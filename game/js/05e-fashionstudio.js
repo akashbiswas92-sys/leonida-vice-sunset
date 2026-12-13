@@ -142,7 +142,7 @@ LVS.FashionStudio = (function () {
       fill = (L.fill || []).filter(function (pc) { var s = slots(pc); return s.length && s.some(function (x) { return !covered[x]; }); });
     }
     // the studio's fitting base: a seamless base layer that stays on under everything
-    var base = world ? [] : BASE_LAYER.map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
+    var base = world || (L.bare && !items.length) ? [] : BASE_LAYER.map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
     return { name: "✨ Studio look" + (k && k !== "hero" ? " (" + k + ")" : ""), who: k && k !== "hero" ? k : undefined, studio: true, pieces: base.concat(clone(fill), items) };
   }
   function register(k, L) {
@@ -290,6 +290,12 @@ LVS.FashionStudio = (function () {
     } else look.items = look.items.filter(function (w) { return w.id !== it.id; });
     redress(true); render();
   }
+  // "None": nothing at all on her, not even the fitting base layer, and nothing of her old outfit covers her in the city
+  function isNone(L) { return !!(L && L.bare && !(L.items || []).length && !(L.fill || []).length); }
+  function wearNone() {
+    look.items = []; look.fill = []; look.fillName = null; look.bare = true; expanded = null;
+    redress(true); render();
+  }
   function wearOutfitItems(group) {
     look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; });
     expanded = null; redress(true); render();
@@ -380,8 +386,13 @@ LVS.FashionStudio = (function () {
     var r = rig(), cat = catalogue();
     // what she has on now
     body.appendChild(sub("👤 Wearing" + (pending ? " <span style='color:#ffb3cf;font-weight:400'>· fitting…</span>" : "")));
+    var none = isNone(look), nb = el("div", "margin:2px 0 4px");
+    nb.appendChild(button("🚫 None", none, wearNone, "Take everything off: nothing on her, in the studio and in the city once saved"));
+    body.appendChild(nb);
     var on = look.items.map(function (w) { for (var i = 0; i < cat.length; i++) if (cat[i].id === w.id) return cat[i]; return null; }).filter(Boolean);
-    if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", "Only the fitting base layer (seamless, always on under the clothes). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
+    if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", none
+      ? "Nothing on. <b>💾 Save look</b> to keep her like this in the city, or put clothes on from the list below."
+      : "Only the fitting base layer (seamless, always on under the clothes). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
     on.forEach(function (it) { itemRow(body, it, (/^(✨|⬆)/.test(it.group) ? "" : it.group + " · ") + it.name); });
     // everything she can put on
     body.appendChild(sub("👗 Clothes and shoes"));
@@ -468,7 +479,7 @@ LVS.FashionStudio = (function () {
     var foot = el("div", "margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px;");
     foot.appendChild(button("💾 Save look", false, save));
     foot.appendChild(button("Undo changes", false, function () { look = clone(saved) || startLook(); redress(true); liveCosmetics(); render(); }));
-    foot.appendChild(button("Take all off", false, function () { look.items = []; redress(true); render(); }));
+    foot.appendChild(button("Take all off", false, wearNone));
     panel.appendChild(foot);
     panel.scrollTop = sc;
   }
@@ -511,6 +522,13 @@ LVS.FashionStudio = (function () {
     var k = keyOf(r), L = clone(look);
     localStorage.setItem("lvs-look-" + k, JSON.stringify(L));
     saved = clone(L);
+    if (isNone(L)) {
+      if (LVS.Main.wearOutfit) LVS.Main.wearOutfit(null);
+      if (keep) keep.outfit = null;
+      redress(true);
+      toast("Look saved: None (nothing on)");
+      return;
+    }
     var o = register(k, L);
     if (LVS.Main.wearOutfit) LVS.Main.wearOutfit(o);
     if (keep) keep.outfit = o;
