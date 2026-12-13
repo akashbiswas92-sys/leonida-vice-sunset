@@ -698,6 +698,7 @@ LVS.Wardrobe = (function () {
       c.geometry.dispose(); c.material.dispose();
     });
     rig._cloth = [];
+    rig._outfit = null;      // she wears nothing now ("None"): nothing may put the last outfit back
     if (LVS.GlbCloth) LVS.GlbCloth.clear(rig);
     var body = rig.root ? bodyOf(rig) : null;
     if (body && body.geometry.attributes.aHide) {

@@ -494,6 +494,7 @@ LVS.FashionStudio = (function () {
   // the outfit she had on (not a studio look) covers whatever a look leaves bare in the city
   function fillOf(r, L) {
     var o = r._outfit;
+    if (o === null) return { name: null, pieces: [] };   // she chose "None": what a look leaves bare stays bare
     if (o && !o.studio && o.pieces && o.pieces.length) return { name: o.name, pieces: clone(o.pieces) };
     if (L && L.fill) return { name: L.fillName, pieces: L.fill };
     var src = st().player.customSrc, dn = src && src.userData.defaultOutfit, list = LVS.Wardrobe.OUTFITS;
