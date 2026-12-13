@@ -897,6 +897,58 @@ LVS.Wardrobe = (function () {
     addCloth(rig, body, g, garmentMaterial(pc, j, mp));
   }
 
+
+  /* The Fashion Studio's hand shaping of a piece (pc.xf), in her bind space:
+     w / d = width / depth (x), len = length down from its top (x), h = mm up
+     or down, tilt = degrees (+ swings the hem forward), inflate = mm out along
+     its own normals. Shoes: width per foot, length along the foot from the
+     heel, tilt about the heel. */
+  function hasXf(pc) {
+    var X = pc && pc.xf; if (!X) return false;
+    return (X.w || 1) !== 1 || (X.d || 1) !== 1 || (X.len || 1) !== 1 || !!X.h || !!X.tilt || !!X.inflate;
+  }
+  function shapePiece(body, meshes, pc, j) {
+    if (!hasXf(pc) || !meshes.length) return;
+    var X = pc.xf, w = X.w || 1, d = X.d || 1, L = X.len || 1, h = (X.h || 0) / 1000, inf = (X.inflate || 0) / 1000;
+    var an = (X.tilt || 0) * Math.PI / 180, ca = Math.cos(an), sa = Math.sin(an), shoes = pc.kind === "shoes" || pc.part === "shoes";
+    var cx = j ? j.hips[0] : 0, fr = {}, i, s;
+    // only the part a piece covers: shells are her whole surface, cut down by their triangles
+    var list = meshes.map(function (m) {
+      var f = m.userData.fit, g = m.geometry, nr = g.attributes.normal, a = f ? f.bind : g.attributes.position.array, use = null;
+      if (!f && g.index) { use = new Uint8Array(a.length / 3); var ix = g.index.array; for (var q = 0; q < ix.length; q++) use[ix[q]] = 1; }
+      return { m: m, a: a, n: !f && nr ? new Float32Array(nr.array) : null, fit: !!f, use: use };
+    });
+    var side = function (x) { return shoes ? (x >= cx ? 1 : -1) : 0; };
+    list.forEach(function (o) {
+      for (i = 0; i < o.a.length; i += 3) {
+        if (o.use && !o.use[i / 3]) continue;
+        s = side(o.a[i]); var F = fr[s] || (fr[s] = { x: 0, z: 0, k: 0, y0: 1e9, y1: -1e9, z0: 1e9 });
+        F.x += o.a[i]; F.z += o.a[i + 2]; F.k++; F.y0 = Math.min(F.y0, o.a[i + 1]); F.y1 = Math.max(F.y1, o.a[i + 1]); F.z0 = Math.min(F.z0, o.a[i + 2]);
+      }
+    });
+    for (s in fr) { fr[s].x /= fr[s].k; fr[s].z /= fr[s].k; if (!shoes) fr[s].x = cx; }
+    list.forEach(function (o) {
+      var A = o.a;
+      for (i = 0; i < A.length; i += 3) {
+        if (o.use && !o.use[i / 3]) continue;
+        var F = fr[side(A[i])], x = A[i], y = A[i + 1], z = A[i + 2], dy, dz;
+        if (inf && o.n) { x += o.n[i] * inf; y += o.n[i + 1] * inf; z += o.n[i + 2] * inf; }
+        if (shoes) {
+          x = F.x + (x - F.x) * w; z = F.z0 + (z - F.z0) * L;
+          dy = y - F.y0; dz = z - F.z0; y = F.y0 + dy * ca + dz * sa; z = F.z0 - dy * sa + dz * ca;
+        } else {
+          x = F.x + (x - F.x) * w; z = F.z + (z - F.z) * d; y = F.y1 - (F.y1 - y) * L;
+          dy = y - F.y1; dz = z - F.z; y = F.y1 + dy * ca + dz * sa; z = F.z - dy * sa + dz * ca;
+        }
+        A[i] = x; A[i + 1] = y + h; A[i + 2] = z;
+      }
+      if (!o.fit) {          // its own normals (a shell can share her body's normals: never write those)
+        var g = o.m.geometry; g.attributes.position.needsUpdate = true;
+        g.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(A.length), 3)); g.computeVertexNormals(); g.computeBoundingSphere();
+      }
+    });
+  }
+
   function dress(rig, j, outfit) {
     var body = bodyOf(rig);
     if (!body || !outfit) return;
@@ -918,14 +970,22 @@ LVS.Wardrobe = (function () {
       else if (pc.kind === "bikiniTop") { pc.fit = pc.fit || 0.0035; field = bikiniTopField(pc, j, mp); }
       else if (pc.kind === "bikiniBottom") { pc.fit = pc.fit || 0.0035; field = bikiniBottomField(pc, j, mp); }
       else if (pc.kind === "sash") { pc.fit = pc.fit || 0.016; field = sashField(pc, j, mp); }
-      if (field) shellPiece(rig, body, j, mp, pc, field, pc.kind === "shoes" && pc.style === "sandal" ? null : { arr: hide.arr });
+      // skin under a piece is hidden (no poke-through) unless the Fashion Studio reshapes it or lets it swing
+      var free = hasXf(pc) || (pc.phys && pc.phys.sim);
+      if (field) shellPiece(rig, body, j, mp, pc, field, (pc.kind === "shoes" && pc.style === "sandal") || free ? null : { arr: hide.arr });
       else if (pc.kind === "skirt") skirtPiece(rig, body, j, mp, pc);
       else if (pc.kind === "glb" && LVS.GlbCloth) { pc._pi = pi; LVS.GlbCloth.add(rig, body, j, mp, pc, hide.arr); }   // a garment or shoes from a 3D file (js/05d-glbcloth.js)
-      for (var c = n0; c < rig._cloth.length; c++) rig._cloth[c].userData.piece = pi;
+      for (var c = n0; c < rig._cloth.length; c++) { rig._cloth[c].userData.piece = pi; rig._cloth[c].userData.item = pc._item; }
+      if (pc.kind !== "glb") {
+        var made = rig._cloth.slice(n0);
+        shapePiece(body, made, pc, j);
+        if (pc.phys && pc.phys.sim && pc.kind !== "shoes" && LVS.GlbCloth && LVS.GlbCloth.simulate)
+          made.forEach(function (m) { if (m.isSkinnedMesh) LVS.GlbCloth.simulate(rig, body, m, pc); });
+      }
     });
     geo.attributes.aHide.needsUpdate = true;
     if (LVS.FashionStudio) LVS.FashionStudio.onDress(rig);   // her saved nails and makeup (js/05e-fashionstudio.js)
   }
 
-  return { OUTFITS: OUTFITS, dress: dress, paintNails: paintNails, setLook: setLook, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, mapBody: mapBody };
+  return { OUTFITS: OUTFITS, dress: dress, paintNails: paintNails, setLook: setLook, tintGarment: tintGarment, patchBodyMaterial: patchBodyMaterial, removeCloth: removeCloth, bodyOf: bodyOf, shapePiece: shapePiece, hasXf: hasXf, mapBody: mapBody };
 })();

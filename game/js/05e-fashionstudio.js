@@ -28,6 +28,9 @@ LVS.FashionStudio = (function () {
     { id: "b-pumps", name: "Pointed pumps (wine sequin)", kind: "shoes", src: "assets/clothes/burgundy_heels.glb", p: { lenK: 1.3, toeBox: true, tint: "#d8c0c4", sequins: 1 } },
     { id: "b-laceup", name: "Lace-up block heels (red)", kind: "shoes", src: "assets/clothes/red_laceup_heels.glb", p: {} }
   ];
+  var BASE_LAYER = [
+    { kind: "top", style: "bra", neck: "scoop", sleeve: -1, hem: 0.85, straps: 0.6, fit: 0.004, color: 0x9c9490, fabric: "lycra" },
+    { kind: "bottom", style: "plain", waist: 0.9, leg: 0.16, fit: 0.004, color: 0x9c9490, fabric: "lycra" }];
   var LIP_PRESETS = { "Natural": { lip: { color: "#b5545c", a: 0.45 }, blush: { color: "#e08a8a", a: 0.35 }, shadow: { color: "#9c7a6a", a: 0.3 }, liner: 0.3 },
     "Evening": { lip: { color: "#7a1426", a: 0.85 }, blush: { color: "#c86a6a", a: 0.45 }, shadow: { color: "#4a2a3a", a: 0.65 }, liner: 0.85 },
     "Bold red": { lip: { color: "#c0101c", a: 1 }, blush: { color: "#d97a7a", a: 0.3 }, shadow: { color: "#6a4a42", a: 0.35 }, liner: 1 },
@@ -64,15 +67,36 @@ LVS.FashionStudio = (function () {
     return files;
   }
   function saveFiles() { localStorage.setItem("lvs-fashion-items", JSON.stringify(files)); }
-  function catalogue() { return BUILTIN.concat(listFiles().map(function (f) { return { id: f.id, name: f.name, kind: f.kind, src: "idb:" + f.id, p: {}, mine: true }; })); }
+  // every piece of every outfit is its own item (her own wardrobe first), plus the 3D clothes and your uploads
+  var KIND_NAME = { top: "top", bottom: "bottom", skirt: "skirt", shoes: "shoes", bikiniTop: "bikini top", bikiniBottom: "bikini bottom", sash: "sash" };
+  function pieceName(pc) {
+    if (pc.kind === "glb") return pc.part === "shoes" ? "3D shoes" : pc.only ? "3D " + pc.only : "3D outfit";
+    var st0 = pc.style && pc.style !== "plain" ? pc.style + " " : "";
+    return st0 + (KIND_NAME[pc.kind] || pc.kind);
+  }
+  function outfitsFor(k) {
+    var all = LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.studio && o.pieces && o.pieces.length; });
+    return all.filter(function (o) { return o.who && o.who === k; }).concat(all.filter(function (o) { return !(o.who && o.who === k); }));
+  }
+  function catalogue(k) {
+    var c = BUILTIN.map(function (it) { return Object.assign({ group: "✨ 3D clothes" }, it); });
+    c = c.concat(listFiles().map(function (f) { return { id: f.id, name: f.name, kind: f.kind, src: "idb:" + f.id, p: {}, mine: true, group: "⬆ Your uploads" }; }));
+    outfitsFor(k === undefined ? keyOf(rig()) : k).forEach(function (o) {
+      o.pieces.forEach(function (pc, i) {
+        c.push({ id: "o:" + o.name + "#" + i, name: pieceName(pc), group: o.name, outfit: o, kind: pc.kind === "shoes" || pc.part === "shoes" ? "shoes" : "garment", piece: pc });
+      });
+    });
+    return c;
+  }
   function itemById(id) { var c = catalogue(); for (var i = 0; i < c.length; i++) if (c[i].id === id) return c[i]; return null; }
 
   /* ---------- whose look ---------- */
   function rig() { var p = st().player; return p && p.rig && !p.rig.isProcedural && p.joints ? p.rig : null; }
   function keyOf(r) { return r && (r._charId || (r === (st().player || {}).rig ? ((st().player.customSrc && st().player.customSrc.userData.charId) || "hero") : null)); }
-  function loadLook(k) { try { return JSON.parse(localStorage.getItem("lvs-look-" + k) || "null"); } catch (e) { return null; } }
+  function loadLook(k) { try { var L = JSON.parse(localStorage.getItem("lvs-look-" + k) || "null"); if (L && L.basePieces && !L.fill) { L.fill = L.basePieces; L.fillName = L.baseName; } if (L) { delete L.basePieces; delete L.baseName; } return L; } catch (e) { return null; } }
   function clone(o) { return JSON.parse(JSON.stringify(o === undefined ? null : o)); }
-  function blankLook() { return { items: [], nails: null, makeup: {}, basePieces: null, baseName: null }; }
+  function blankLook() { return { items: [], nails: null, makeup: {}, fill: null, fillName: null }; }
+  function hex(n) { return "#" + ("000000" + (n >>> 0).toString(16)).slice(-6); }
 
   /* ---------- an outfit from a look ---------- */
   // which parts of her a piece covers
@@ -83,30 +107,54 @@ LVS.FashionStudio = (function () {
     if (pc.kind === "shoes") return ["shoes"];
     return [];
   }
+  function isGlb(it) { return it.piece ? it.piece.kind === "glb" : true; }
+  // a worn item as a wardrobe piece, with your fixes (w.p): shape (xf), design, colour, fabric physics
   function itemPiece(it, w) {
-    var p = Object.assign({}, it.p, w.p || {}), pc = { kind: "glb", src: it.src, part: it.kind === "shoes" ? "shoes" : "garment", _item: it.id };
-    ["only", "lenK", "toeBox", "climb", "size", "ease", "loose", "dy", "len", "sequins"].forEach(function (k) { if (p[k] !== undefined && p[k] !== "" && p[k] !== "whole") pc[k] = p[k]; });
-    if (p.tint) pc.tint = parseInt(String(p.tint).replace("#", ""), 16);
-    if (p.sequins === false || p.sequins === 0) delete pc.sequins;
+    var p = (w && w.p) || {}, X = p.xf || {}, pc;
+    if (isGlb(it)) {
+      var q = Object.assign({}, it.p || {}, p);
+      pc = it.piece ? clone(it.piece) : { kind: "glb", src: it.src, part: it.kind === "shoes" ? "shoes" : "garment" };
+      ["only", "lenK", "toeBox", "climb", "size", "ease", "loose", "sequins"].forEach(function (k) { if (q[k] !== undefined && q[k] !== "") pc[k] = q[k]; });
+      if (pc.only === "whole") delete pc.only;
+      if (q.tint) pc.tint = parseInt(String(q.tint).replace("#", ""), 16);
+      if (q.sequins === false || q.sequins === 0) delete pc.sequins;
+      if (pc.part !== "shoes") {          // clothes from a file: length and height go into the fit itself
+        if (X.h) pc.dy = X.h; if (X.len && X.len !== 1) pc.len = X.len;
+        pc.xf = { w: X.w, d: X.d, tilt: X.tilt };
+      } else pc.xf = clone(X);
+    } else {
+      pc = clone(it.piece);
+      var D = p.design || {}; Object.keys(D).forEach(function (k) { pc[k] = D[k]; });
+      if (p.tint) pc.color = parseInt(String(p.tint).replace("#", ""), 16);
+      pc.xf = clone(X);
+    }
+    if (p.phys) pc.phys = p.phys;
+    pc._item = it.id;
     return pc;
   }
-  function outfitOf(L, k) {
+  // in the studio she wears only what you put on her (from her bare body); out in the
+  // city, any part left bare is covered by the outfit she wore before (never less dressed)
+  function outfitOf(L, k, world) {
     var items = (L.items || []).map(function (w) { var it = itemById(w.id); return it ? itemPiece(it, w) : null; }).filter(Boolean);
-    var covered = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { covered[s] = 1; }); });
-    // a piece of her outfit goes only if everything it covered is covered again: never less dressed
-    var base = (L.basePieces || []).filter(function (pc) { var s = slots(pc); return !s.length || s.some(function (x) { return !covered[x]; }); });
-    return { name: "✨ Studio look" + (k && k !== "hero" ? " (" + k + ")" : ""), who: k && k !== "hero" ? k : undefined, studio: true, pieces: clone(base).concat(items) };
+    var fill = [];
+    if (world) {
+      var covered = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { covered[s] = 1; }); });
+      fill = (L.fill || []).filter(function (pc) { var s = slots(pc); return s.length && s.some(function (x) { return !covered[x]; }); });
+    }
+    // the studio's fitting base: a seamless base layer that stays on under everything
+    var base = world ? [] : BASE_LAYER.map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
+    return { name: "✨ Studio look" + (k && k !== "hero" ? " (" + k + ")" : ""), who: k && k !== "hero" ? k : undefined, studio: true, pieces: base.concat(clone(fill), items) };
   }
   function register(k, L) {
-    var o = outfitOf(L, k), list = LVS.Wardrobe.OUTFITS;
+    var o = outfitOf(L, k, true), list = LVS.Wardrobe.OUTFITS;
     for (var i = 0; i < list.length; i++) if (list[i].name === o.name) { list[i].pieces = o.pieces; return list[i]; }
     list.push(o); return o;
   }
-  // saved looks are outfits from the start, so a reload finds them by name
-  (function () {
+  // saved looks are outfits from the start, so a reload finds them by name (once every outfit is listed)
+  setTimeout(function () {
     if (!LVS.Wardrobe) return;
     for (var i = 0; i < localStorage.length; i++) { var kk = localStorage.key(i); if (kk && kk.indexOf("lvs-look-") === 0) { var L = loadLook(kk.slice(9)); if (L && L.items && L.items.length) register(kk.slice(9), L); } }
-  })();
+  }, 0);
 
   /* ---------- nails and makeup on a body ---------- */
   function cosmetics(r, L, tries) {
@@ -188,7 +236,7 @@ LVS.FashionStudio = (function () {
     clearTimeout(dressT);
     dressT = setTimeout(function () {
       var r = rig(), p = st().player; if (!r) return;
-      var o = outfitOf(look, keyOf(r));
+      var o = outfitOf(look, keyOf(r), false);
       pending++; render();
       LVS.Wardrobe.dress(r, p.joints, o);
       setTimeout(function () { pending = Math.max(0, pending - 1); render(); }, 2500);
@@ -197,7 +245,7 @@ LVS.FashionStudio = (function () {
   function liveCosmetics() { cosmetics(rig(), look); }
   function tintLive(w) {
     var r = rig(); if (!r || !r._cloth) return;
-    r._cloth.forEach(function (c) { if (c.userData.glbCloth && c.userData.item === w.id && c.material && w.p && w.p.tint) c.material.color = new THREE.Color(w.p.tint); });
+    r._cloth.forEach(function (c) { if (c.userData.item === w.id && c.material && c.material.color && w.p && w.p.tint) c.material.color = new THREE.Color(w.p.tint); });
   }
 
   /* ---------- the panel ---------- */
@@ -235,52 +283,119 @@ LVS.FashionStudio = (function () {
   function worn(id) { for (var i = 0; i < look.items.length; i++) if (look.items[i].id === id) return look.items[i]; return null; }
   function wear(it, on) {
     if (on) {
-      // one item per part: new shoes replace the shoes you had on, a top the top...
-      var pc = itemPiece(it, { p: {} }), mine = slots(pc);
-      look.items = look.items.filter(function (w) { var o = itemById(w.id); if (!o) return false; var s = slots(itemPiece(o, w)); return !s.some(function (x) { return mine.indexOf(x) >= 0; }); });
+      if (worn(it.id)) return;
+      // new shoes replace the shoes she had on; clothes are layered (take off what you don't want)
+      if (it.kind === "shoes") look.items = look.items.filter(function (w) { var o = itemById(w.id); return o && o.kind !== "shoes"; });
       look.items.push({ id: it.id, p: {} }); expanded = it.id;
     } else look.items = look.items.filter(function (w) { return w.id !== it.id; });
     redress(true); render();
   }
+  function wearOutfitItems(group) {
+    look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; });
+    expanded = null; redress(true); render();
+  }
+  var DESIGN = {
+    fit: ["Built-in ease", 0.002, 0.06, 0.001, function (v) { return (v * 1000).toFixed(0) + "mm"; }],
+    hem: ["Hem", -1, 1, 0.01], sleeve: ["Sleeves", -1, 1.05, 0.01], leg: ["Leg length", 0.3, 1.05, 0.01],
+    waist: ["Waist height", 0, 1.2, 0.01], straps: ["Strap width", 0, 1, 0.01], vDepth: ["Neckline depth", 0, 0.5, 0.01],
+    pleats: ["Pleats", 0, 24, 1, function (v) { return v.toFixed(0); }]
+  };
+  function physLive(w) {
+    var r = rig(); if (!r || !r._cloth || !LVS.GlbCloth.physOf) return;
+    var ph = LVS.GlbCloth.physOf({ phys: w.p.phys });
+    r._cloth.forEach(function (c) { if (c.userData.item === w.id && c.userData.step) c.userData.phys = ph; });
+  }
   function fitControls(box, it, w) {
-    var P = w.p = w.p || {}, d = it.p || {}, get = function (k, def) { return P[k] !== undefined ? P[k] : (d[k] !== undefined ? d[k] : def); };
-    var setR = function (k) { return function (v) { P[k] = v; }; }, apply = function () { redress(); };
-    if (it.kind === "shoes") {
-      box.appendChild(slider("Size", get("size", 1), 0.85, 1.2, 0.01, setR("size"), function (v) { return Math.round(v * 100) + "%"; }, apply));
-      box.appendChild(slider("Toe length", get("lenK", 1), 1, 1.5, 0.01, setR("lenK"), function (v) { return "+" + Math.round((v - 1) * 100) + "%"; }, apply));
+    var P = w.p = w.p || {}, X = P.xf = P.xf || {}, PH = P.phys = P.phys || {}, d = it.p || {}, base = it.piece || {};
+    var glb = isGlb(it), shoes = it.kind === "shoes";
+    var get = function (k, def) { return P[k] !== undefined ? P[k] : d[k] !== undefined ? d[k] : base[k] !== undefined ? base[k] : def; };
+    var apply = function () { redress(); }, pct = function (v) { return Math.round(v * 100) + "%"; }, mm = function (v) { return v.toFixed(0) + "mm"; };
+    var xs = function (k) { return function (v) { X[k] = v; }; };
+    box.appendChild(sub("📐 Shape"));
+    box.appendChild(slider("Down ↕ up", X.h || 0, -80, 80, 1, xs("h"), mm, apply));
+    box.appendChild(slider("Width", X.w || 1, shoes ? 0.8 : 0.7, shoes ? 1.3 : 1.5, 0.01, xs("w"), pct, apply));
+    if (!shoes) box.appendChild(slider("Depth (front-back)", X.d || 1, 0.7, 1.5, 0.01, xs("d"), pct, apply));
+    box.appendChild(slider(shoes ? "Length (foot)" : "Length", X.len || 1, shoes ? 0.85 : 0.5, shoes ? 1.25 : 1.6, 0.01, xs("len"), pct, apply));
+    box.appendChild(slider("Tilt", X.tilt || 0, -30, 30, 0.5, xs("tilt"), function (v) { return v.toFixed(1) + "°"; }, apply));
+    if (!glb && !shoes) box.appendChild(slider("Off the skin", X.inflate || 0, 0, 25, 0.5, xs("inflate"), function (v) { return v.toFixed(1) + "mm"; }, apply));
+    if (glb && !shoes) {
+      var pr = el("div", "margin:2px 0;"); pr.appendChild(el("span", "opacity:.85;margin-right:6px", "Piece:"));
+      [["whole", "Whole"], ["top", "Top only"], ["bottom", "Bottom only"]].forEach(function (o) { pr.appendChild(button(o[1], (get("only", "whole") || "whole") === o[0], function () { P.only = o[0]; redress(true); render(); })); });
+      box.appendChild(pr);
+      box.appendChild(slider("Off the skin", get("ease", 5), 1, 15, 0.5, function (v) { P.ease = v; }, function (v) { return v.toFixed(1) + "mm"; }, apply));
+      box.appendChild(slider("Tight ↔ loose", get("loose", 0), 0, 1, 0.01, function (v) { P.loose = v; }, pct, apply));
+    }
+    if (glb && shoes) {
+      box.appendChild(slider("Size", get("size", 1), 0.85, 1.2, 0.01, function (v) { P.size = v; }, pct, apply));
+      box.appendChild(slider("Toe room", get("lenK", 1), 1, 1.5, 0.01, function (v) { P.lenK = v; }, function (v) { return "+" + Math.round((v - 1) * 100) + "%"; }, apply));
       var cr = el("div");
       cr.appendChild(check("Closed toe (grow over her toes)", !!get("toeBox", false), function (on) { P.toeBox = on; apply(); }));
       cr.appendChild(check("Straps up the leg to the knee", get("climb", true) !== false, function (on) { P.climb = on; apply(); }));
       box.appendChild(cr);
-    } else {
-      var pr = el("div", "margin:2px 0;"); pr.appendChild(el("span", "opacity:.85;margin-right:6px", "Piece:"));
-      [["whole", "Whole"], ["top", "Top only"], ["bottom", "Bottom only"]].forEach(function (o) { pr.appendChild(button(o[1], (get("only", "whole") || "whole") === o[0], function () { P.only = o[0]; redress(true); render(); })); });
-      box.appendChild(pr);
-      box.appendChild(slider("Off the skin", get("ease", 5), 1, 15, 0.5, setR("ease"), function (v) { return v.toFixed(1) + "mm"; }, apply));
-      box.appendChild(slider("Tight ↔ loose", get("loose", 0), 0, 1, 0.01, setR("loose"), function (v) { return Math.round(v * 100) + "%"; }, apply));
-      box.appendChild(slider("Down ↕ up", get("dy", 0), -40, 40, 1, setR("dy"), function (v) { return v.toFixed(0) + "mm"; }, apply));
-      box.appendChild(slider("Hem length", get("len", 1), 0.6, 1.6, 0.01, setR("len"), function (v) { return Math.round(v * 100) + "%"; }, apply));
     }
-    box.appendChild(color("Colour", get("tint", "#ffffff"), function (c) { P.tint = c; tintLive(w); }));
-    var gl = el("div"); gl.appendChild(check("Sequin glitter", !!get("sequins", 0), function (on) { P.sequins = on ? 1 : 0; apply(); }));
-    gl.appendChild(button("Reset fit", false, function () { w.p = it.p.only ? { only: it.p.only } : {}; redress(true); render(); }));
-    box.appendChild(gl);
+    // the piece's own design (wardrobe pieces)
+    if (!glb) {
+      var keys = Object.keys(DESIGN).filter(function (k) { return typeof base[k] === "number"; });
+      if (base.kind === "skirt" || base.kind === "bottom") keys.push("flare");
+      if (keys.length) box.appendChild(sub("✂ Design"));
+      var D = P.design = P.design || {};
+      keys.forEach(function (k) {
+        var spec = k === "flare" ? (base.kind === "skirt" ? ["Flare", 1, 1.6, 0.01] : ["Flare", 0, 0.15, 0.005]) : DESIGN[k];
+        var v0 = D[k] !== undefined ? D[k] : base[k] !== undefined ? base[k] : spec[1];
+        box.appendChild(slider(spec[0], v0, spec[1], spec[2], spec[3], function (v) { D[k] = v; }, spec[4], apply));
+      });
+    }
+    var tint0 = P.tint || (glb ? (get("tint") !== undefined ? (typeof get("tint") === "number" ? hex(get("tint")) : get("tint")) : "#ffffff") : (typeof base.color === "number" ? hex(base.color) : "#ffffff"));
+    box.appendChild(color("Colour", tint0, function (c) { P.tint = c; if (glb) tintLive(w); else redress(); }));
+    if (glb) { var gl = el("div"); gl.appendChild(check("Sequin glitter", !!get("sequins", 0), function (on) { P.sequins = on ? 1 : 0; apply(); })); box.appendChild(gl); }
+    // the fabric: how it moves
+    if (!shoes) {
+      box.appendChild(sub("🧵 Fabric physics"));
+      var C = LVS.GlbCloth.CLOTH, simOn = glb ? PH.sim !== false : !!PH.sim;
+      box.appendChild(check("Cloth simulation (the hem swings as she moves)", simOn, function (on) { PH.sim = on; redress(true); render(); }));
+      if (simOn) {
+        var live = function (k) { return function (v) { PH[k] = v; physLive(w); }; };
+        box.appendChild(slider("Elastic (stretch)", PH.elastic !== undefined ? PH.elastic : C.stretch, 1, 1.35, 0.01, live("elastic"), function (v) { return "+" + Math.round((v - 1) * 100) + "%"; }));
+        box.appendChild(slider("Hardness", PH.stiff !== undefined ? PH.stiff : C.stiffness, 0.02, 0.8, 0.01, live("stiff"), pct));
+        box.appendChild(slider("Softness", PH.soft !== undefined ? (0.6 - PH.soft) / 0.55 : (0.6 - C.damping) / 0.55, 0, 1, 0.01, function (v) { PH.soft = 0.6 - 0.55 * v; physLive(w); }, pct));
+        box.appendChild(slider("Weight", PH.weight !== undefined ? PH.weight : C.gravity, 0, 3, 0.05, live("weight"), function (v) { return v.toFixed(2) + "×"; }));
+        box.appendChild(slider("Swing", PH.swing !== undefined ? PH.swing : C.swing, 0, 0.2, 0.005, live("swing"), function (v) { return (v * 100).toFixed(1) + "cm"; }));
+        if (!glb) box.appendChild(slider("How much hangs free", PH.free !== undefined ? PH.free : 1, 0, 2, 0.05, function (v) { PH.free = v; }, pct, apply));
+      }
+    }
+    var rb = el("div", "margin-top:4px"); rb.appendChild(button("Reset this item", false, function () { w.p = {}; redress(true); render(); }));
+    box.appendChild(rb);
+  }
+  var openGroups = {};
+  function itemRow(parent, it, label) {
+    var w = worn(it.id), row = el("div", "display:flex;align-items:center;gap:4px;padding:3px 0;border-top:1px solid rgba(255,255,255,.07);");
+    row.appendChild(el("span", "flex:1;" + (w ? "color:#ffb3cf;font-weight:600" : ""), esc(label || it.name) + (it.kind === "shoes" ? " 👠" : "")));
+    if (w) row.appendChild(button(expanded === it.id ? "Fit ▴" : "Fit ▾", false, function () { expanded = expanded === it.id ? null : it.id; render(); }));
+    row.appendChild(button(w ? "Take off" : "Wear", !!w, function () { wear(it, !w); }));
+    if (it.mine) row.appendChild(button("🗑", false, function () { if (!confirm("Delete " + it.name + " from this device?")) return; removeFile(it.id); }, "Delete"));
+    parent.appendChild(row);
+    if (w && expanded === it.id) { var box = el("div", "margin:2px 0 6px 6px;padding:6px;border-radius:10px;background:rgba(255,255,255,.06)"); fitControls(box, it, w); parent.appendChild(box); }
   }
   function renderClothes(body) {
-    var r = rig();
-    body.appendChild(el("div", "opacity:.8;margin-bottom:4px", "Worn over: <b>" + esc(look.baseName || "her outfit") + "</b>. An item replaces only the part it covers." + (pending ? " <span style='color:#ffb3cf'>Fitting…</span>" : "")));
-    var cat = catalogue();
-    [["garment", "Clothes"], ["shoes", "Shoes"]].forEach(function (grp) {
-      body.appendChild(sub(grp[0] === "shoes" ? "👠 " + grp[1] : "👗 " + grp[1]));
-      cat.filter(function (it) { return it.kind === grp[0]; }).forEach(function (it) {
-        var w = worn(it.id), row = el("div", "display:flex;align-items:center;gap:4px;padding:3px 0;border-top:1px solid rgba(255,255,255,.07);");
-        row.appendChild(el("span", "flex:1;" + (w ? "color:#ffb3cf;font-weight:600" : ""), esc(it.name) + (it.mine ? " <span style='opacity:.55'>(yours)</span>" : "")));
-        row.appendChild(button(w ? "Take off" : "Wear", !!w, function () { wear(it, !w); }));
-        if (w) row.appendChild(button(expanded === it.id ? "Fit ▴" : "Fit ▾", false, function () { expanded = expanded === it.id ? null : it.id; render(); }));
-        if (it.mine) row.appendChild(button("🗑", false, function () { if (!confirm("Delete " + it.name + " from this device?")) return; removeFile(it.id); }, "Delete"));
-        body.appendChild(row);
-        if (w && expanded === it.id) { var box = el("div", "margin:2px 0 6px 10px;padding:6px;border-radius:10px;background:rgba(255,255,255,.06)"); fitControls(box, it, w); body.appendChild(box); }
-      });
+    var r = rig(), cat = catalogue();
+    // what she has on now
+    body.appendChild(sub("👤 Wearing" + (pending ? " <span style='color:#ffb3cf;font-weight:400'>· fitting…</span>" : "")));
+    var on = look.items.map(function (w) { for (var i = 0; i < cat.length; i++) if (cat[i].id === w.id) return cat[i]; return null; }).filter(Boolean);
+    if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", "Only the fitting base layer (seamless, always on under the clothes). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
+    on.forEach(function (it) { itemRow(body, it, (/^(✨|⬆)/.test(it.group) ? "" : it.group + " · ") + it.name); });
+    // everything she can put on
+    body.appendChild(sub("👗 Clothes and shoes"));
+    var groups = [];
+    cat.forEach(function (it) { if (groups.indexOf(it.group) < 0) groups.push(it.group); });
+    groups.forEach(function (g) {
+      var list = cat.filter(function (it) { return it.group === g; });
+      var det = el("details", "margin:2px 0;border-radius:10px;background:rgba(255,255,255,.04);padding:2px 6px;"); det.open = !!openGroups[g];
+      det.ontoggle = function () { openGroups[g] = det.open; };
+      var sm = el("summary", "cursor:pointer;padding:4px 0;font-weight:600", esc(g) + " <span style='opacity:.55;font-weight:400'>(" + list.length + ")</span>");
+      det.appendChild(sm);
+      if (list[0].outfit) { var wa = el("div"); wa.appendChild(button("Wear the whole outfit", false, function () { wearOutfitItems(g); })); det.appendChild(wa); }
+      list.forEach(function (it) { itemRow(det, it); });
+      body.appendChild(det);
     });
     // your own files
     var up = el("div", "margin-top:8px;padding:6px;border-radius:10px;background:rgba(255,255,255,.06)");
@@ -290,7 +405,7 @@ LVS.FashionStudio = (function () {
     var fi = el("input"); fi.type = "file"; fi.accept = ".glb,model/gltf-binary"; fi.style.cssText = "max-width:190px";
     fi.onchange = function () { if (fi.files && fi.files[0]) addFile(fi.files[0], kind.value); };
     up.appendChild(kind); up.appendChild(fi);
-    up.appendChild(el("div", "opacity:.6;margin-top:3px", "A plain mesh (no bones needed), standing upright, front facing +Z. It is fitted to her body, then fix it with Fit."));
+    up.appendChild(el("div", "opacity:.6;margin-top:3px", "A plain mesh (no bones needed), standing upright, front facing +Z. It is fitted to her body; fix it with Fit ▾."));
     body.appendChild(up);
     if (!r) body.appendChild(el("div", "opacity:.8", "Play as a character to dress her."));
   }
@@ -376,16 +491,18 @@ LVS.FashionStudio = (function () {
   }
 
   /* ---------- open, close, save ---------- */
-  function currentBase(r) {
-    // what she is wearing now (the studio look's own base when she wears one)
-    var prev = loadLook(keyOf(r));
+  // the outfit she had on (not a studio look) covers whatever a look leaves bare in the city
+  function fillOf(r, L) {
     var o = r._outfit;
-    if (o && o.studio && prev && prev.basePieces) return { name: prev.baseName, pieces: prev.basePieces };
-    return o ? { name: o.name, pieces: o.pieces || [] } : { name: null, pieces: [] };
+    if (o && !o.studio && o.pieces && o.pieces.length) return { name: o.name, pieces: clone(o.pieces) };
+    if (L && L.fill) return { name: L.fillName, pieces: L.fill };
+    var src = st().player.customSrc, dn = src && src.userData.defaultOutfit, list = LVS.Wardrobe.OUTFITS;
+    for (var i = 0; i < list.length; i++) if (list[i].name === dn) return { name: dn, pieces: clone(list[i].pieces) };
+    return { name: null, pieces: [] };
   }
   function startLook() {
-    var r = rig(), L = clone(loadLook(keyOf(r))) || blankLook(), b = currentBase(r);
-    if (!L.basePieces || !(r._outfit && r._outfit.studio)) { L.basePieces = clone(b.pieces); L.baseName = b.name; }
+    var r = rig(), L = clone(loadLook(keyOf(r))) || blankLook(), f = fillOf(r, L);
+    L.fill = f.pieces; L.fillName = f.name;
     return L;
   }
   function save() {
@@ -395,8 +512,9 @@ LVS.FashionStudio = (function () {
     saved = clone(L);
     var o = register(k, L);
     if (LVS.Main.wearOutfit) LVS.Main.wearOutfit(o);
-    if (keep) keep.outfit = r._outfit;
-    toast("Look saved: " + o.name);
+    if (keep) keep.outfit = o;
+    redress(true);            // the studio keeps showing the look itself, from her bare body
+    toast("Look saved: " + o.name + (o.pieces.length > look.items.length ? " (in the city, " + (look.fillName || "her outfit") + " covers what it leaves bare)" : ""));
   }
   function toggle(on) {
     open = on === undefined ? !open : on;
@@ -407,6 +525,7 @@ LVS.FashionStudio = (function () {
       var p = st().player;
       keep = { x: p.x, z: p.z, yaw: p.yaw, outfit: r._outfit };
       look = startLook(); saved = clone(loadLook(keyOf(r)));
+      redress(true);          // in the studio she starts from her bare body (or her saved look)
       if (LVS.Face) LVS.Face.ensure(r);
       if (!stage) {
         stage = el("div", "position:fixed;inset:0;z-index:2150;touch-action:none;background:transparent;display:none;"); stage.id = "fashion-stage";
@@ -431,10 +550,10 @@ LVS.FashionStudio = (function () {
       st().studioCam = null;
       spin = false;
       // put back what was saved (or what she wore before)
-      var L0 = saved, now = JSON.stringify(look), was = JSON.stringify(L0 || null);
+      var L0 = saved;
       look = null;
       if (r) {
-        if (now !== was && keep) LVS.Wardrobe.dress(r, st().player.joints, keep.outfit && keep.outfit.studio && L0 ? register(keyOf(r), L0) : keep.outfit);
+        if (keep) { if (keep.outfit) LVS.Wardrobe.dress(r, st().player.joints, keep.outfit.studio && L0 ? register(keyOf(r), L0) : keep.outfit); else LVS.Wardrobe.removeCloth(r); }
         cosmetics(r, L0 || {});
       }
       keep = null;

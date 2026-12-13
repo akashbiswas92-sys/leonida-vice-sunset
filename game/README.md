@@ -292,17 +292,32 @@ The buttons give Front, Side, Back, **Top** (straight down) and **Bottom**
 (straight up, through the floor) views, close-ups of the face and feet, and
 a slow turntable.
 
-- **👗 Clothes**: separate 3D items worn over her outfit: the wine sequin
-  tank top, the sequin mini skirt, the pointed pumps and the red lace-up
-  heels, plus any `.glb` you upload (choose Clothes or Shoes). An item
-  replaces only the part of her outfit it covers: a top replaces her top,
-  shoes her shoes. Her own piece goes only when everything it covered is
-  covered again, so she is never less dressed than her outfit.
-  **Fit ▾** fixes a worn item by hand:
-  - Clothes: off the skin (mm), tight to loose, up or down, hem length, and
-    whole / top only / bottom only for a two-piece.
-  - Shoes: size, toe length, closed toe box, straps up the leg.
-  - Both: colour (live) and sequin glitter.
+- **Her fitting base**: in the studio she starts from her own body, wearing
+  only a seamless grey base layer (sports-bra top and fitted shorts) that
+  stays on under everything. Then you dress her piece by piece.
+- **👗 Clothes**: every piece of every outfit is a separate item (her own
+  wardrobe first, then all the others), plus the 3D clothes (wine sequin
+  top and skirt, pointed pumps, red lace-ups) and any `.glb` you upload.
+  **Wear** / **Take off** each piece, or **Wear the whole outfit**. Clothes
+  layer; new shoes replace the shoes she has on.
+  **Fit ▾** on a worn piece:
+  - 📐 Shape: down / up (mm), width, depth (front to back), length, tilt
+    (the hem swings forward or back), off the skin. Shoes: width, length
+    along the foot, tilt, height, plus size, toe room, closed toe, and
+    straps up the leg for 3D shoes. 3D clothes: whole / top only / bottom
+    only, off the skin, tight to loose.
+  - ✂ Design (wardrobe pieces): built-in ease, hem, sleeves, leg length,
+    waist height, flare, strap width, neckline depth, pleats.
+  - Colour (and sequin glitter for 3D clothes).
+  - 🧵 Fabric physics: **Cloth simulation** on or off (any piece, not only
+    the 3D clothes: a wardrobe piece becomes the same Verlet cloth), with
+    elastic (stretch), hardness (how it holds its shape), softness (how it
+    sways and settles), weight, swing, and how much of it hangs free.
+    Physics sliders work live; the others refit the piece.
+  Shaping is applied in her bind space (`LVS.Wardrobe.shapePiece`, `pc.xf`);
+  fabric is `pc.phys`, read by the cloth solver per piece
+  (`LVS.GlbCloth.simulate` / `physOf`). A reshaped or simulated piece does
+  not hide the skin under it.
 - **💅 Nails**: polish colour (swatches or any colour), gloss, fingers and
   toes each on or off.
 - **💄 Makeup**: lipstick (colour, amount, lip size), blush, eyeshadow and
@@ -311,8 +326,9 @@ a slow turntable.
   a face the game can read.
 - **💾 Save look** keeps it per character (`localStorage` `lvs-look-<id>`).
   It becomes her outfit **✨ Studio look** in 👗 Outfit, and her nails and
-  makeup stay on whatever she wears. Closing without saving puts the saved
-  look back.
+  makeup stay on whatever she wears. In the city, any part the look leaves
+  bare (no top, or no bottom) is covered by the outfit she wore before, and
+  the base layer is studio-only. Closing the studio puts her outfit back.
 
 Uploaded files stay on the device (IndexedDB `lvs-fashion`, loaded as
 `idb:<id>` sources) and are listed for every character.
