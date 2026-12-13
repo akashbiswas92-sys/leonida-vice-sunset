@@ -256,8 +256,12 @@ Shoes, "a slightly bigger mask of the foot, keeping the design":
 - **Heel angle.** It is read from the shoe's insole (over the heel and
   under the ball). Her feet pitch to it, the toes lie flat, and her hips
   lift by the heel height. Changing outfits undoes the heel pose.
-- **Placement.** The shoe's sole is placed under her foot, its back at
-  the back of her heel where it sits in the shoe. The shoe is scaled to
+- **Placement.** The shoe's sole is placed under her foot, its back just
+  behind the back of her heel. The heel angle is then corrected (up to
+  twice) until her heel comes down onto the heel seat: her foot sits down
+  inside the shoe, not perched on it.
+- **Heel cup.** At each height the back wall is moved back to clear her
+  heel by 3 mm (inside and outside alike), so a pump holds the whole heel. The shoe is scaled to
   her foot's length and never made narrower than her foot.
 - **Foot mask.** Slice by slice along the foot, the shoe is widened to her
   foot's width plus 3 mm.

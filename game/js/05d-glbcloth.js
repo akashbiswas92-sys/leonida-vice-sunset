@@ -903,6 +903,10 @@ LVS.GlbCloth = (function () {
     });
     rig._heel = { a: heelA, lift: 0, ax: ax, toe: 1 };
     root.position.copy(keep.p); root.quaternion.copy(keep.q);
+    // the heel angle: from the shoe's insole first, then corrected (twice) so her heel comes down
+    // onto the heel seat - her foot sits down inside the shoe, not perched above it
+    for (var hp = 0; hp < 3; hp++) {
+      rig._heel.lift = 0;
     // the feet in the heel pose, not yet lifted
     var B = posedBody(rig, body);
     var reg = mp.reg, Pb = B.P, bsi = body.geometry.attributes.skinIndex.array, bsw = body.geometry.attributes.skinWeight.array;
@@ -951,6 +955,16 @@ LVS.GlbCloth = (function () {
     var ballTarget = (ballY - gy0) * ss;
     var ballNow = sides.reduce(function (s, k) { return Math.min(s, footInfo[k].ballY); }, 1e9);
     rig._heel.lift = ballTarget - ballNow;
+      var seatW = (seatY - gy0) * ss, gapH = 0, cH = 0;
+      sides.forEach(function (k) {
+        var Fk = footInfo[k], lowH = 1e9;
+        feet[k].forEach(function (i) { var sA = (Pb[i * 3] - Fk.c[0]) * Fk.fwd.x + (Pb[i * 3 + 2] - Fk.c[1]) * Fk.fwd.y; if (sA < Fk.back + 0.25 * Fk.len && Pb[i * 3 + 1] < lowH) lowH = Pb[i * 3 + 1]; });
+        if (lowH < 1e8) { gapH += lowH + rig._heel.lift - seatW - 0.002; cH++; }
+      });
+      gapH = cH ? gapH / cH : 0;
+      if (Math.abs(gapH) < 0.002 || hp === 2) break;
+      rig._heel.a = Math.asin(Math.max(0, Math.min(0.92, Math.sin(rig._heel.a) - gapH / (0.62 * flenAvg))));
+    }
     // shoe vertices placed on each foot (in the lifted pose), then skinned to it
     var Bl = posedBody(rig, body);
     var out = { P: [], SI: [], SW: [], UV: [], I: [] }, uv = src.geo.attributes.uv, idx = src.geo.index.array;
@@ -973,7 +987,7 @@ LVS.GlbCloth = (function () {
       if (gyv > ballY && toeRoom) gyv = ballY + (gyv - ballY) * (1 + toeRoom * smoothstep(0.5, 0.72, uv3));
       var lx = (G[v3 * 3] - cxShoe[sdS]) * sw, lz = (G[v3 * 3 + 2] - zb) * ss * (1 + (LENK - 1) * smoothstep(0.4, 0.7, (G[v3 * 3 + 2] - zb) / lenS)), ly = (gyv - gy0) * ss;
       // heel back of the shoe 4 mm behind her heel
-      var along = F.heelBack - 0.004 + lz;
+      var along = F.back - 0.006 + lz;     // the shoe's back just behind the back of her heel
       placed[v3 * 3] = F.c[0] + F.fwd.x * along + F.fwd.y * (lx + F.latMid);
       placed[v3 * 3 + 1] = ly;
       placed[v3 * 3 + 2] = F.c[1] + F.fwd.y * along - F.fwd.x * (lx + F.latMid);
@@ -1015,7 +1029,7 @@ LVS.GlbCloth = (function () {
         if (fMn[k] > 1e8 || sMn[k] > 1e8) continue;
         cen[k] = (fMn[k] + fMx[k]) / 2; base[k] = fBot[k];
         var fh = Math.max(Math.abs(fMx[k] - cen[k]), Math.abs(fMn[k] - cen[k])) + OFFS, sh = Math.min(sMx[k] - cen[k], cen[k] - sMn[k]);
-        if (sh > 0.003) kx[k] = Math.max(1, fh / sh);
+        if (sh > 0.003) kx[k] = Math.min(1.6, Math.max(1, fh / sh));     // (a thin strap alone in a slice is never flung out)
         var sMid = s0 + (k + 0.5) * SL;
         if (false) ky[k] = 1 + (Math.min(6, Math.max(1, (fTop[k] + OFFS + 0.002 - fBot[k]) / (roof[k] - fBot[k]))) - 1) * smoothstep(Fi.back + 0.5 * Fi.len, Fi.back + 0.62 * Fi.len, sMid);   // only the toe box
       }
@@ -1074,6 +1088,25 @@ LVS.GlbCloth = (function () {
         placed[v * 3 + 1] = y2;
         placed[v * 3] = Fi.c[0] + Fi.fwd.x * w[0] + Fi.fwd.y * t2;
         placed[v * 3 + 2] = Fi.c[1] + Fi.fwd.y * w[0] - Fi.fwd.x * t2;
+      });
+    });
+    // the heel cup: at each height its back wall is moved back to clear the back of her heel
+    // (+3 mm), the same amount for its inside and outside, fading out towards the arch
+    [1, -1].forEach(function (sd) {
+      var Fi = footInfo[sd]; if (!Fi || CLOTH.noCup) return;
+      var toS = function (x, z) { return (x - Fi.c[0]) * Fi.fwd.x + (z - Fi.c[1]) * Fi.fwd.y; };
+      var y0h = 1e9, y1h = -1e9; feet[sd].forEach(function (i) { var y = Bl.P[i * 3 + 1]; if (y < y0h) y0h = y; if (y > y1h) y1h = y; });
+      var DYH = 0.005, NH = Math.max(1, Math.ceil((y1h - y0h + 0.08) / DYH)), hb = function (y) { return Math.max(0, Math.min(NH - 1, Math.floor((y - y0h + 0.04) / DYH))); };
+      var footS = new Float32Array(NH).fill(1e9), shoeS = new Float32Array(NH).fill(-1e9);
+      feet[sd].forEach(function (i) { var sA = toS(Bl.P[i * 3], Bl.P[i * 3 + 2]); if (sA > Fi.back + 0.3 * Fi.len) return; var k = hb(Bl.P[i * 3 + 1]); if (sA < footS[k]) footS[k] = sA; });
+      var rear = []; for (var v = 0; v < n; v++) if (keepV[v] && (G[v * 3] > 0 ? 1 : -1) === sd) { var sA = toS(placed[v * 3], placed[v * 3 + 2]); if (sA < Fi.back + 0.35 * Fi.len) rear.push([v, sA]); }
+      rear.forEach(function (r) { if (r[1] > Fi.back + 0.12 * Fi.len) return; var k = hb(placed[r[0] * 3 + 1]); if (r[1] > shoeS[k]) shoeS[k] = r[1]; });   // the wall's inside
+      var sh = new Float32Array(NH);
+      for (var k = 0; k < NH; k++) if (footS[k] < 1e8 && shoeS[k] > -1e8) sh[k] = Math.min(0, footS[k] - 0.003 - shoeS[k]);
+      for (var pass = 0; pass < 3; pass++) { var o = new Float32Array(sh); for (var k2 = 0; k2 < NH; k2++) { var m = sh[k2]; for (var d = -2; d <= 2; d++) { var kk = k2 + d; if (kk >= 0 && kk < NH) m = Math.min(m, sh[kk] * (1 - Math.abs(d) * 0.2)); } o[k2] = m; } sh = o; }
+      rear.forEach(function (r) {
+        var v = r[0], d = sh[hb(placed[v * 3 + 1])] * (1 - smoothstep(Fi.back + 0.12 * Fi.len, Fi.back + 0.35 * Fi.len, r[1]));
+        if (d < 0) { placed[v * 3] += Fi.fwd.x * d; placed[v * 3 + 2] += Fi.fwd.y * d; }
       });
     });
     // the straps above the foot: wrapped round her leg, a few mm off it, row by row (the leg's
