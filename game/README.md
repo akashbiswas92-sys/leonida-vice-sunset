@@ -1093,6 +1093,30 @@ button; the clock speed and 🔊 Voices are here too). Tap someone to open:
   their mind and routine; the character stops roaming meanwhile.
   **↩ Own body** gives the body back. Swaps are remembered (`lvs-swaps`).
 
+**Studios, Outfit and Edit for residents.** Everyone of a kind (man,
+woman, boy, girl) shares one body mesh and one set of outfit meshes, so a
+change to one would change them all. While you play a resident, the first
+studio you open from 🎛 Studios (Re-Rig, Rest Pose, Fashion, Face) or the
+👗 Outfit button gives them **a body of their own**: their kind's base
+body, rigged the same way, in their own skin and hair colours, with their
+kind's outfits (in the colours they wear) as their wardrobe. From then on
+everything works as for the hero and only changes them:
+
+- Re-Rig and Rest Pose save to `lvs-rig-res-<id>`, outfits to
+  `lvs-outfit-name-res-<id>`, Fashion Studio looks to `lvs-look-res-<id>`.
+- They keep the body while they live on their own (marked "· own look" in
+  the Cast list) and on later visits (`lvs-res-own`).
+- **↺ Reset look** (in their Cast row) puts them back in the shared body
+  and clears those settings.
+- Face Studio tuning is stored per body mesh, so it still applies to
+  everyone with the same base body.
+- A resident swapped into a 3D character's body edits that character.
+
+The 🛠 **Edit** tool can now pick residents too (colour and size, as for
+other moving people), remembered per resident (`res<id>` in
+`lvs-edits-v1`). Hidden people and objects (indoors, lifted roofs) can't
+be picked through walls any more.
+
 **Rig settings are saved per character.** Whatever you set in the Rig
 Studio (joints, rest pose, painted weights, extra bones) is saved for the
 character you're playing: `lvs-rig-hero`, `lvs-rig-zia`, `lvs-rig-ria` and

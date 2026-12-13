@@ -29,6 +29,7 @@ LVS.Main = (function () {
     else prepShadows(p.root);
     p.root.position.set(p.x, p.y, p.z);
     st.scene.add(p.root);
+    if (LVS.Cast && LVS.Cast.playerRebuilt) LVS.Cast.playerRebuilt();   // a resident you play keeps the new body
     ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
@@ -116,10 +117,12 @@ LVS.Main = (function () {
   /* Shared by the player and the playable cast (js/06c-cast.js). */
   function prepCustomRig(rig, joints, src) {
     fixLegWeights(rig, joints); // clothes share these attributes, so fix first
+    if (src && src.userData.onPrep) src.userData.onPrep(rig);   // a resident's own skin and hair colours
     var o = currentOutfit(src);
     if (o) dressHero(rig, joints, o);
-    var sc = src && src.userData.heroScale;
+    var sc = src && src.userData.heroScale, bd = src && src.userData.heroBuild;
     if (sc) rig.root.scale.setScalar(sc);
+    if (sc && bd) { rig.root.scale.x *= bd; rig.root.scale.z *= bd; }
     prepShadows(rig.root);
   }
   function prepShadows(root) {
@@ -185,8 +188,9 @@ LVS.Main = (function () {
   ];
   function studioOk(s) {
     var p = LVS.State.state.player;
-    if (s.need === "custom") return !!(p.customSrc && p.rig && !p.rig.isProcedural && !p.resident);
-    if (s.need === "rig") return !!(p.rig && !p.rig.isProcedural && (!p.resident || p.resident.body));
+    if (p.resident && s.need) return !!(p.rig && !p.rig.isProcedural);    // they get a body of their own first
+    if (s.need === "custom") return !!(p.customSrc && p.rig && !p.rig.isProcedural);
+    if (s.need === "rig") return !!(p.rig && !p.rig.isProcedural);
     return true;
   }
   function renderStudiosMenu() {
@@ -202,11 +206,12 @@ LVS.Main = (function () {
         "border-radius:12px;border:1px solid " + (on ? "rgba(224,69,123,0.9)" : "rgba(255,255,255,0.18)") + ";" +
         "background:" + (on ? "rgba(224,69,123,0.35)" : "rgba(40,36,58,0.9)") + ";color:#fff;font:600 14px system-ui;cursor:pointer;" + (ok ? "" : "opacity:.45;");
       b.innerHTML = s.label + (on ? " ✓" : "") + '<span style="font:400 11px system-ui;opacity:.7;margin-top:2px">' +
-        (ok ? (on ? "open, tap to close" : s.note) : (p.resident ? "not while you live a resident's day" : s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
+        (ok ? (on ? "open, tap to close" : s.note) : (s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
       b.onclick = function () {
         if (!studioOk(s)) return;
         studiosMenu.style.display = "none";
-        s.go(); syncStudiosBtn();
+        var go = function () { s.go(); syncStudiosBtn(); };
+        if (s.need && LVS.Cast && LVS.Cast.needsOwnBody && LVS.Cast.needsOwnBody()) LVS.Cast.ensureOwnBody(go); else go();
       };
       studiosMenu.appendChild(b);
     });
@@ -279,20 +284,22 @@ LVS.Main = (function () {
     if (!isBaseBody(src)) return "lvs-outfit-name-custom" + (src && src.userData.charId ? "-" + src.userData.charId : "");
     return "lvs-outfit-name" + (src.userData.charId ? "-" + src.userData.charId : "");
   }
-  function outfitByName(n) {
+  function outfitByName(n, src) {
+    var own = outfitsFor(src);                // her own first: residents' outfits share names
+    for (var j = 0; j < own.length; j++) if (own[j].name === n) return own[j];
     var all = allOutfits();
     for (var i = 0; i < all.length; i++) if (all[i].name === n) return all[i];
     return null;
   }
   function defaultOutfit(src) {
-    return (src && src.userData.defaultOutfit && outfitByName(src.userData.defaultOutfit)) || outfitsFor(src)[0];
+    return (src && src.userData.defaultOutfit && outfitByName(src.userData.defaultOutfit, src)) || outfitsFor(src)[0];
   }
   function currentOutfit(src) {
     src = playerSrc(src);
     var base = isBaseBody(src), raw = localStorage.getItem(outfitKey(src));
     if (raw === null) return base ? defaultOutfit(src) : null;
     if (raw === "") return null;
-    var o = outfitByName(raw);
+    var o = outfitByName(raw, src);
     // an outfit from someone else's wardrobe (saved before the split) → her default
     if (o && o.pieces && LVS.Wardrobe.OUTFITS.indexOf(o) >= 0 && outfitsFor(src).indexOf(o) < 0) o = null;
     return o || (base ? defaultOutfit(src) : null);
@@ -312,7 +319,7 @@ LVS.Main = (function () {
   var wardrobeEl = null;
   function updateOutfitButton() {
     var p = LVS.State.state.player;
-    var dressable = !!(p.rig && !p.rig.isProcedural && p.joints && !p.resident);
+    var dressable = !!(p.rig && !p.rig.isProcedural && p.joints);
     var btn = document.getElementById("btn-outfit");
     if (!btn) {
       if (!dressable) return;
@@ -329,6 +336,8 @@ LVS.Main = (function () {
     btn.style.display = dressable ? "" : "none";
   }
   function toggleWardrobe() {
+    // a resident first gets a body of their own (theirs is shared with others)
+    if (LVS.Cast && LVS.Cast.needsOwnBody && LVS.Cast.needsOwnBody()) { LVS.Cast.ensureOwnBody(toggleWardrobe); return; }
     if (!wardrobeEl) {
       wardrobeEl = document.createElement("div");
       wardrobeEl.id = "wardrobe-panel";

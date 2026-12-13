@@ -76,7 +76,8 @@ LVS.FashionStudio = (function () {
     return st0 + (KIND_NAME[pc.kind] || pc.kind);
   }
   function outfitsFor(k) {
-    var all = LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.studio && o.pieces && o.pieces.length; });
+    // (other residents' own wardrobes stay theirs)
+    var all = LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.studio && o.pieces && o.pieces.length && !(/^res-/.test(o.who || "") && o.who !== k); });
     return all.filter(function (o) { return o.who && o.who === k; }).concat(all.filter(function (o) { return !(o.who && o.who === k); }));
   }
   function catalogue(k) {
@@ -515,7 +516,8 @@ LVS.FashionStudio = (function () {
     if (o === null) return { name: null, pieces: [] };   // she chose "None": what a look leaves bare stays bare
     if (o && !o.studio && o.pieces && o.pieces.length) return { name: o.name, pieces: clone(o.pieces) };
     if (L && L.fill) return { name: L.fillName, pieces: L.fill };
-    var src = st().player.customSrc, dn = src && src.userData.defaultOutfit, list = LVS.Wardrobe.OUTFITS;
+    var src = st().player.customSrc, dn = src && src.userData.defaultOutfit, list = LVS.Wardrobe.OUTFITS, id = src && src.userData.charId;
+    list = list.filter(function (o) { return o.who === id; }).concat(list);    // her own first: residents' outfits share names
     for (var i = 0; i < list.length; i++) if (list[i].name === dn) return { name: dn, pieces: clone(list[i].pieces) };
     return { name: null, pieces: [] };
   }

@@ -33,10 +33,13 @@ LVS.Editor = (function () {
   function keyFor(obj) {
     for (var i = 0; i < st.cars.length; i++) if (st.cars[i].mesh === obj) return "car" + i;
     for (var j = 0; j < st.peds.length; j++) if (st.peds[j].mesh === obj) return "ped" + j;
+    var R = residentOf(obj); if (R) return "res" + R.id;      // city residents, by who they are
     if (st.player.root === obj) return "player";
     return obj.userData.editId || null;
   }
-  function isDynamicKey(k) { return /^(car|ped|player)/.test(k || ""); }
+  function isDynamicKey(k) { return /^(car|ped|player|res)/.test(k || ""); }
+  function residents() { return LVS.Population && LVS.Population.all ? LVS.Population.all() : []; }
+  function residentOf(obj) { var l = residents(); for (var i = 0; i < l.length; i++) if (l[i].root === obj) return l[i]; return null; }
 
   function resolveKey(k) {
     if (!k) return null;
@@ -45,6 +48,8 @@ LVS.Editor = (function () {
     m = /^ped(\d+)$/.exec(k);
     if (m) return st.peds[+m[1]] ? st.peds[+m[1]].mesh : null;
     if (k === "player") return st.player.root;
+    m = /^res(.+)$/.exec(k);
+    if (m) { var R = residents().filter(function (x) { return x.id === m[1]; })[0]; return R && R.root ? R.root : null; }
     var found = null;
     st.scene.children.some(function (o) { if (o.userData.editId === k) { found = o; return true; } });
     return found;
@@ -101,6 +106,8 @@ LVS.Editor = (function () {
     for (var i = 0; i < hits.length; i++) {
       var o = hits[i].object;
       if (o === helper || (helper && helper.children.indexOf(o) >= 0)) continue;
+      var shown = true; for (var q = o; q; q = q.parent) if (!q.visible) { shown = false; break; }
+      if (!shown) continue;                 // hidden (a resident indoors, a lifted roof)
       // climb to the direct scene child
       while (o.parent && o.parent !== st.scene) o = o.parent;
       if (o === helper || o.userData.noEdit) continue;
@@ -255,5 +262,10 @@ LVS.Editor = (function () {
     applySaved();
   }
 
-  return { init: init };
+  /* a resident's body was (re)made: put their saved edit back on it */
+  function reapply(key) {
+    if (!st) return;
+    var e = edits()[key]; if (e) applyOne(key, e);
+  }
+  return { init: init, reapply: reapply };
 })();

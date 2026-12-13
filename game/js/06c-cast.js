@@ -350,7 +350,7 @@ LVS.Cast = (function () {
     var rec = recs[id], P = LVS.Population;
     if (!R || !rec || !P || R.played) return false;
     if (!rec.ped || rec.ped.off || !rec.ped.cust) { toast(rec.name + " isn't free right now"); return false; }
-    if (R.body) unswap(R, true);
+    if (R.bodyOf) unswap(R, true);
     var snap = rec.ped.cust;
     rec.ped.off = true; rec.ped.cust = null; rec.ped.mesh = null;
     rec.inResident = R; R.bodyOf = id;
@@ -362,7 +362,7 @@ LVS.Cast = (function () {
   }
   function unswap(R, quiet) {
     var P = LVS.Population;
-    if (!R || !R.body || !P || R.played) return false;
+    if (!R || !R.bodyOf || !P || R.played) return false;
     var snap = P.restoreBody(R), rec = recs[R.bodyOf];
     R.bodyOf = null;
     if (rec) { rec.inResident = null; makePed(rec, snap, R.x + 0.8, R.z, R.yaw); }
@@ -374,13 +374,78 @@ LVS.Cast = (function () {
     try { localStorage.setItem("lvs-swaps", JSON.stringify(m)); } catch (e) {}
   }
   // swaps from the last visit, once both the resident and the character are here
+  /* ---------------- a resident's own body ----------------
+     Residents of a kind share one body, so studios, the wardrobe and the
+     Rig Studio first give the resident you play a copy of their own
+     (js/06d-population.js personalize). It stays theirs, also while they
+     live on their own, and comes back on the next visit (lvs-res-own). */
+  function OWN() { try { return JSON.parse(localStorage.getItem("lvs-res-own") || "[]"); } catch (e) { return []; } }
+  function setOWN(l) { try { localStorage.setItem("lvs-res-own", JSON.stringify(l)); } catch (e) {} }
+  function giveOwnBody(R, quiet) {
+    var P = POP(); if (!P || !R || R.personal || !R.root) return !!(R && R.personal);
+    var snap = P.personalize(R); if (!snap) { if (!quiet) toast("Couldn't make " + R.first + "'s own body"); return false; }
+    var p = st.player, playing = p.resident === R;
+    if (!R.bodyOf) {                       // (under a swap it waits until the swap ends)
+      var old = R.root;
+      snap.root.position.copy(old.position); snap.root.rotation.copy(old.rotation);
+      P.setBody(R, snap);
+      if (playing) {
+        KEYS.forEach(function (k) { p[k] = snap[k]; });
+        p.root.visible = true; p.root.position.set(p.x, p.y, p.z); p.root.rotation.set(0, p.yaw, 0);
+        p.humanRig = null;
+        LVS.Main.playerChanged();
+      }
+    }
+    var l = OWN(); if (l.indexOf(R.id) < 0) { l.push(R.id); setOWN(l); }
+    if (LVS.Editor && LVS.Editor.reapply) LVS.Editor.reapply("res" + R.id);
+    if (!quiet) { toast("✨ " + R.first + " now has a body of their own: edits change only them", 2600); renderPanel(); }
+    return true;
+  }
+  function needsOwnBody() { var R = st && st.player.resident; return !!(R && !R.body); }
+  function ensureOwnBody(then) {
+    var R = st.player.resident;
+    if (!R || R.body) { if (then) then(); return; }
+    toast("Making " + R.first + "'s own body…", 1500);
+    setTimeout(function () { if (giveOwnBody(R) && then) then(); }, 60);   // let the toast show first
+  }
+  function forgetOwn(R) {
+    var P = POP(); if (!P || !R || !R.personal || R.played || R.bodyOf) return;
+    var snap = R.personal; R.personal = null;
+    if (R.body === snap) P.restoreBody(R);
+    if (snap.root.parent) snap.root.parent.remove(snap.root);
+    LVS.Character.disposeObject(snap.root);
+    var id = "res-" + R.id;
+    ["lvs-rig-" + id, "lvs-outfit-name-" + id, "lvs-look-" + id].forEach(function (k) { try { localStorage.removeItem(k); } catch (e) {} });
+    setOWN(OWN().filter(function (x) { return x !== R.id; }));
+    toast(R.first + " is back in the shared body and clothes"); renderPanel();
+  }
+  // after the Rig Studio rebuilds the body of the resident you play
+  function playerRebuilt() {
+    if (!st) return;                       // (the first install, before the cast starts)
+    var p = st.player, R = p.resident; if (!R || !R.body) return;
+    KEYS.forEach(function (k) { R.body[k] = p[k]; });
+    R.rig = p.rig; R.root = p.root; R.clips = {}; R.playClips = null;
+    R.meshes = []; p.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; o.frustumCulled = false; R.meshes.push(o); } });
+  }
+  function reapplyOwn() {
+    var left = 0;
+    OWN().forEach(function (rid) {
+      var R = residentById(rid); if (!R) return;
+      if (R.personal) return;
+      if (!R.root) { left++; return; }
+      giveOwnBody(R, true);
+    });
+    return !left;
+  }
+
   function reapplySwaps() {
     var P = POP(); if (!P) return false;
     var m; try { m = JSON.parse(localStorage.getItem("lvs-swaps") || "{}"); } catch (e) { m = {}; }
     var left = 0;
     Object.keys(m).forEach(function (rid) {
       var R = residentById(rid), rec = recs[m[rid]];
-      if (!R || R.body || R.played) return;
+      if (!R || R.bodyOf || R.played) return;
+      if (OWN().indexOf(rid) >= 0 && !R.personal) { left++; return; }     // their own body first
       if (!rec || !R.root || !rec.ped || !rec.ped.cust || rec.ped.off) { left++; return; }
       swap(R, m[rid], true);
     });
@@ -699,6 +764,7 @@ LVS.Cast = (function () {
     if (c === "swap") { swapPick = !swapPick; renderPanel(); return; }
     if (c === "swapto") { swap(R, b.dataset.id); swapPick = false; return; }
     if (c === "unswap") { unswap(R); return; }
+    if (c === "unown") { forgetOwn(R); return; }
   }
   function makeButton() {
     if (btn) return;
@@ -761,11 +827,12 @@ LVS.Cast = (function () {
       fams.forEach(function (f) {
         h += '<div style="border-top:1px solid rgba(255,255,255,.1);padding:4px 0 2px"><b>The ' + esc(f.surname) + ' family</b> <span style="opacity:.55;font-size:11px">· ' + esc(f.home.label) + ' · ' + Math.round(Math.hypot(f.home.x - p.x, f.home.z - p.z)) + ' m</span></div>';
         f.members.forEach(function (R) {
-          var open = openRes === R.id, body = R.body ? recs[R.bodyOf] : null;
+          var open = openRes === R.id, body = R.bodyOf ? recs[R.bodyOf] : null;
           h += '<div data-c="res" data-r="' + R.id + '" style="padding:4px 6px;margin:1px 0;border-radius:8px;cursor:pointer;background:' + (open ? "rgba(92,225,255,.12)" : "transparent") + '">' +
             who(R) + ' ' + esc(R.first) + (R.job ? ' <span style="color:#ffd27a;font-size:11px">(' + R.job.kind + ')</span>' : '') +
             (R.played ? ' <span style="color:#5ce1ff;font-weight:700;font-size:11px">· you</span>' : '') +
             (body ? ' <span style="color:#c9a7ff;font-size:11px">· in ' + esc(body.name) + '\'s body</span>' : '') +
+            (R.personal && !body ? ' <span style="color:#ffb3d9;font-size:11px">· own look</span>' : '') +
             ' — <span style="opacity:.7;font-size:12px">' + esc(R.doing) + '</span></div>';
           if (!open) return;
           var d = Math.round(Math.hypot(R.x - p.x, R.z - p.z));
@@ -777,7 +844,8 @@ LVS.Cast = (function () {
               '<button type="button" data-c="watch" data-r="' + R.id + '" style="' + BTN + '">👁 Watch</button>' +
               '<button type="button" data-c="rplay" data-r="' + R.id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)">🎮 Play</button>' +
               '<button type="button" data-c="swap" data-r="' + R.id + '" style="' + BTN + (swapPick ? 'background:rgba(201,167,255,.3);' : '') + '">🔁 Swap</button>' +
-              (R.body ? '<button type="button" data-c="unswap" data-r="' + R.id + '" style="' + BTN + '">↩ Own body</button>' : '') + '</div>';
+              (R.bodyOf ? '<button type="button" data-c="unswap" data-r="' + R.id + '" style="' + BTN + '">↩ Own body</button>' : '') +
+              (R.personal && !R.bodyOf ? '<button type="button" data-c="unown" data-r="' + R.id + '" style="' + BTN + '" title="Back to the shared body, rig and clothes">↺ Reset look</button>' : '') + '</div>';
             if (swapPick) {
               var free = order.filter(function (id) { var r = recs[id]; return r && r.ped && !r.ped.off && r.ped.cust && !(id === active && !p.resident); });
               h += '<div style="margin-top:5px;font-size:11px;opacity:.8">Live ' + esc(R.first) + '\'s day in the body of:</div><div style="display:flex;gap:5px;flex-wrap:wrap;margin-top:3px">' +
@@ -796,9 +864,14 @@ LVS.Cast = (function () {
   }
 
   // swaps from the last visit wait for the residents to arrive
-  setInterval(function () { if (started && POP() && !reapplySwaps.done) reapplySwaps.done = reapplySwaps(); }, 2000);
+  setInterval(function () {
+    if (!started || !POP()) return;
+    if (!reapplyOwn.done) reapplyOwn.done = reapplyOwn();
+    if (!reapplySwaps.done) reapplySwaps.done = reapplySwaps();
+  }, 2000);
 
   return { start: start, update: update, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, swap: swap, unswap: unswap,
     openLoad: openLoad, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, wander: wander, playerPose: playerPose,
-    active: function () { return active; }, recs: recs, open: function () { showPanel(); renderPanel(); } };
+    active: function () { return active; }, recs: recs, needsOwnBody: needsOwnBody, ensureOwnBody: ensureOwnBody, playerRebuilt: playerRebuilt,
+    giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); } };
 })();

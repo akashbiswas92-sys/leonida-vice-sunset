@@ -157,7 +157,7 @@ LVS.Population = (function () {
       var d = LVS.Main.buildSavedRig(src);
       LVS.Main.fixLegWeights(d.rig, d.joints);
       d.rig.root.scale.setScalar(KINDS[k].h / 1.75);
-      kinds[k] = { src: src, rig: d.rig, joints: d.joints, restPose: d.restPose || {} };
+      kinds[k] = { src: src, rig: d.rig, joints: d.joints, restPose: d.restPose || {}, d: d };
       return kinds[k];
     });
   }
@@ -241,13 +241,73 @@ LVS.Population = (function () {
     rig.root.scale.set(s * R.build, s, s * R.build);
     rig.root.position.set(R.x, R.y, R.z);
     rig.root.rotation.y = R.yaw;
-    rig.root.userData.noEdit = true;
     st.scene.add(rig.root);
     R.rig = rig; R.root = rig.root;
     R.meshes = [];
     rig.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; R.meshes.push(o); } });
     R.shadow = true;
     LVS.Animator.update(rig, "idle", 0, kinds[R.kind].restPose, null);
+    if (LVS.Editor && LVS.Editor.reapply) LVS.Editor.reapply("res" + R.id);
+  }
+
+  /* ---------------- a resident's own body ----------------
+     Everyone of a kind shares one body mesh and one set of outfit meshes,
+     so nobody can be changed on their own. Before a studio, the wardrobe
+     or a saved rig touches a resident, they get their own copy: their
+     kind's base body, rigged like it (or from their own saved Rig Studio
+     settings, lvs-rig-res-<id>), in their own skin and hair colours, with
+     their kind's outfits in the colours they wear as their wardrobe. */
+  function residentOutfits(R) {
+    var r = seeded(R.seed * 31 + 7), chosen = {}, id = "res-" + R.id;
+    // the same colour picks embody makes, so their own outfit looks the same
+    return OUT[R.kind].map(function (o) {
+      var c = { name: o.name, who: id, pieces: o.pieces.map(function (pc) {
+        var q = JSON.parse(JSON.stringify(pc));
+        if (pc.pal) {
+          var e = chosen[pc.pal] || (chosen[pc.pal] = pick(r, PAL[pc.pal])), ci = pc.ci || [0];
+          q.color = e[ci[0]]; q.color2 = ci.length > 1 ? e[ci[1]] : e[ci[0]];
+          delete q.pal; delete q.ci;
+        }
+        return q;
+      }) };
+      return c;
+    });
+  }
+  function personalize(R) {
+    var K = kinds[R.kind]; if (!K || !R) return null;
+    var id = "res-" + R.id, W = LVS.Wardrobe;
+    // their outfits join the wardrobe (once)
+    if (!W.OUTFITS.some(function (o) { return o.who === id; })) residentOutfits(R).forEach(function (o) { W.OUTFITS.push(o); });
+    var ud = K.src.userData; K.src.userData = {};
+    var src = K.src.clone(true);                    // shares the geometry
+    K.src.userData = ud;
+    var s = KINDS[R.kind].h / 1.75 * R.height;
+    src.userData = Object.assign({}, ud, { charId: id, baseBody: true, defaultOutfit: OUT[R.kind][R.outfit].name,
+      heroScale: s, heroBuild: R.build, residentId: R.id });
+    src.userData.onPrep = function (rig) {
+      rig.root.traverse(function (o) {
+        if (!(o.isMesh || o.isSkinnedMesh) || !o.material || o.userData.isCloth || Array.isArray(o.material)) return;
+        var nm = o.material.name || "";
+        if (nm === "Skin") { o.material = copyMat(o.material); o.material.color.setScalar(R.skin); }
+        else if (/^Hair/.test(nm)) {
+          o.material = copyMat(o.material);
+          if (R.grey) o.material.color.setRGB(3.2, 3.1, 3.0); else o.material.color.setScalar(0.85 + rngF(R.seed * 5.3) * 0.3);
+        }
+      });
+    };
+    var d = LVS.Main.loadRig(src), kd = K.d || {};
+    if (!d) d = { joints: K.joints, extraBones: kd.extraBones || [], coreImpact: kd.coreImpact || {}, coreEdits: kd.coreEdits || {},
+      restPose: K.restPose || {}, flipped: !!kd.flipped };
+    var rig;
+    try { rig = LVS.AutoRigger.buildRiggedCharacter(src, d.joints, d.extraBones || [], d.coreImpact || {}, d.flipped, d.coreEdits || {}); }
+    catch (e) { if (window.console) console.warn("Own body failed:", e.message); return null; }
+    LVS.Main.prepCustomRig(rig, d.joints, src);
+    rig.root.position.set(R.x, R.y, R.z); rig.root.rotation.y = R.yaw;
+    rig.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; });
+    var snap = { customSrc: src, rig: rig, root: rig.root, joints: d.joints, extraBones: d.extraBones || [], coreImpact: d.coreImpact || {},
+      coreEdits: d.coreEdits || {}, restPose: d.restPose || {}, flipped: !!d.flipped, personal: true };
+    R.personal = snap;
+    return snap;
   }
 
   /* ---------------- places and the street graph ---------------- */
@@ -959,6 +1019,7 @@ LVS.Population = (function () {
     if (!R || !snap || !snap.root) return false;
     if (!R.own) R.own = { rig: R.rig, root: R.root, meshes: R.meshes };
     if (R.own.root && R.own.root.parent) R.own.root.parent.remove(R.own.root);
+    if (R.body && R.body !== snap && R.body.root.parent) R.body.root.parent.remove(R.body.root);   // their own body, under a swap
     endBath(R);
     R.body = snap; R.rig = snap.rig; R.root = snap.root; R.clips = {};
     st.scene.add(snap.root);
@@ -971,6 +1032,7 @@ LVS.Population = (function () {
     if (!R || !R.body) return null;
     var snap = R.body;
     if (snap.root.parent) snap.root.parent.remove(snap.root);
+    if (R.personal && snap !== R.personal) { setBody(R, R.personal); return snap; }   // back in their own body
     R.body = null; R.clips = {};
     if (R.own) {
       R.rig = R.own.rig; R.root = R.own.root; R.meshes = R.own.meshes || [];
@@ -1034,6 +1096,6 @@ LVS.Population = (function () {
     residents: function () { return residents.filter(function (R) { return !R.played; }); }, all: function () { return residents; },
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
-    setBody: setBody, restoreBody: restoreBody, poseFor: poseFor,
+    setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();
