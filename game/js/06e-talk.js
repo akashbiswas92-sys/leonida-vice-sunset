@@ -690,16 +690,16 @@ LVS.Talk = (function () {
   function aiTurn(said) {
     var c = convo; if (!c) return;
     var R = c.R, B = LVS.Brain;
-    c.wait = true; c.you = said || ""; c.sugg = []; render();
+    c.wait = true; c.you = said || ""; c.sugg = []; c.thought = ""; render();
     B.audio();                                   // (unlocks sound on phones: this runs from a tap)
     B.meet(R).then(function () {
       if (!R.brain) throw new Error(B.lastError() || "no personality");
       return B.chat(R, said);
     }).then(function (o) {
       if (convo !== c) return;
-      c.wait = false; c.text = o.say; c.sugg = o.replies; c.mood = o.mood;
+      c.wait = false; c.text = o.say; c.sugg = o.replies; c.mood = o.mood; c.thought = o.thought;
       heard(R, o.say, [R, { first: "{you}" }]);
-      aiVoice(R, o.say); render(); aiAction(c, o.action);
+      aiVoice(R, o.say); render(); aiAction(c, o.action, o);
     }).catch(function (e) {
       if (convo !== c) return;
       c.wait = false; c.ai = false; c.err = (e && e.message) || String(e);
@@ -712,12 +712,13 @@ LVS.Talk = (function () {
     if (voiceMode === "off") return;
     LVS.Brain.speak(R, text).then(function (d) { R.mouthUntil = now() + d; }, function () { say(R, text, true); });
   }
-  function aiAction(c, a) {
+  function aiAction(c, a, o) {
     var R = c.R, after = null;
     if (a === "leave") after = function () {};
     if (a === "go_home") after = function () { try { P.begin(R, "tv", false); } catch (e) {} };
     if (a === "fight") after = function () { if (LVS.Fight && LVS.Fight.provoke) LVS.Fight.provoke(R); };
     if (a === "run_away") after = function () { if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R); };
+    if (a === "change_clothes") after = function () { LVS.Brain.dressFor(R, o && o.outfit); };
     if (a === "call_police") after = function () {
       st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0;
       if (window.showToast) window.showToast("📞 " + R.first + " called the police on you!", 2400);
@@ -782,7 +783,8 @@ LVS.Talk = (function () {
     var h = '<div style="font:700 13px system-ui;color:#ffb3cf">🤖 ' + esc(R.name) + ' <span style="font-weight:400;opacity:.65">· ' + esc(R.doing || "") +
       (b && b.traits.length ? ' · ' + esc(b.traits.slice(0, 3).join(", ")) : '') + (c.mood ? ' · ' + esc(c.mood) : '') + '</span></div>' +
       (c.you ? '<div style="opacity:.6;font-size:12px;margin-top:4px">You: “' + esc(c.you) + '”</div>' : '') +
-      '<div style="margin:6px 0 8px;font-size:14px">' + (c.wait ? '<span style="opacity:.7">' + (b ? "…" : "🤖 getting to know " + esc(R.first) + "…") + '</span>' : '“' + esc(c.text) + '”') + '</div>';
+      '<div style="margin:6px 0 8px;font-size:14px">' + (c.wait ? '<span style="opacity:.7">' + (b ? "…" : "🤖 getting to know " + esc(R.first) + "…") + '</span>' : '“' + esc(c.text) + '”') + '</div>' +
+      (!c.wait && c.thought ? '<div style="margin:-4px 0 8px;font-size:12px;font-style:italic;opacity:.6">💭 ' + esc(c.thought) + '</div>' : '');
     if (!c.closing) {
       h += '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="talk-in" maxlength="300" autocomplete="off" placeholder="Say something to ' + esc(R.first) + '…" value="' + esc(typed) + '" style="flex:1;min-width:0;padding:7px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#24202f;color:#fff;font:13px system-ui"' + (c.wait ? " disabled" : "") + '>' +
         ((window.SpeechRecognition || window.webkitSpeechRecognition) ? '<button type="button" data-ai="mic" style="' + bt + (recog ? ';background:#c0567a' : '') + '">🎤</button>' : '') +

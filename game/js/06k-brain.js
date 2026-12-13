@@ -23,6 +23,9 @@
    - They notice the world: what happens near them (fights, cars, the
      police, what people say), who is around and what they wear and do,
      and how you look and behave (see "what they notice" below).
+   - They know themselves (clothes, how they feel, their private thoughts),
+     choose their clothes each day and change at home; optional: they know
+     they're in a game (🪞), and the safety filter can be turned off (🛡).
    - Their lines are spoken by the TTS model in their own voice (or the
      browser's voices if that fails).
    Profiles, plans and the last few exchanges are kept per resident
@@ -34,14 +37,17 @@ LVS.Brain = (function () {
   var TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
   var FEM_VOICES = ["Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina", "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat"];
   var MAL_VOICES = ["Puck", "Charon", "Fenrir", "Orus", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi", "Sadachbia", "Sadaltager"];
-  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away", "call_police"];
+  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away", "call_police", "change_clothes"];
+  // Gemini's adjustable safety filters ("off" in the settings)
+  var HARMS = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT", "HARM_CATEGORY_CIVIC_INTEGRITY"];
   var st = null, cfg = null, pending = {}, working = { text: null, tts: null }, actx = null, lastErr = "";
 
   /* ---------------- settings (this device only) ---------------- */
   function load() {
     if (cfg) return cfg;
     try { cfg = JSON.parse(localStorage.getItem("lvs-ai") || "null"); } catch (e) { cfg = null; }
-    cfg = Object.assign({ on: true, voice: true, textModel: "", ttsModel: "" }, cfg || {});
+    cfg = Object.assign({ on: true, voice: true, textModel: "", ttsModel: "", filter: "off", meta: false }, cfg || {});
+    if (!cfg.v2) { cfg.filter = "off"; cfg.v2 = 1; saveCfg(); }      // unrestricted by default (your choice: 🛡 in the settings)
     return cfg;
   }
   function saveCfg() { try { localStorage.setItem("lvs-ai", JSON.stringify(cfg)); } catch (e) {} }
@@ -79,6 +85,8 @@ LVS.Brain = (function () {
   }
   function textOf(j) {
     var c = j && j.candidates && j.candidates[0], parts = c && c.content && c.content.parts || [];
+    var why = (j && j.promptFeedback && j.promptFeedback.blockReason) || (c && !parts.length && c.finishReason);
+    if (why && !parts.length) throw new Error("Gemini gave no answer (" + why + ")" + (/SAFETY|BLOCK|PROHIBITED/.test(why) && free() ? " — this is one of Google's own limits, which can't be turned off" : /SAFETY|BLOCK/.test(why) ? " — the safety filter is on (🛡 in the AI settings)" : ""));
     return parts.map(function (p) { return p.text || ""; }).join("");
   }
   function parseJSON(t) {
@@ -88,11 +96,38 @@ LVS.Brain = (function () {
     if (a >= 0 && b > a) try { return JSON.parse(t.slice(a, b + 1)); } catch (e) {}
     return null;
   }
+  function free() { load(); return cfg.filter === "off"; }
+  // with the filter off: every adjustable category set to OFF (BLOCK_NONE where a model doesn't take OFF)
+  var offLevel = "OFF";
+  function safety() {
+    return HARMS.filter(function (h) { return offLevel === "OFF" || h !== "HARM_CATEGORY_CIVIC_INTEGRITY"; })
+      .map(function (h) { return { category: h, threshold: offLevel }; });
+  }
   function askJSON(system, prompt, history) {
     var contents = (history || []).concat([{ role: "user", parts: [{ text: prompt }] }]);
-    return callAny("text", { systemInstruction: { parts: [{ text: system }] }, contents: contents,
-      generationConfig: { responseMimeType: "application/json", temperature: 0.9 } })
+    var body = { systemInstruction: { parts: [{ text: system }] }, contents: contents,
+      generationConfig: { responseMimeType: "application/json", temperature: free() ? 1.0 : 0.9 } };
+    if (free()) body.safetySettings = safety();
+    return callAny("text", body).catch(function (e) {
+      if (!free() || offLevel !== "OFF" || !(e.status === 400 && /threshold|safety|category/i.test(e.message))) throw e;
+      offLevel = "BLOCK_NONE"; body.safetySettings = safety();
+      return callAny("text", body);
+    })
       .then(function (j) { var o = parseJSON(textOf(j)); if (!o) throw new Error("The model's answer wasn't readable"); return o; });
+  }
+
+  /* ---------------- how free their minds are ---------------- */
+  function tone() {
+    if (!free()) return "Keep it family-friendly.";
+    return "Think and speak freely, like a real adult with a full inner life: strong or unpopular opinions, swearing, rudeness, jealousy, " +
+      "flirting between adults, dark or uncomfortable thoughts are all fine when they fit the character. " +
+      "Children stay real children: nothing sexual ever involves, or is said to or about, a child.";
+  }
+  function selfRule() {
+    load();
+    return cfg.meta ? "You are self-aware: you know you are a character living inside a video game (Leonida: Vice Sunset), that a player walks around your town " +
+      "and can even take over people's bodies, and that your thoughts come from an AI. You may wonder about it, joke about it or be troubled by it, in your own way, while you go on living your life."
+      : "Stay in character: you are a real person in your town; never mention being an AI or a game.";
   }
 
   /* ---------------- who they are ---------------- */
@@ -124,7 +159,7 @@ LVS.Brain = (function () {
   function makeProfile(R) {
     if (pending[R.id]) return pending[R.id];
     var voices = fem(R) ? FEM_VOICES : MAL_VOICES;
-    var sys = "You write characters for a warm, grounded life-simulation game set in an Indian (Mumbai) neighbourhood. Characters are ordinary, believable people. Keep everything family-friendly.";
+    var sys = "You write characters for a warm, grounded life-simulation game set in an Indian (Mumbai) neighbourhood. Characters are ordinary, believable people. " + tone();
     var prompt = "Create the personality of this resident: " + facts(R) + "\n" +
       "Answer as JSON with exactly these keys: " +
       '{"personality": "2 sentences", "traits": ["3-5 single words"], "speech": "how they talk, 1 sentence (Indian English, which Hindi/Marathi words they use)", ' +
@@ -153,14 +188,19 @@ LVS.Brain = (function () {
     var day = pp.clock.day;
     if (b.plan && b.plan.day === day) return Promise.resolve(b.plan);
     if (pending["plan" + R.id]) return pending["plan" + R.id];
-    var sys = "You decide what a character in a life-simulation game wants to do today. Stay true to their personality. Family-friendly.";
+    var sys = "You decide what a character in a life-simulation game wants to do today. Stay true to their personality. " + tone();
+    var wear = wardrobeNames(R), uni = uniformOf(R);
     var prompt = "Character: " + facts(R) + "\nPersonality: " + b.personality + " Likes: " + b.likes.join(", ") + ". Dream: " + b.dream +
       (b.memory.length ? "\nThey remember: " + b.memory.join("; ") : "") +
-      "\nIt is day " + day + ". Their job and meals are fixed; decide their free time. Answer as JSON: " +
-      '{"intention": "what they hope to do or get done today, 1 short sentence", "morning": "errand" | "visit" | "home", "evening": "park" | "visit" | "home", "mood": "one word"}';
+      "\nIt is day " + day + ". Their job and meals are fixed; decide their free time and their clothes. " +
+      (uni ? "At work they wear their " + uni.name + "; pick only what they change into at home in the evening. " : "") +
+      "Clothes they own: " + JSON.stringify(wear) + ". Answer as JSON: " +
+      '{"intention": "what they hope to do or get done today, 1 short sentence", "morning": "errand" | "visit" | "home", "evening": "park" | "visit" | "home", "mood": "one word", ' +
+      '"outfit": what they put on in the morning (one of the clothes), "evening_outfit": what they change into at home in the evening (one of the clothes)}';
     var pr = pending["plan" + R.id] = askJSON(sys, prompt).then(function (o) {
       b.plan = { day: day, intention: String(o.intention || ""), morning: /errand|visit|home/.test(o.morning) ? o.morning : null,
-        evening: /park|visit|home/.test(o.evening) ? o.evening : null, mood: String(o.mood || "") };
+        evening: /park|visit|home/.test(o.evening) ? o.evening : null, mood: String(o.mood || ""),
+        outfit: uni ? uni.name : wear.indexOf(o.outfit) >= 0 ? o.outfit : null, evening_outfit: wear.indexOf(o.evening_outfit) >= 0 ? o.evening_outfit : null };
       keep(R); delete pending["plan" + R.id];
       return b.plan;
     }, function (e) { delete pending["plan" + R.id]; throw e; });
@@ -376,6 +416,62 @@ LVS.Brain = (function () {
     return out;
   }
 
+  /* ---------------- themselves, and their clothes ---------------- */
+  function wardrobeNames(R) { var pp = P(); return pp && pp.wardrobeOf ? pp.wardrobeOf(R).map(function (o) { return o.name; }) : []; }
+  function uniformOf(R) { var pp = P(); return R.job && pp && pp.wardrobeOf ? pp.wardrobeOf(R).filter(function (o) { return o.job; })[0] || null : null; }
+  function selfNow(R) {
+    var b = R.brain, c = R.ctl, h = P().clock.min / 60, out = [], feel = [];
+    out.push("You are wearing " + (lookOf(R) || "your usual clothes") + ".");
+    var w = wardrobeNames(R);
+    if (w.length > 1) out.push("Your clothes at home: " + w.join(", ") + ". You can go home and change whenever you like.");
+    if (c && c.mode === "down") feel.push("dazed, lying on the ground");
+    else if (c && c.hp < c.max) feel.push(c.hp < c.max * 0.5 ? "badly hurt" : "bruised");
+    else if ((b.seen || []).some(function (e) { return absMin() - e.at < 180 && /(attacked|knocked|punched|beat) you\b/.test(e.t); })) feel.push("still sore from being hit");
+    if (h >= 22.5 || h < 5.5) feel.push("sleepy"); else if (h < 7.5) feel.push("only just awake");
+    if (b.plan && b.plan.mood) feel.push("in a " + b.plan.mood + " mood today");
+    if (feel.length) out.push("You feel " + feel.join(", ") + ".");
+    var th = (b.thoughts || []).slice(-3);
+    if (th.length) out.push("Your recent private thoughts: " + th.map(function (e) { return '"' + e.t + '"'; }).join("; ") + ".");
+    return "About you right now: " + out.join(" ");
+  }
+  // what they mean to have on now
+  function wantWear(R) {
+    var b = R.brain, pl = b.plan, pp = P(), h = pp.clock.min / 60;
+    if (b.wantNow && absMin() < b.wantNow.until) return b.wantNow.name;
+    if (!pl || pl.day !== pp.clock.day) return null;
+    return h < 17.5 ? pl.outfit : pl.evening_outfit || pl.outfit;
+  }
+  // they asked themselves to change (a talk): home first, then change
+  function dressFor(R, name) {
+    var pp = P(); if (!R || !R.brain || !pp || wardrobeNames(R).indexOf(name) < 0) return false;
+    var home = bldg(R.x, R.z) === R.family.home.building;
+    R.brain.wantNow = { name: name, until: absMin() + 240, back: !home };
+    if (!home && !R.ctl) try { pp.begin(R, "tv", false); } catch (e) {}
+    dirty[R.id] = R;
+    return true;
+  }
+  // every couple of seconds: anyone at home who wants other clothes changes
+  function dressing() {
+    var pp = P(); if (!pp || !pp.ready || !pp.ready() || !on() || !pp.changeOutfit) return;
+    pp.all().forEach(function (R) {
+      var b = R.brain;
+      if (!b || R.played || !R.root || R.ctl || R.bathing || R.talk || R.convo || R.state !== "stay" || sleeping(R)) return;
+      if (bldg(R.x, R.z) !== R.family.home.building) return;
+      var name = wantWear(R); if (!name) return;
+      var o = pp.wardrobeOf(R).filter(function (x) { return x.name === name; })[0];
+      if (!o) return;
+      if (o.idx !== R.outfit) {
+        if (!pp.changeOutfit(R, o.idx)) return;
+        note("dress", R.name + " changed into " + (lookOf(R) || name), R.x, R.z, { r: 10, by: R });
+        b.wore = { name: name, at: absMin() }; dirty[R.id] = R;
+      }
+      if (b.wantNow && b.wantNow.back) {        // done: back to what they were doing
+        b.wantNow.back = false; dirty[R.id] = R;
+        try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
+      }
+    });
+  }
+
   /* ---------------- conversation ---------------- */
   function whoIsTalking(R) {
     var p = st.player, me = p.resident;
@@ -396,19 +492,24 @@ LVS.Brain = (function () {
       " Likes: " + b.likes.join(", ") + ". Dislikes: " + b.dislikes.join(", ") + ". Your dream: " + b.dream + "." +
       (b.plan ? " Today you intend to: " + b.plan.intention + " Mood: " + b.plan.mood + "." : "") +
       (b.memory.length ? " You remember about the person talking to you: " + b.memory.join("; ") + "." : "") +
-      "\nRules: stay in character, never mention being an AI or a game. Speak naturally in 1-3 short sentences (Indian English, a little Hindi is fine). " +
-      "Keep it family-friendly. If someone is rude or threatening, react the way your personality would (bravery " + b.bravery.toFixed(1) + "/1)." +
+      "\nRules: " + selfRule() + " You know yourself: your body, your clothes, how you feel, your memories and your own private thoughts (each message tells you about yourself right now). Speak naturally in 1-3 short sentences (Indian English, a little Hindi is fine). " +
+      tone() + " If someone is rude or threatening, react the way your personality would (bravery " + b.bravery.toFixed(1) + "/1)." +
       " You notice the world around you (described in each message): the place, the light, the people near you and what they do, wear and say, what happened recently and how the person in front of you looks and behaves." +
       " Like a real person, react to what stands out or matters to you (a fight you saw, new clothes, a speeding car, someone hurt), but don't list everything. What others told you may be wrong." +
       "\nAnswer as JSON: {\"say\": \"your words\", \"mood\": \"one word\", \"action\": one of " + JSON.stringify(ACTIONS) +
-      " (leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them), \"remember\": \"one short fact worth remembering about them, or empty\", " +
+      " (leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them, " +
+      "change_clothes = you go home and change into \"outfit\"), \"outfit\": \"with change_clothes only: one of " + JSON.stringify(wardrobeNames(R)) + "\", " +
+      "\"thought\": \"what you privately think right now and don't say, 1 honest sentence\", \"remember\": \"one short fact worth remembering about them, or empty\", " +
       "\"replies\": [\"3 short things the other person might say next\"]}";
-    var now = situation(R) + "\n" + senses(R) + "\nThe person talking to you: " + whoIsTalking(R) + ". " + talkerSeen(R) + "\n" +
+    var now = situation(R) + "\n" + selfNow(R) + "\n" + senses(R) + "\nThe person talking to you: " + whoIsTalking(R) + ". " + talkerSeen(R) + "\n" +
       (said ? "They say: \"" + said + "\"" : "They have just walked up to you. Greet them in your own way.");
     var hist = (b.history || []).slice(-12).map(function (h) { return { role: h.r === "me" ? "model" : "user", parts: [{ text: h.t }] }; });
     return askJSON(sys, now, hist).then(function (o) {
       var out = { say: String(o.say || "…").slice(0, 400), mood: String(o.mood || ""), action: ACTIONS.indexOf(o.action) >= 0 ? o.action : "none",
-        replies: (o.replies || []).slice(0, 3).map(function (x) { return String(x).slice(0, 80); }) };
+        replies: (o.replies || []).slice(0, 3).map(function (x) { return String(x).slice(0, 80); }),
+        thought: String(o.thought || "").slice(0, 240), outfit: wardrobeNames(R).indexOf(o.outfit) >= 0 ? o.outfit : null };
+      if (out.action === "change_clothes" && !out.outfit) out.action = "none";
+      if (out.thought) { (b.thoughts = b.thoughts || []).push({ at: absMin(), t: out.thought }); b.thoughts = b.thoughts.slice(-6); }
       if (said) b.history.push({ r: "you", t: said });
       b.history.push({ r: "me", t: out.say });
       b.history = b.history.slice(-16);
@@ -432,10 +533,17 @@ LVS.Brain = (function () {
     load();
     if (!on() || !cfg.voice || !R.brain) return Promise.reject(new Error("off"));
     var ctx = audio(); if (!ctx) return Promise.reject(new Error("no audio"));
-    var b = R.brain, style = (b.voiceStyle || "natural") + (R.role === "kid" ? ", a child's voice" : R.role === "elder" ? ", an elderly voice" : "");
-    var body = { contents: [{ parts: [{ text: "Say in a natural Indian English accent (" + style + "): " + text }] }],
+    // only their words: some voice models read a spoken direction ("Say in a calm accent: …") out loud.
+    // Their voice (picked with the profile) gives them their sound.
+    var b = R.brain, words = String(text).replace(/[*_~`#]/g, "").trim();
+    var body = { contents: [{ parts: [{ text: words }] }],
       generationConfig: { responseModalities: ["AUDIO"], speechConfig: { voiceConfig: { prebuiltVoiceConfig: { voiceName: b.voice } } } } };
-    return callAny("tts", body).then(function (j) {
+    if (free()) body.safetySettings = safety();
+    // a voice model that doesn't take safety settings: once more without them
+    return callAny("tts", body).catch(function (e) {
+      if (!body.safetySettings || e.status !== 400) throw e;
+      delete body.safetySettings; return callAny("tts", body);
+    }).then(function (j) {
       var parts = (j.candidates && j.candidates[0] && j.candidates[0].content && j.candidates[0].content.parts) || [];
       var part = parts.filter(function (p) { return p.inlineData && p.inlineData.data; })[0];
       if (!part) throw new Error("no audio in the answer");
@@ -471,7 +579,10 @@ LVS.Brain = (function () {
         '<button type="button" data-c="ai-save" style="' + BTN + '">💾 Save key</button>' +
         (k ? '<button type="button" data-c="ai-test" style="' + BTN + '">🧪 Test</button><button type="button" data-c="ai-toggle" style="' + BTN + '">' + (cfg.on ? "⏸ Turn off" : "▶ Turn on") + '</button>' +
           '<button type="button" data-c="ai-voice" style="' + BTN + '">' + (cfg.voice ? "🔊 AI voices: on" : "🔇 AI voices: off") + '</button>' +
+          '<button type="button" data-c="ai-filter" style="' + BTN + '">' + (cfg.filter === "off" ? "🔓 Safety filter: off (mature)" : "🛡 Safety filter: standard") + '</button>' +
+          '<button type="button" data-c="ai-meta" style="' + BTN + '">' + (cfg.meta ? "🪞 Know they're in a game: yes" : "🪞 Know they're in a game: no") + '</button>' +
           '<button type="button" data-c="ai-forget" style="' + BTN + '">🗑 Remove key</button>' : '') + '</div>' +
+        (k && cfg.filter === "off" ? '<div style="font-size:10.5px;opacity:.7;margin-top:4px">Filter off: Gemini\'s adjustable filters are set to OFF and residents may swear, argue, flirt (adults) and think dark thoughts. Google\'s own core limits still apply and children always stay children.</div>' : '') +
         '<details style="margin-top:5px;font-size:11px"><summary style="cursor:pointer;opacity:.8">Models</summary>' +
         '<label style="display:block;margin-top:4px">Text <input id="ai-tm" value="' + esc(cfg.textModel) + '" placeholder="' + TEXT_MODELS[0] + '" style="width:70%;padding:3px 5px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:11px system-ui"></label>' +
         '<label style="display:block;margin-top:4px">Voice <input id="ai-vm" value="' + esc(cfg.ttsModel) + '" placeholder="' + TTS_MODELS[0] + '" style="width:70%;padding:3px 5px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:11px system-ui"></label>' +
@@ -492,6 +603,8 @@ LVS.Brain = (function () {
     return '<div style="margin-top:5px;padding:5px 7px;border-radius:8px;background:rgba(120,90,255,.1);font-size:11px;line-height:1.4">' +
       '🤖 <b>' + esc(b.traits.join(" · ")) + '</b><br>' + esc(b.personality) +
       (b.plan && P() && b.plan.day === P().clock.day ? '<br>🎯 Today: ' + esc(b.plan.intention) + (b.plan.mood ? ' <span style="opacity:.7">(' + esc(b.plan.mood) + ')</span>' : '') : '') +
+      (b.plan && b.plan.day === (P() && P().clock.day) && (b.plan.outfit || b.plan.evening_outfit) ? '<br>👗 Today: ' + esc(b.plan.outfit || "—") + ' · evening: ' + esc(b.plan.evening_outfit || "—") : '') +
+      (b.thoughts && b.thoughts.length ? '<br><i style="opacity:.85">💭 ' + esc(b.thoughts[b.thoughts.length - 1].t) + '</i>' : '') +
       noticedHtml(b) +
       '<br><span style="opacity:.7">💭 Dream: ' + esc(b.dream) + ' · 🎙 ' + esc(b.voice) + '</span>' +
       ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New</button></div>';
@@ -511,6 +624,8 @@ LVS.Brain = (function () {
     if (c === "ai-forget") { setKey(""); done(); return true; }
     if (c === "ai-toggle") { load(); cfg.on = !cfg.on; saveCfg(); done(); return true; }
     if (c === "ai-voice") { load(); cfg.voice = !cfg.voice; saveCfg(); done(); return true; }
+    if (c === "ai-filter") { load(); cfg.filter = cfg.filter === "off" ? "standard" : "off"; offLevel = "OFF"; saveCfg(); done(); return true; }
+    if (c === "ai-meta") { load(); cfg.meta = !cfg.meta; saveCfg(); done(); return true; }
     if (c === "ai-test") {
       lastErr = "";
       callAny("text", { contents: [{ parts: [{ text: "Reply with the single word: ready" }] }] })
@@ -531,6 +646,7 @@ LVS.Brain = (function () {
     if (st) return; st = state; load();
     // brains made on an earlier visit come back as residents appear
     setInterval(function () {
+      try { dressing(); } catch (e) { if (window.console) console.warn("Brain dressing:", e.message); }
       flush();
       // the police coming after you is news
       var w = st.wanted || 0;
@@ -543,7 +659,7 @@ LVS.Brain = (function () {
       pp.all().forEach(attach);
     }, 2000);
   }
-  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, senses: senses, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
+  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
     leisure: leisure, wakeShift: wakeShift, bravery: bravery, dayPlan: dayPlan, settingsHtml: settingsHtml, residentHtml: residentHtml, onClick: onClick,
     lastError: function () { return lastErr; } };
 })();

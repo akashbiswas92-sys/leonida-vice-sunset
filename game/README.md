@@ -1135,7 +1135,7 @@ game works as before (scripted talk, the browser's voices).
   time, what they're doing, where their family is, who you are (when you
   play a resident: their husband, their daughter, a neighbour…) and what
   you said before. An answer can come with an action: they walk off, go
-  home, start a fight, run away, or call the police on you.
+  home, start a fight, run away, call the police on you, or go and change.
 - **What they notice:** brained residents see and hear what happens near
   them, and remember it for a day: fights (who hit whom, who was knocked
   out), cars getting taken or racing past, the police coming after you, and
@@ -1148,6 +1148,30 @@ game works as before (scripted talk, the browser's voices).
   and whether you've changed clothes since they last saw you. Family members
   pass on what they saw ("Nisha told you…"). It all goes into the same
   request, so it costs no extra calls. Their Cast row shows **👁 Noticed**.
+- **Themselves:** each message also tells them about themselves: what
+  they're wearing, the clothes they own, how they feel (hurt, sore from a
+  fight, sleepy, today's mood) and their own recent private thoughts. Each
+  answer comes with a private **💭 thought** (shown in the talk box and their
+  Cast row) that they remember.
+- **Their clothes:** their daily plan picks what they put on in the morning
+  and change into in the evening (from their kind's outfits; a police
+  officer or doctor wears the uniform at work). When they're at home and
+  awake they change into it, and anyone nearby notices. In a talk they can
+  decide to go home and change (`change_clothes`), e.g. if you ask them to.
+  Cast row: **👗 Today**.
+- **🪞 Know they're in a game** (setting, off by default): they know
+  they're characters in a video game whose thoughts come from an AI, and
+  can think and talk about it. Off: they stay real people in their town.
+- **🛡 Safety filter** (setting, **off by default**): *standard* keeps
+  talk family-friendly. *Off (mature)* sets Gemini's adjustable safety filters to `OFF`
+  (`BLOCK_NONE` on models that don't take `OFF`) and lets residents swear,
+  argue, flirt between adults and think dark thoughts. The same settings go
+  with voice requests (dropped if a voice model refuses them). Google's own core
+  limits can't be switched off by any app, and children always stay
+  children. When Gemini refuses anyway, the talk falls back to the scripted
+  lines and the reason shows as the last error.
+- **Voice lines** are sent to the voice model as the bare words, with no
+  direction in front (some voice models read a direction aloud).
 - **Voices:** their lines are spoken by Gemini's text-to-speech model in
   their own voice (🔊 AI voices on/off), or by the browser's voices if that
   fails. The usual 🔊 Voices setting still applies.

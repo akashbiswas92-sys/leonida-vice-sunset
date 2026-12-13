@@ -1040,7 +1040,36 @@ LVS.Population = (function () {
       if (R.root) st.scene.add(R.root);
     }
     R.own = null;
+    if (R.outfitStale) changeOutfit(R, R.outfit);
     return snap;
+  }
+  /* ---------------- changing clothes ----------------
+     What a resident may wear: their kind's everyday outfits, the elders'
+     ones for elders, a uniform only for that job. An AI brain picks from
+     these and changes at home (js/06k-brain.js). */
+  function wardrobeOf(R) {
+    return OUT[R.kind].filter(function (o) { return (!o.job || (R.job && R.job.kind === o.job)) && (R.role === "elder" || !o.elder); });
+  }
+  function changeOutfit(R, idx) {
+    var o = OUT[R.kind][idx];
+    if (!o || !kinds[R.kind] || R.played || R.bathing || wardrobeOf(R).indexOf(o) < 0) return false;
+    if (idx === R.outfit && !R.outfitStale) return true;
+    R.outfit = idx; R._look = null; R.outfitStale = false;
+    if (R.personal) {                                  // their own body: dressed from their wardrobe
+      var id = "res-" + R.id, mine = LVS.Wardrobe.OUTFITS.filter(function (w) { return w.who === id && w.name === o.name; })[0];
+      if (mine) {
+        try { localStorage.setItem("lvs-outfit-name-" + id, mine.name); } catch (e) {}
+        try { LVS.Wardrobe.dress(R.personal.rig, R.personal.joints, mine); } catch (e) { if (window.console) console.warn("Outfit:", e.message); }
+      }
+      return true;
+    }
+    if (R.body || !R.root) { R.outfitStale = !!R.body; return true; }   // in a borrowed body: changes when they're back
+    var old = R.root, vis = old.visible;
+    if (old.parent) old.parent.remove(old);
+    embody(R);
+    R.root.visible = vis; R.clips = {};
+    if (R.faceParts) { R.rig.bones[2].add(R.faceParts.g); R.faceParts.rig = R.rig; }
+    return true;
   }
   // the pose of what they're doing (sitting, cooking, asleep ...) on a rig
   function poseFor(R, rig) {
@@ -1098,5 +1127,6 @@ LVS.Population = (function () {
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
+    wardrobeOf: wardrobeOf, changeOutfit: changeOutfit,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();
