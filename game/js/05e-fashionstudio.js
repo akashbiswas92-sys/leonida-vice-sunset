@@ -140,7 +140,7 @@ LVS.FashionStudio = (function () {
     var fill = [];
     if (world) {
       var covered = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { covered[s] = 1; }); });
-      fill = (L.fill || []).filter(function (pc) { var s = slots(pc); return s.length && s.some(function (x) { return !covered[x]; }); });
+      fill = L.bare ? [] : (L.fill || []).filter(function (pc) { var s = slots(pc); return s.length && s.some(function (x) { return !covered[x]; }); });
     }
     // the studio's fitting base: a seamless base layer only where she has nothing on yet.
     // A piece comes off as soon as a worn item covers its place (any top: the base top;
@@ -291,22 +291,19 @@ LVS.FashionStudio = (function () {
       if (worn(it.id)) return;
       // new shoes replace the shoes she had on; clothes are layered (take off what you don't want)
       if (it.kind === "shoes") look.items = look.items.filter(function (w) { var o = itemById(w.id); return o && o.kind !== "shoes"; });
-      look.items.push({ id: it.id, p: {} }); expanded = it.id; look.bare = false;
+      look.items.push({ id: it.id, p: {} }); expanded = it.id;
     } else look.items = look.items.filter(function (w) { return w.id !== it.id; });
     redress(true); render();
   }
   // "None": nothing at all on her, not even the fitting base layer, and nothing of her old outfit covers her in the city
-  function isNone(L) { return !!(L && L.bare && !(L.items || []).length && !(L.fill || []).length); }
-  // the None switch. On: everything off, the base layer too. Off: the small base layer is back
-  function toggleNone() {
-    if (look.bare) look.bare = false;
-    else { look.items = []; look.fill = []; look.fillName = null; look.bare = true; expanded = null; }
-    redress(true); render();
-  }
+  function isNone(L) { return !!(L && L.bare && !(L.items || []).length); }
+  // the None switch: the studio's base layer off (On) or on (Off). Her clothes stay on either way;
+  // with None on, whatever they leave bare stays bare, in the studio and (saved) in the city
+  function toggleNone() { look.bare = !look.bare; redress(true); render(); }
   // clothes off; the base layer stays (unless None is on)
   function takeAllOff() { look.items = []; expanded = null; redress(true); render(); }
   function wearOutfitItems(group) {
-    look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; }); look.bare = false;
+    look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; });
     expanded = null; redress(true); render();
   }
   var DESIGN = {
@@ -396,11 +393,12 @@ LVS.FashionStudio = (function () {
     // what she has on now
     body.appendChild(sub("👤 Wearing" + (pending ? " <span style='color:#ffb3cf;font-weight:400'>· fitting…</span>" : "")));
     var none = !!look.bare, nb = el("div", "margin:2px 0 4px");
-    nb.appendChild(button("🚫 None: " + (none ? "On" : "Off"), none, toggleNone, none ? "Turn off: the small base layer comes back" : "Turn on: nothing on her at all, base layer included (in the city too, once saved)"));
+    nb.appendChild(button("🚫 None: " + (none ? "On" : "Off"), none, toggleNone, none ? "Turn off: the small base layer comes back wherever her clothes don't cover" : "Turn on: no base layer; her clothes go on her bare body and what they leave bare stays bare (in the city too, once saved)"));
+    if (none && look.items.length) nb.appendChild(el("span", "opacity:.75;margin-left:4px", "bare wherever her clothes don't cover"));
     body.appendChild(nb);
     var on = look.items.map(function (w) { for (var i = 0; i < cat.length; i++) if (cat[i].id === w.id) return cat[i]; return null; }).filter(Boolean);
     if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", none
-      ? "None is on: nothing on her. <b>💾 Save look</b> to keep her like this in the city, or put clothes on from the list below."
+      ? "None is on: nothing on her. Clothes you put on go on her bare body; <b>💾 Save look</b> keeps her like this in the city."
       : "Only the small base layer (None is off; it comes off wherever she puts clothes on). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
     on.forEach(function (it) { itemRow(body, it, (/^(✨|⬆)/.test(it.group) ? "" : it.group + " · ") + it.name); });
     // everything she can put on
@@ -542,7 +540,7 @@ LVS.FashionStudio = (function () {
     if (LVS.Main.wearOutfit) LVS.Main.wearOutfit(o);
     if (keep) keep.outfit = o;
     redress(true);            // the studio keeps showing the look itself, from her bare body
-    toast("Look saved: " + o.name + (o.pieces.length > look.items.length ? " (in the city, " + (look.fillName || "her outfit") + " covers what it leaves bare)" : ""));
+    toast("Look saved: " + o.name + (look.bare ? " (None on: bare wherever it doesn't cover)" : o.pieces.length > look.items.length ? " (in the city, " + (look.fillName || "her outfit") + " covers what it leaves bare)" : ""));
   }
   function toggle(on) {
     open = on === undefined ? !open : on;

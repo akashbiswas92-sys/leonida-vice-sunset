@@ -297,12 +297,14 @@ a slow turntable.
   Then you dress her piece by piece, and each base piece comes off as soon
   as something covers its place: any top replaces the base top, any bottom,
   skirt or dress the brief. Clothes go on her skin, never over it.
-- **🚫 None: On / Off** at the top of the Clothes tab is a switch. On:
-  nothing on her at all, base layer included; saved, she wears nothing in
-  the city too (the wardrobe shows None, her old outfit doesn't cover her,
-  and it stays that way after a reload). Off: the small base layer is back.
-  Putting any piece on turns None off. "Take all off" at the bottom takes
-  the clothes off and leaves the base layer (unless None is on).
+- **🚫 None: On / Off** at the top of the Clothes tab switches the base
+  layer (studio only) off and on. Her clothes stay on either way. With None
+  on, clothes go on her bare body and whatever they leave bare stays bare:
+  the sequin top alone leaves her bare from the waist down, a skirt alone
+  bare above. Saved like that, the city look is the same (no base layer, and
+  her previous outfit doesn't fill in); with nothing on at all the wardrobe
+  shows None. It all holds after a reload. "Take all off" at the bottom
+  takes the clothes off and leaves the base layer, unless None is on.
 - The brief is cut from her crotch height. On bodies whose hip joints sit
   high (Anya) the crotch is found along the body's centre line, which also
   fits her bikini bottoms properly.
