@@ -846,7 +846,11 @@ The model's own skeleton also sets up the game rig:
 - **Skin weights:** the model's own weights are moved onto the game bones
   (all four fingers onto the finger bones, neck and head onto the head), so
   the whole head and neck turn together and the shoulders keep their shape.
-  Painting in the Rig Studio does not change these weights.
+  The Rig Studio shows these same weights in step 1 (colours, tapping a
+  part, Flood/Grow/Shrink), so step 1, the Rest Pose step and the game all
+  agree. Painting works on top of them: a painted bone's share goes up or
+  down, and the model's own split inside that bone (for example the blend
+  across the knee, or the hand's own bones) is kept.
 - **Fingers:** the index, ring and little fingers get their own three joints
   each (on top of the fixed finger bones, which the middle finger uses), so
   every finger bends where it really bends.

@@ -254,8 +254,13 @@ LVS.RigStudio = (function () {
       projectPins();
     }
 
+    // a model with its own skeleton: step 1 shows, picks and floods its own
+    // skin weights (the ones step 2 and the game use), not the auto ones
+    function natReg() { if (cloneGrp && srcGrp) LVS.AutoRigger.registerNative(cloneGrp, joints, extraBones, flipped, srcGrp); }
+
     function updateVisuals() {
       if (step === 1 && cloneGrp) {
+        natReg();
         var cnt = LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts,
           selBone >= 13 && selBone < EX0 ? getDetail() : null);
         var vb = $("bone-vcount");
@@ -474,6 +479,7 @@ LVS.RigStudio = (function () {
       var t0 = performance.now();
       var res = computePose(), list = srcMeshes();
       if (!res) { clearPoseGrp(); applyPoseVisibility(); return; }
+      natReg();
       LVS.AutoRigger.updateWeightOverlays(cloneGrp, joints, extraBones, coreImpact, coreEdits, selBone, showParts,
         selBone >= 13 && selBone < EX0 ? getDetail() : null);
       if (!poseGrp || poseGrp.children.length !== list.length) {
@@ -1014,7 +1020,7 @@ LVS.RigStudio = (function () {
       cloneGrp.rotation.y = flipped ? Math.PI : 0;
       selBone = -1; paintMode = null; undoStack = []; stroke = null;
       cloneGrp.updateMatrixWorld(true);
-      buildMeshCache(); syncUndoBtn();
+      natReg(); buildMeshCache(); syncUndoBtn();
       nav.yaw = 0; nav.pitch = 0; nav.move = false; nav.zoom = 1; nav.panX = 0; nav.panY = 0;
       LVS.State.setMode("rig");
       syncViewBtns();

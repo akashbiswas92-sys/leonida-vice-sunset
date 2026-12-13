@@ -597,7 +597,8 @@ LVS.AutoRigger = (function () {
   function boneWeightsByKey(o, boneIdx, joints, extraBones, coreImpact, coreEdits) {
     var pos = o.geometry.attributes.position, v = new THREE.Vector3();
     var topo = buildAdjacency(o.geometry, o.matrixWorld);
-    var stored = boneIdx < NCORE ? storedWeights(o.geometry, o.matrixWorld) : null;
+    var nb = nativeBase(o.geometry);
+    var stored = boneIdx < NCORE && !nb ? storedWeights(o.geometry, o.matrixWorld) : null;
     var keyW = new Map();
     for (var i = 0; i < pos.count; i++) {
       var k = topo.vKeys[i];
@@ -605,6 +606,7 @@ LVS.AutoRigger = (function () {
       v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
       var wVal;
       if (boneIdx >= EXTRA0) wVal = extraBoneWeight(v.x, v.y, v.z, extraBones[boneIdx - EXTRA0]);
+      else if (nb) { nativeSlots(nb, i, v.x, v.y, v.z, coreEdits, null); wVal = slotsToCore(nb.bc, _wScratch)[boneIdx]; }
       else {
         if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[i * 13 + b];
         else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
@@ -715,10 +717,13 @@ LVS.AutoRigger = (function () {
     v.fromBufferAttribute(pos, best).applyMatrix4(o.matrixWorld);
     var ebList = extraBones || [];
     for (var e = 0; e < ebList.length; e++) if (extraBoneWeight(v.x, v.y, v.z, ebList[e]) > 0.5) return EXTRA0 + e;
-    var stored = storedWeights(geo, o.matrixWorld);
-    if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[best * 13 + b];
-    else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
-    applyCoreEdits(v.x, v.y, v.z, _wScratch, coreEdits);
+    var nb = nativeBase(geo), stored = nb ? null : storedWeights(geo, o.matrixWorld);
+    if (nb) { nativeSlots(nb, best, v.x, v.y, v.z, coreEdits, null); slotsToCore(nb.bc, _wScratch); }
+    else {
+      if (stored) for (var b = 0; b < 13; b++) _wScratch[b] = stored.w[best * 13 + b];
+      else computeCoreWeights(v.x, v.y, v.z, joints, coreImpact, _wScratch);
+      applyCoreEdits(v.x, v.y, v.z, _wScratch, coreEdits);
+    }
     var ob = 0;
     for (var b2 = 1; b2 < 13; b2++) if (_wScratch[b2] > _wScratch[ob]) ob = b2;
     return ob;
@@ -878,6 +883,110 @@ LVS.AutoRigger = (function () {
     if (toes > 0.005) pairs.push([LF ? 21 : 22, toes]);
   }
 
+  /* ---- A model with its own skeleton (j.native): its own skin weights,
+     moved onto the game's bones, are what the rig really uses. The
+     Rig Studio's colours, part picking and flood tools read the same
+     weights through nativeBase(), so step 1 shows what step 2 and the
+     game move. Painted edits work on the 13 core bones: the model's
+     weights inside a core bone (thigh vs knee blend, the hand's own
+     bones) keep their split and are scaled with it. */
+  // the per-finger joints (index, ring, little) a native model gets, in
+  // the order buildRiggedCharacter makes them, starting at bone index base
+  function nativeFingerMap(NA, flipped, base) {
+    var list = [], map = {}, nsd = LVS.NativeAnim.sideNames(NA, flipped);
+    ["L", "R"].forEach(function (S) {
+      ["Index", "Ring", "Pinky"].forEach(function (fg) {
+        for (var sg = 1; sg <= 3; sg++) {
+          var nm = nsd[S] + "Hand" + fg + sg, pt = LVS.NativeAnim.pointOf(NA, nm, flipped);
+          if (!pt) break;
+          var gi = base + list.length;
+          list.push({ idx: gi, S: S, fg: fg, seg: sg, name: nm, pt: pt }); map[nm] = gi;
+          if (sg === 3) map[nsd[S] + "Hand" + fg + "4"] = gi;
+        }
+      });
+    });
+    var bc = {}; list.forEach(function (f) { bc[f.idx] = f.S === "L" ? 5 : 8; });
+    return { list: list, map: map, bc: bc };
+  }
+  function slotCore(b, bc) { return b < EXTRA0 ? coreOf(b) : (bc && bc[b] !== undefined ? bc[b] : -1); }
+  var _neOld = new Float32Array(13), _neNew = new Float32Array(13);
+  // painted core-bone edits on one vertex's four native slots (in place)
+  function nativeEdit(I, W, o4, px, py, pz, coreEdits, bc) {
+    if (!coreEdits) return;
+    _neOld.fill(0);
+    for (var s = 0; s < 4; s++) { var c = slotCore(Math.round(I[o4 + s]), bc); if (c >= 0) _neOld[c] += W[o4 + s]; }
+    var sum = 0, b;
+    for (b = 0; b < 13; b++) { _neNew[b] = _neOld[b]; sum += _neOld[b]; }
+    if (sum < 1e-6) return;
+    applyCoreEdits(px, py, pz, _neNew, coreEdits);
+    var ch = false;
+    for (b = 0; b < 13; b++) if (Math.abs(_neNew[b] - _neOld[b] / sum) > 1e-5) { ch = true; break; }
+    if (!ch) return;
+    for (var s2 = 0; s2 < 4; s2++) {
+      var c2 = slotCore(Math.round(I[o4 + s2]), bc);
+      if (c2 >= 0 && _neOld[c2] > 1e-6) W[o4 + s2] *= (_neNew[c2] * sum) / _neOld[c2];
+    }
+    // a core bone the model gave nothing here: its own bone takes the share
+    for (b = 0; b < 13; b++) {
+      if (_neOld[b] > 1e-6 || _neNew[b] < 0.005) continue;
+      var mn = 0; for (var s3 = 1; s3 < 4; s3++) if (W[o4 + s3] < W[o4 + mn]) mn = s3;
+      if (W[o4 + mn] >= _neNew[b] * sum) continue;
+      I[o4 + mn] = b; W[o4 + mn] = _neNew[b] * sum;
+    }
+    var t = 0; for (var s4 = 0; s4 < 4; s4++) t += W[o4 + s4];
+    if (t > 1e-6) for (var s5 = 0; s5 < 4; s5++) W[o4 + s5] /= t;
+  }
+  // the extra bones take the places of the smallest shares (in place)
+  function nativeExtras(I, W, o4, px, py, pz, ebList) {
+    if (!ebList.length) return;
+    var xS = extraShares(px, py, pz, ebList), exM = xS.tot;
+    if (exM <= 0.01) return;
+    for (var xs2 = 0; xs2 < 4; xs2++) W[o4 + xs2] *= (1 - exM);
+    xS.list.sort(function (p1, p2) { return p2[1] - p1[1]; });
+    for (var xl = 0; xl < Math.min(2, xS.list.length); xl++) {
+      var mn = -1;
+      for (var xs = 0; xs < 4; xs++) if (I[o4 + xs] < EXTRA0 && (mn < 0 || W[o4 + xs] < W[o4 + mn])) mn = xs;
+      if (mn < 0) break;
+      I[o4 + mn] = xS.list[xl][0]; W[o4 + mn] = xS.list[xl][1];
+    }
+    var nsum = 0; for (var xs3 = 0; xs3 < 4; xs3++) nsum += W[o4 + xs3];
+    if (nsum > 1e-6) for (var xs4 = 0; xs4 < 4; xs4++) W[o4 + xs4] /= nsum;
+  }
+  // geometry -> the model's own weights on the game's bones, before edits
+  var _natGeo = new WeakMap();
+  function registerNative(grp, joints, extraBones, flipped, srcGrp) {
+    var ud = (srcGrp || grp).userData;
+    var NA = ud.nativeAnim && LVS.NativeAnim ? ud.nativeAnim : null;
+    var use = !!(NA && joints && joints.native);
+    var fm = use ? nativeFingerMap(NA, flipped, EXTRA0 + (extraBones || []).length) : null;
+    var key = use ? (EXTRA0 + (extraBones || []).length) + "|" + !!flipped : "";
+    var meshNo = -1;
+    grp.traverse(function (o) {
+      if (!o.isMesh || !o.geometry || !o.geometry.attributes.position || o.userData.isWeightOverlay) return;
+      meshNo++;
+      if (!use) { _natGeo.delete(o.geometry); return; }
+      var had = _natGeo.get(o.geometry);
+      if (had && had.key === key && had.NA === NA) return;
+      var nw = LVS.NativeAnim.weightsFor(NA, meshNo, o.geometry.attributes.position.count, fm.map);
+      if (nw) _natGeo.set(o.geometry, { key: key, NA: NA, i: nw.i, w: nw.w, bc: fm.bc });
+      else _natGeo.delete(o.geometry);
+    });
+  }
+  function nativeBase(geo) { return _natGeo.get(geo) || null; }
+  var _nsI = new Float32Array(4), _nsW = new Float32Array(4);
+  // one vertex's slots as the rig gets them (edits, then extras), into _nsI/_nsW
+  function nativeSlots(nb, i, px, py, pz, coreEdits, ebList) {
+    for (var s = 0; s < 4; s++) { _nsI[s] = nb.i[i * 4 + s]; _nsW[s] = nb.w[i * 4 + s]; }
+    nativeEdit(_nsI, _nsW, 0, px, py, pz, coreEdits, nb.bc);
+    if (ebList) nativeExtras(_nsI, _nsW, 0, px, py, pz, ebList);
+  }
+  // core-bone weights (13) of the slots in _nsI/_nsW
+  function slotsToCore(bc, out) {
+    out.fill(0);
+    for (var s = 0; s < 4; s++) { var c = slotCore(Math.round(_nsI[s]), bc); if (c >= 0) out[c] += _nsW[s]; }
+    return out;
+  }
+
   function buildRiggedCharacter(srcGrp, joints, extraBones, coreImpact, flipped, coreEdits) {
     var root = new THREE.Group();
     var j = joints || defaultJoints();
@@ -934,21 +1043,13 @@ LVS.AutoRigger = (function () {
     // really bends; the middle finger uses the fixed finger bones
     var natFingers = [], natMap = {};
     if (NA && j.native) {
-      var nsd = LVS.NativeAnim.sideNames(NA, flipped);
-      ["L", "R"].forEach(function (S) {
-        ["Index", "Ring", "Pinky"].forEach(function (fg) {
-          var par = bones[S === "L" ? 13 : 14];
-          for (var sg = 1; sg <= 3; sg++) {
-            var nm = nsd[S] + "Hand" + fg + sg, pt = LVS.NativeAnim.pointOf(NA, nm, flipped);
-            if (!pt) break;
-            var nb2 = mkBone("fing_" + S + fg + sg, pt, par);
-            var gi = bones.length - 1;
-            natFingers.push({ idx: gi, S: S, seg: sg, name: nm }); natMap[nm] = gi;
-            if (sg === 3) natMap[nsd[S] + "Hand" + fg + "4"] = gi;
-            par = nb2;
-          }
-        });
+      var fmap = nativeFingerMap(NA, flipped, bones.length), fpar = {};
+      fmap.list.forEach(function (f) {
+        var par = f.seg === 1 ? bones[f.S === "L" ? 13 : 14] : fpar[f.S + f.fg];
+        fpar[f.S + f.fg] = mkBone("fing_" + f.S + f.fg + f.seg, f.pt, par);
+        natFingers.push(f);
       });
+      natMap = fmap.map;
     }
 
     root.add(bHips);
@@ -971,24 +1072,11 @@ LVS.AutoRigger = (function () {
       var nw = NA && j.native ? LVS.NativeAnim.weightsFor(NA, meshNo, nV, natMap) : null;
       if (nw) {
         usedNative = true;
-        if (ebList.length) {
-          for (var xi = 0; xi < nV; xi++) {
-            v.fromBufferAttribute(pos, xi);
-            var xS = extraShares(v.x, v.y, v.z, ebList), exM = xS.tot;
-            if (exM <= 0.01) continue;
-            // the extra bones take the places of the smallest shares
-            var o4 = xi * 4;
-            for (var xs2 = 0; xs2 < 4; xs2++) nw.w[o4 + xs2] *= (1 - exM);
-            xS.list.sort(function (p1, p2) { return p2[1] - p1[1]; });
-            for (var xl = 0; xl < Math.min(2, xS.list.length); xl++) {
-              var mn = -1;
-              for (var xs = 0; xs < 4; xs++) if (nw.i[o4 + xs] < EXTRA0 && (mn < 0 || nw.w[o4 + xs] < nw.w[o4 + mn])) mn = xs;
-              if (mn < 0) break;
-              nw.i[o4 + mn] = xS.list[xl][0]; nw.w[o4 + mn] = xS.list[xl][1];
-            }
-            var nsum = 0; for (var xs3 = 0; xs3 < 4; xs3++) nsum += nw.w[o4 + xs3];
-            if (nsum > 1e-6) for (var xs4 = 0; xs4 < 4; xs4++) nw.w[o4 + xs4] /= nsum;
-          }
+        var nbc = {}; natFingers.forEach(function (f) { nbc[f.idx] = f.S === "L" ? 5 : 8; });
+        for (var xi = 0; xi < nV; xi++) {
+          v.fromBufferAttribute(pos, xi);
+          nativeEdit(nw.i, nw.w, xi * 4, v.x, v.y, v.z, coreEdits, nbc);
+          nativeExtras(nw.i, nw.w, xi * 4, v.x, v.y, v.z, ebList);
         }
       }
       if (nw) {
@@ -1275,17 +1363,24 @@ LVS.AutoRigger = (function () {
       var pos = o.geometry.attributes.position;
       var attr = ov.geometry.attributes.aWeightCol;
       var arr = attr.array;
-      var stored = storedWeights(o.geometry, o.matrixWorld);
+      var nb = nativeBase(o.geometry);
+      var stored = nb ? null : storedWeights(o.geometry, o.matrixWorld);
       for (var i = 0; i < pos.count; i++) {
         var off = i * 4;
         v.fromBufferAttribute(pos, i).applyMatrix4(o.matrixWorld);
         var cw;
-        if (stored) {
+        if (nb) {
+          // the model's own weights, exactly as the rig gets them
+          nativeSlots(nb, i, v.x, v.y, v.z, coreEdits, ebList);
+          slotsToCore(nb.bc, _wScratch);
+          var nob = 0; for (var nq = 1; nq < 13; nq++) if (_wScratch[nq] > _wScratch[nob]) nob = nq;
+          cw = { w: _wScratch, owner: nob };
+        } else if (stored) {
           var ob = 0;
           for (var bs = 0; bs < 13; bs++) { _wScratch[bs] = stored.w[i * 13 + bs]; if (_wScratch[bs] > _wScratch[ob]) ob = bs; }
           cw = { w: _wScratch, owner: ob };
         } else cw = computeCoreWeights(v.x, v.y, v.z, j, coreImpact, _wScratch);
-        applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
+        if (!nb) applyCoreEdits(v.x, v.y, v.z, cw.w, coreEdits);
         if (stored) { var ob2 = 0; for (var bq = 1; bq < 13; bq++) if (cw.w[bq] > cw.w[ob2]) ob2 = bq; cw.owner = ob2; }
 
         if (selBone >= EXTRA0 && ebList[selBone - EXTRA0]) {
@@ -1297,7 +1392,8 @@ LVS.AutoRigger = (function () {
         } else if (detCore >= 0) {
           // hand, finger, thumb, foot or toe bone: split its arm/leg weight
           var dw = 0, cwv = cw.w[detCore];
-          if (cwv > 0.04) {
+          if (nb) { for (var nd = 0; nd < 4; nd++) if (Math.round(_nsI[nd]) === selBone) dw += _nsW[nd]; }
+          else if (cwv > 0.04) {
             dPairs.length = 0; splitDetail(detCore, cwv, v, dj, dPairs);
             for (var dq = 0; dq < dPairs.length; dq++) if (dPairs[dq][0] === selBone) dw += dPairs[dq][1];
           }
@@ -1388,6 +1484,7 @@ LVS.AutoRigger = (function () {
 
   return {
     BONE_NAMES: BONE_NAMES, NCORE: NCORE, EXTRA0: EXTRA0, detailPoints: detailJoints, ALL_MIRROR: ALL_MIRROR, boneName: boneName, coreOf: coreOf, defaultJoints: defaultJoints, autoDetectJoints: autoDetectJoints,
+    registerNative: registerNative, nativeBase: nativeBase,
     computeCoreWeights: computeCoreWeights, extraBoneWeight: extraBoneWeight, applyCoreEdits: applyCoreEdits,
     storedWeights: storedWeights, jointsFromWeights: jointsFromWeights,
     buildRiggedCharacter: buildRiggedCharacter, updateWeightOverlays: updateWeightOverlays,
