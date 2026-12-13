@@ -30,8 +30,8 @@ LVS.FashionStudio = (function () {
   ];
   // the fitting base: a small, minimal two-piece in seamless grey (only while None is off)
   var BASE_LAYER = [
-    { kind: "bikiniTop", fit: 0.003, color: 0x9c9490, fabric: "lycra" },
-    { kind: "bottom", style: "brief", waist: 0.3, leg: 0, fit: 0.003, color: 0x9c9490, fabric: "lycra" }];   // a low-rise brief
+    { kind: "bikiniTop", fit: 0.006, color: 0x9c9490, fabric: "lycra" },
+    { kind: "bottom", style: "brief", waist: 0.3, leg: 0, fit: 0.006, color: 0x9c9490, fabric: "lycra" }];   // a low-rise brief
   var LIP_PRESETS = { "Natural": { lip: { color: "#b5545c", a: 0.45 }, blush: { color: "#e08a8a", a: 0.35 }, shadow: { color: "#9c7a6a", a: 0.3 }, liner: 0.3 },
     "Evening": { lip: { color: "#7a1426", a: 0.85 }, blush: { color: "#c86a6a", a: 0.45 }, shadow: { color: "#4a2a3a", a: 0.65 }, liner: 0.85 },
     "Bold red": { lip: { color: "#c0101c", a: 1 }, blush: { color: "#d97a7a", a: 0.3 }, shadow: { color: "#6a4a42", a: 0.35 }, liner: 1 },

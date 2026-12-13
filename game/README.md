@@ -305,11 +305,18 @@ a slow turntable.
   her previous outfit doesn't fill in); with nothing on at all the wardrobe
   shows None. It all holds after a reload. "Take all off" at the bottom
   takes the clothes off and leaves the base layer, unless None is on.
-- The brief is cut from her crotch height, which is measured on her body
-  and kept within 44.5-47% of her height (high hip joints, as on Anya, or
-  inner thighs that touch, as on Zia and Ria, used to throw it off), and its
-  rise is measured from there too. Its cut is one smooth line over torso
-  and legs, front to back, so the edges stay clean on every body.
+- **The base layer fits any body**: it is measured on the body itself, not
+  taken from the rig's joints (they sit differently on every model). The
+  brief is cut from her crotch height, kept within 44.5-47% of her height
+  (high hip joints, as on Anya, or inner thighs that touch, as on Zia and
+  Ria, used to throw it off); its rise is measured from there, higher at
+  the back over the seat, and its cut is one smooth line over torso and
+  legs. The top's cups sit on her bust points, found on her chest and made
+  symmetric 7.5-12 cm off the middle (on a small bust the search alone
+  landed by the breastbone); its band is taller than a scan's triangles so
+  it never breaks into dashes, and cups and band end at her sides, so an
+  arm hanging close isn't covered. Both sit 6 mm off the skin, so no skin
+  shows through.
 - **Length on 3D clothes** works on the piece you're fitting: a top's hem
   moves from the bust down (its straps stay put), a skirt or dress grows
   below the hips. It used to stretch only below the hips, so on a top it

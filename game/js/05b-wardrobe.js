@@ -234,7 +234,7 @@ LVS.Wardrobe = (function () {
     for (var q = 0; q < n; q++) {
       if (reg[q] !== 0) continue;
       var x = pos.getX(q), y = pos.getY(q), z = pos.getZ(q);
-      if (y > bLo && y < bHi && Math.abs(x) > 0.05 && Math.abs(x) < 0.17) {
+      if (y > bLo && y < bHi && Math.abs(x) > 0.06 && Math.abs(x) < 0.15) {
         var key = x > 0 ? 1 : "-1", mz = mid[Math.min(NB - 1, Math.floor((y - bLo) / bW))];
         var sc = (mz > -1e8 ? z - mz : 0) + z * 0.25;
         if (!apex[key] || sc > score[key]) { apex[key] = [x, y, z]; score[key] = sc; }
@@ -268,6 +268,11 @@ LVS.Wardrobe = (function () {
     }
     if (!apex[1]) apex[1] = [0.09, j.hips[1] + 0.42, j.hips[2] + 0.12];
     if (!apex["-1"]) apex["-1"] = [-0.09, j.hips[1] + 0.42, j.hips[2] + 0.12];
+    // a body is symmetric: one bust point mirrored, 7.5-12 cm off the middle (on a small bust the
+    // search alone can land by the breastbone, which put both cups together in the middle)
+    var apX = Math.max(0.075, Math.min(0.12, (Math.abs(apex[1][0]) + Math.abs(apex["-1"][0])) / 2));
+    var apY = (apex[1][1] + apex["-1"][1]) / 2, apZ = (apex[1][2] + apex["-1"][2]) / 2;
+    apex[1] = [apX, apY, apZ]; apex["-1"] = [-apX, apY, apZ];
     var mp = { n: n, reg: reg, along: along, side: side, armLen: armLen, legLen: legLen, minY: minY,
       apexL: apex[1], apexR: apex["-1"], crotchY: crotchY, hipHalf: hipHalf, waistHalf: waistHalf };
     g.userData = g.userData || {};
@@ -325,7 +330,8 @@ LVS.Wardrobe = (function () {
       if (reg === 1 || reg === 3 || reg === 4) return -1;
       if (reg === 5) return pc.leg >= 1 ? -0.004 : -1;
       var d = waistY - y;
-      if (pc.style === "brief") d = mp.crotchY + 0.11 + 0.06 * pc.waist - y;   // its rise from her crotch (hip joints sit at different heights)
+      // its rise from her crotch (hip joints sit at different heights), higher at the back over the seat
+      if (pc.style === "brief") d = mp.crotchY + 0.11 + 0.06 * pc.waist + 0.04 * smooth01(j.hips[2] + 0.05, j.hips[2] - 0.05, z) - y;
       if (pc.style === "brief" && (reg === 0 || reg === 2)) {
         // a brief: measured from her crotch, not from the hip joints (set high on some bodies, which
         // put the crotch "on the legs"). The leg opening sits just under the crotch in the middle and
@@ -367,13 +373,17 @@ LVS.Wardrobe = (function () {
       var u = (x - ap[0]) * sg + 0.008, v = y - ap[1];
       // triangle cup: base under the bust, point above it; on the front only, fading out smoothly
       // round the side (a hard cut-off there tore the cup's edges on some bodies)
-      var h = 0.075, bot = -0.062, half = 0.085;
+      var h = 0.075, bot = -0.062, half = 0.095;
       var t = (v - bot) / (h - bot);
       var hw = half * (1 - t);
       var best = Math.min(v - bot, h - v, hw - Math.abs(u), z - (ap[2] - 0.1));
       // under-bust band all the way round
       var bandY = ap[1] - 0.07;
-      best = Math.max(best, 0.012 - Math.abs(y - bandY));   // wide enough to stay whole on coarser scans
+      // taller than a scan's triangles (a band narrower than them falls into holes), and only as wide
+      // as her ribcage (an arm hanging close by isn't banded)
+      var xLim = Math.max(Math.abs(mp.apexL[0]) + 0.06, mp.waistHalf * 1.2);
+      best = Math.max(best, 0.03 - Math.abs(y - bandY));
+      best = Math.min(best, xLim - Math.abs(x));     // cups and band both end at her sides
       // halter straps from the cup tips round the neck
       var tip = [ap[0] - 0.008 * sg, ap[1] + 0.075, ap[2] - 0.01];
       var nk = [0.045 * sg, neckY - 0.015, neckZ + 0.02], back = [0.02 * sg, neckY + 0.01, neckZ - 0.06];
