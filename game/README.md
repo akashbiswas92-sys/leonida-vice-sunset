@@ -41,6 +41,7 @@ js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
 js/05b-wardrobe.js    modern outfits: garment shells, hems, fabric shaders
 js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
+js/05d-glbcloth.js    3D clothes from GLB files: fitting, soft cloth, heels
 js/06-pedestrians.js  the crowd: realistic skinned people, collisions, animation
 js/06b-minds.js       NPC minds: needs, goals, routing, learning, memories, UI
 js/06c-cast.js        The cast (Zia, Ria): playable characters who walk the city as NPCs
@@ -203,6 +204,53 @@ Over the chest, the shell is Taubin-smoothed so fabric bridges the bust
 instead of shrink-wrapping it. Skirts are lathed from the body's waist and
 hip profile, then hang and flare; pleats are optional. Covered skin is
 hidden so it can't poke through.
+
+### 3D clothes from GLB files (`js/05d-glbcloth.js`)
+Outfits can use real 3D garments (`kind: "glb"` pieces). The first is
+**Burgundy sequins** for Anya: a sequin tank top, a pencil mini skirt and
+stiletto pumps (`assets/clothes/`, textures recompressed to 1024 px JPEG).
+
+How a garment is fitted:
+- **Separate objects.** An outfit file is split by what joins to what, so a
+  top and a skirt become two cloth objects (`cloth-top`, `cloth-bottom`).
+- **Heights.** The hem, seat, waist, bust and strap heights of the garment
+  are matched to hers.
+- **Width and depth.** These are set at a few anchor heights per piece and
+  blended between them, so a low-poly mesh doesn't ripple.
+- **No skin through it.** Where her body would come through, the cloth is
+  pushed out:
+  - below the arms, to her outline (a convex hull, so cloth bridges hollows
+    and hangs from the bust and seat);
+  - over the shoulders, along the skin's normal.
+  Pushes spread to neighbouring points so folds keep their shape.
+- **Skin under it is hidden.** Coverage is sampled across the garment's
+  triangles. The two pieces share it, so the top's hem lapping over the
+  skirt's band leaves no gap.
+- **Skinning.** Each point is weighted from the nearest skin. Every frame it
+  is also kept over its own patch of skin, so a swinging thigh never comes
+  through.
+
+Cloth simulation (soft, not stiff): Verlet integration with:
+- stiffness 0.12 (a soft spring home);
+- damping 0.3;
+- gravity × 1.25;
+- 2 solver iterations;
+- stretch held within 3 %.
+
+The skirt gets freer from the hips to the hem; the top's hem can swing; the
+waistband and straps stay put. Leg capsules follow the flesh's own centre
+line (a thigh isn't centred on its bone), and each point may come no closer
+to a leg than it sits at rest. The settings are in `LVS.GlbCloth.CLOTH`.
+
+Shoes:
+- The heel angle is read from the shoe (its seat and insole). Her feet pitch
+  to it, the toes flatten, and her hips lift by the heel height.
+- The shoe is scaled to her foot length (`size`, default 1.04) and never
+  made narrower than her foot.
+- The toe box gets extra height over the toes (`toeRoom`, default 1.1).
+- The toe bones draw in a little while she wears heels.
+- Foot skin under the shoe is hidden.
+- Changing outfits undoes the heel pose.
 
 ### Outfit from a photo (`js/05c-outfitphoto.js`)
 **📷 Outfit from a photo…** reads a full-body photo with MediaPipe pose and

@@ -134,6 +134,9 @@ LVS.Wardrobe = (function () {
       { kind: "top", style: "bra", neck: "scoop", sleeve: -1, hem: 1.0, straps: 0.5, fit: 0.005, color: 0x2c6e6a, fabric: "lycra" },
       { kind: "bottom", style: "plain", waist: 1.0, leg: 0.92, fit: 0.006, color: 0x1f2a2a, fabric: "lycra" },
       { kind: "shoes", style: "sneaker", color: 0x2c6e6a, color2: 0xf0f0ee }] },
+    { name: "Burgundy sequins", who: "anya", pieces: [
+      { kind: "glb", src: "assets/clothes/burgundy_outfit.glb", part: "garment", color: 0x8c1d2c },
+      { kind: "glb", src: "assets/clothes/burgundy_heels.glb", part: "shoes", color: 0x7a1424 }] },
     { name: "Swim (coral)", who: "anya", pieces: [
       { kind: "bikiniTop", color: 0xf07a5f, fabric: "lycra" },
       { kind: "bikiniBottom", color: 0xf07a5f, fabric: "lycra" }] }
@@ -564,6 +567,7 @@ LVS.Wardrobe = (function () {
       c.geometry.dispose(); c.material.dispose();
     });
     rig._cloth = [];
+    if (LVS.GlbCloth) LVS.GlbCloth.clear(rig);
     var body = rig.root ? bodyOf(rig) : null;
     if (body && body.geometry.attributes.aHide) {
       body.geometry.attributes.aHide.array.fill(0);
@@ -784,6 +788,7 @@ LVS.Wardrobe = (function () {
       else if (pc.kind === "sash") { pc.fit = pc.fit || 0.016; field = sashField(pc, j, mp); }
       if (field) shellPiece(rig, body, j, mp, pc, field, pc.kind === "shoes" && pc.style === "sandal" ? null : { arr: hide.arr });
       else if (pc.kind === "skirt") skirtPiece(rig, body, j, mp, pc);
+      else if (pc.kind === "glb" && LVS.GlbCloth) { pc._pi = pi; LVS.GlbCloth.add(rig, body, j, mp, pc, hide.arr); }   // a garment or shoes from a 3D file (js/05d-glbcloth.js)
       for (var c = n0; c < rig._cloth.length; c++) rig._cloth[c].userData.piece = pi;
     });
     geo.attributes.aHide.needsUpdate = true;
