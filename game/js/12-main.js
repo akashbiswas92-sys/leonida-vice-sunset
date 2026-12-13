@@ -468,7 +468,13 @@ LVS.Main = (function () {
     if (st.emoteTimer > 0) st.emoteTimer -= dt;
 
     var mode = !p.onGround ? "jump" : (st.emoteTimer > 0 ? "emote" : (spd > 6 ? "sprint" : (spd > 0.3 ? "walk" : "idle")));
-    if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.rotation.y = p.yaw; }
+    if (p.root) {
+      p.root.position.set(p.x, p.y, p.z); p.root.rotation.y = p.yaw;
+      // never left upside down: a half-turn roll or pitch only comes from a rotation written as
+      // (π, π − yaw, π) (see posedBody in js/05d-glbcloth.js); a fight's lean is far smaller
+      var rr = p.root.rotation;
+      if (Math.abs(rr.z) > 2.5 || Math.abs(rr.x) > 2.5) rr.set(0, p.yaw, 0);
+    }
     if (p.humanRig) {
       var hr = p.humanRig;
       var tgt = mode === "sprint" ? "run" : (mode === "walk" ? "walk" : "idle");

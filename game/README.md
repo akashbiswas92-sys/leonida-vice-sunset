@@ -305,9 +305,15 @@ a slow turntable.
   her previous outfit doesn't fill in); with nothing on at all the wardrobe
   shows None. It all holds after a reload. "Take all off" at the bottom
   takes the clothes off and leaves the base layer, unless None is on.
-- The brief is cut from her crotch height. On bodies whose hip joints sit
-  high (Anya) the crotch is found along the body's centre line, which also
-  fits her bikini bottoms properly.
+- The brief is cut from her crotch height, which is measured on her body
+  and kept within 44.5-47% of her height (high hip joints, as on Anya, or
+  inner thighs that touch, as on Zia and Ria, used to throw it off), and its
+  rise is measured from there too. Its cut is one smooth line over torso
+  and legs, front to back, so the edges stay clean on every body.
+- **Length on 3D clothes** works on the piece you're fitting: a top's hem
+  moves from the bust down (its straps stay put), a skirt or dress grows
+  below the hips. It used to stretch only below the hips, so on a top it
+  did nothing and on a whole outfit it changed the skirt.
 - **👗 Clothes**: every piece of every outfit is a separate item (her own
   wardrobe first, then all the others), plus the 3D clothes (wine sequin
   top and skirt, pointed pumps, red lace-ups) and any `.glb` you upload.

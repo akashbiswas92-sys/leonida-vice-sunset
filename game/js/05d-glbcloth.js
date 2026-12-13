@@ -142,14 +142,17 @@ LVS.GlbCloth = (function () {
   // (the heel pose, if any, comes with the animator hook)
   function posedBody(rig, body) {
     var rp = restPoseOf(rig), root = rootOf(rig);
-    var keep = { p: root.position.clone(), q: root.quaternion.clone() };
-    root.position.set(0, 0, 0); root.quaternion.set(0, 0, 0, 1);
+    // keep her turn as the angles the game sets (rotation.y = yaw): copying the quaternion back
+    // re-derives them as (π, π − yaw, π) once she faces more than 90° round, and the game, which
+    // then sets only .y (and clears .x in fights), turned her upside down under the ground
+    var keep = { p: root.position.clone(), r: root.rotation.clone() };
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
     LVS.Animator.update(rig, "idle", 0, rp, null);
     root.updateMatrixWorld(true);
     var M = boneMats(body, root);
     var g = body.geometry, n = g.attributes.position.count;
     var P = skinAll(g.attributes.position.array, g.attributes.skinIndex.array, g.attributes.skinWeight.array, M, n);
-    root.position.copy(keep.p); root.quaternion.copy(keep.q); root.updateMatrixWorld(true);
+    root.position.copy(keep.p); root.rotation.copy(keep.r); root.updateMatrixWorld(true);
     return { P: P, M: M, n: n };
   }
 
@@ -437,8 +440,9 @@ LVS.GlbCloth = (function () {
     var kSlope = (shY - hipY) / Math.max(1e-4, gTop - gHip);
     var gk = [gHem, gHip, gWaist, gBust, gTop], bk = [hipY - (gHip - gHem) * kSlope, hipY, waistY, bust.y, shY + 0.004];
     for (var kq = 1; kq < 5; kq++) if (gk[kq] <= gk[kq - 1] + 1e-4) gk[kq] = gk[kq - 1] + 1e-3;
+    var LENH = LEN;   // below the hips (a skirt's or dress's length); a top's is set per piece below
     var mapY = function (v) {
-      if (v <= gk[1]) return bk[1] + (v - gk[1]) * kSlope * LEN;
+      if (v <= gk[1]) return bk[1] + (v - gk[1]) * kSlope * LENH;
       for (var k = 1; k < 4; k++) if (v <= gk[k + 1]) return bk[k] + (v - gk[k]) / (gk[k + 1] - gk[k]) * (bk[k + 1] - bk[k]);
       return bk[4] + (v - gk[4]) * kSlope;
     };
@@ -452,6 +456,13 @@ LVS.GlbCloth = (function () {
       gp = src.geo.attributes.position; n = gp.count; G = new Float32Array(gp.array);
       W = weld(G, n, 1e5); E = edgesOf(src.geo.index.array, W.wid);
       isTop = new Uint8Array(n).fill(role === "top" ? 1 : 0);
+    }
+    // Length works on this piece only: a top's hem goes down (or up) from the bust, its straps and
+    // bust staying put; a skirt or dress is lengthened below the hips (as before)
+    var mapP = mapY;
+    if (role === "top") {
+      LENH = 1;
+      if (LEN !== 1) { var yBust = mapY(gBust); mapP = function (v) { var y = mapY(v); return v < gBust ? yBust - (yBust - y) * LEN : y; }; }
     }
     // across: a smooth scale and middle, set at a few anchor heights, from the garment's
     // width and depth to hers (between the anchors it blends; beyond them it holds)
@@ -470,7 +481,7 @@ LVS.GlbCloth = (function () {
     else if (role === "bottom") anchors = [gHip, pHi - 0.06 * pH];
     else anchors = [gHip, gWaist, gBust];
     var KN = anchors.map(function (g) {
-      var s = statW(g), by = mapY(g), r = HB.row(by);
+      var s = statW(g), by = mapP(g), r = HB.row(by);
       return { g: g, sx: HB.W[r] / s.W, sz: HB.D[r] / s.D, gx: s.cx, gz: s.cz, bx: HB.cx[r], bz: HB.cz[r] };
     });
     KN.sort(function (a, b) { return a.g - b.g; });
@@ -488,13 +499,13 @@ LVS.GlbCloth = (function () {
     for (var v0 = 0; v0 < n; v0++) {
       var gy0 = G[v0 * 3 + 1], fr = frame(gy0);
       F[v0 * 3] = fr.bx + (G[v0 * 3] - fr.gx) * fr.sx;
-      F[v0 * 3 + 1] = mapY(gy0) + DY;   // (a two-piece keeps its own little gap at the waist)
+      F[v0 * 3 + 1] = mapP(gy0) + DY;   // (a two-piece keeps its own little gap at the waist)
       F[v0 * 3 + 2] = fr.bz + (G[v0 * 3 + 2] - fr.gz) * fr.sz;
     }
     // …then laid over her like a mask, a few millimetres off the skin, keeping its folds. Where
     // cloth spans a hollow it does so: it hangs from the bust and the seat, and a skirt goes
     // round both legs together (her outline there is a convex hull).
-    var topHemB = twoPiece ? mapY(gTopHem) : waistY, RD = HB.R.slice(), drape = 0.55 * HB.dy;
+    var topHemB = twoPiece ? mapP(gTopHem) : waistY, RD = HB.R.slice(), drape = 0.55 * HB.dy;
     for (var dr = HB.NR - 2; dr >= 0; dr--) {
       var yd = HB.y0 + (dr + 0.5) * HB.dy;
       if (yd < hipY) for (var da = 0; da < HB.A; da++) { var up = RD[(dr + 1) * HB.A + da] - drape; if (up > RD[dr * HB.A + da]) RD[dr * HB.A + da] = up; }
@@ -973,8 +984,11 @@ LVS.GlbCloth = (function () {
     var heelA = Math.asin(Math.max(0, Math.min(0.75, (seatY - ballY) / (0.55 * len))));
     // the feet: their lateral axes in each bone's own frame, for the heel pose
     var rp = restPoseOf(rig), root = rootOf(rig);
-    var keep = { p: root.position.clone(), q: root.quaternion.clone() };
-    root.position.set(0, 0, 0); root.quaternion.set(0, 0, 0, 1);
+    // keep her turn as the angles the game sets (rotation.y = yaw): copying the quaternion back
+    // re-derives them as (π, π − yaw, π) once she faces more than 90° round, and the game, which
+    // then sets only .y (and clears .x in fights), turned her upside down under the ground
+    var keep = { p: root.position.clone(), r: root.rotation.clone() };
+    root.position.set(0, 0, 0); root.rotation.set(0, 0, 0);
     rig._heel = null;
     LVS.Animator.update(rig, "idle", 0, rp, null);
     root.updateMatrixWorld(true);
@@ -985,7 +999,7 @@ LVS.GlbCloth = (function () {
       ax[k] = new THREE.Vector3(1, 0, 0).applyQuaternion(wq.clone().invert ? wq.clone().invert() : wq.clone().inverse()).toArray();
     });
     rig._heel = { a: heelA, lift: 0, ax: ax, toe: 1 };
-    root.position.copy(keep.p); root.quaternion.copy(keep.q);
+    root.position.copy(keep.p); root.rotation.copy(keep.r);
     // the heel angle: from the shoe's insole first, then corrected (twice) so her heel comes down
     // onto the heel seat - her foot sits down inside the shoe, not perched above it
     for (var hp = 0; hp < 3; hp++) {

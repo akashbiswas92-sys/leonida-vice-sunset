@@ -254,12 +254,12 @@ LVS.Wardrobe = (function () {
       var cEnd = -1;
       for (var c1 = 0; c1 < CB; c1++) { if (band[c1]) cEnd = c1; else if (cEnd >= 0) break; }
       if (cEnd >= 0) crotchY = j.hips[1] - (cEnd + 1) * 0.01;
-      // inner thighs that touch carry the centre line on down the legs: the crotch is never
-      // below ~47% of her height
-      var yLo = Infinity, yHi = -Infinity;
-      for (var c2 = 0; c2 < n; c2++) { var yc = pos.getY(c2); if (yc < yLo) yLo = yc; if (yc > yHi) yHi = yc; }
-      crotchY = Math.max(crotchY, yLo + 0.46 * (yHi - yLo));
     }
+    // inner thighs that touch carry the centre line (and the torso points) on down the legs, and
+    // high hip joints leave it on the belly: a crotch sits at 44.5-47% of the body's height
+    var yLo = Infinity, yHi = -Infinity;
+    for (var c2 = 0; c2 < n; c2++) { var yc = pos.getY(c2); if (yc < yLo) yLo = yc; if (yc > yHi) yHi = yc; }
+    if (yHi > yLo) crotchY = Math.min(yLo + 0.47 * (yHi - yLo), Math.max(yLo + 0.445 * (yHi - yLo), crotchY));
     for (var r = 0; r < n; r++) {
       if (reg[r] === 1 || reg[r] === 4 || reg[r] === 3) continue;
       var yy = pos.getY(r), xx = Math.abs(pos.getX(r));
@@ -325,13 +325,16 @@ LVS.Wardrobe = (function () {
       if (reg === 1 || reg === 3 || reg === 4) return -1;
       if (reg === 5) return pc.leg >= 1 ? -0.004 : -1;
       var d = waistY - y;
-      if (reg === 2 && pc.style === "brief") {
+      if (pc.style === "brief") d = mp.crotchY + 0.11 + 0.06 * pc.waist - y;   // its rise from her crotch (hip joints sit at different heights)
+      if (pc.style === "brief" && (reg === 0 || reg === 2)) {
         // a brief: measured from her crotch, not from the hip joints (set high on some bodies, which
         // put the crotch "on the legs"). The leg opening sits just under the crotch in the middle and
-        // rises towards the outer hip at the front; the back stays full over the seat
-        var ax = Math.abs(x), front = z > j.hips[2];
-        var cutY = front ? mp.crotchY - 0.045 + 1.3 * Math.max(0, ax - 0.025) : mp.crotchY - 0.015 + 0.7 * Math.max(0, ax - 0.03);
-        return Math.min(d, y - cutY);
+        // rises towards the outer hip at the front; the back stays full over the seat. The same cut
+        // for torso and leg points, blended front to back, so its edges are clean lines (where the
+        // torso / leg split zigzags across a thigh, a cut on the legs alone left a sawtooth)
+        var ax = Math.abs(x), fb = smooth01(j.hips[2] - 0.05, j.hips[2] + 0.05, z);
+        var cutF = mp.crotchY - 0.045 + 1.3 * Math.max(0, ax - 0.025), cutB = mp.crotchY - 0.015 + 0.7 * Math.max(0, ax - 0.03);
+        return Math.min(d, y - (cutB + (cutF - cutB) * fb));
       }
       if (reg === 2) d = Math.min(d, pc.leg * mp.legLen - mp.along[i]);
       return d;
@@ -362,17 +365,15 @@ LVS.Wardrobe = (function () {
       if (reg !== 0) return -1;
       var ap = x >= 0 ? mp.apexL : mp.apexR, sg = x >= 0 ? 1 : -1;
       var u = (x - ap[0]) * sg + 0.008, v = y - ap[1];
-      var best = -1;
-      if (z > ap[2] - 0.1) {
-        // triangle cup: base under the bust, point above it
-        var h = 0.075, bot = -0.062, half = 0.085;
-        var t = (v - bot) / (h - bot);
-        var hw = half * (1 - t);
-        best = Math.min(v - bot, h - v, hw - Math.abs(u));
-      }
+      // triangle cup: base under the bust, point above it; on the front only, fading out smoothly
+      // round the side (a hard cut-off there tore the cup's edges on some bodies)
+      var h = 0.075, bot = -0.062, half = 0.085;
+      var t = (v - bot) / (h - bot);
+      var hw = half * (1 - t);
+      var best = Math.min(v - bot, h - v, hw - Math.abs(u), z - (ap[2] - 0.1));
       // under-bust band all the way round
       var bandY = ap[1] - 0.07;
-      best = Math.max(best, 0.009 - Math.abs(y - bandY));
+      best = Math.max(best, 0.012 - Math.abs(y - bandY));   // wide enough to stay whole on coarser scans
       // halter straps from the cup tips round the neck
       var tip = [ap[0] - 0.008 * sg, ap[1] + 0.075, ap[2] - 0.01];
       var nk = [0.045 * sg, neckY - 0.015, neckZ + 0.02], back = [0.02 * sg, neckY + 0.01, neckZ - 0.06];
