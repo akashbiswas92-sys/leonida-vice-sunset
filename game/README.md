@@ -293,14 +293,19 @@ The buttons give Front, Side, Back, **Top** (straight down) and **Bottom**
 a slow turntable.
 
 - **Her fitting base**: in the studio she starts from her own body, wearing
-  only a seamless grey base layer (sports-bra top and fitted shorts). Then
-  you dress her piece by piece, and each base piece comes off as soon as
-  something covers its place: any top replaces the base top, any bottom,
-  skirt or dress the base shorts. Clothes go on her skin, never over it.
-- **🚫 None**: at the top of the Clothes tab (and "Take all off" at the
-  bottom) takes everything off, base layer included. Saved, she wears
-  nothing in the city too: the wardrobe shows None, her old outfit doesn't
-  cover her, and it stays that way after a reload.
+  only a small seamless grey two-piece (a minimal top and a low-rise brief).
+  Then you dress her piece by piece, and each base piece comes off as soon
+  as something covers its place: any top replaces the base top, any bottom,
+  skirt or dress the brief. Clothes go on her skin, never over it.
+- **🚫 None: On / Off** at the top of the Clothes tab is a switch. On:
+  nothing on her at all, base layer included; saved, she wears nothing in
+  the city too (the wardrobe shows None, her old outfit doesn't cover her,
+  and it stays that way after a reload). Off: the small base layer is back.
+  Putting any piece on turns None off. "Take all off" at the bottom takes
+  the clothes off and leaves the base layer (unless None is on).
+- The brief is cut from her crotch height. On bodies whose hip joints sit
+  high (Anya) the crotch is found along the body's centre line, which also
+  fits her bikini bottoms properly.
 - **👗 Clothes**: every piece of every outfit is a separate item (her own
   wardrobe first, then all the others), plus the 3D clothes (wine sequin
   top and skirt, pointed pumps, red lace-ups) and any `.glb` you upload.

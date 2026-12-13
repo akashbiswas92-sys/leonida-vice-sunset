@@ -28,9 +28,10 @@ LVS.FashionStudio = (function () {
     { id: "b-pumps", name: "Pointed pumps (wine sequin)", kind: "shoes", src: "assets/clothes/burgundy_heels.glb", p: { lenK: 1.3, toeBox: true, tint: "#d8c0c4", sequins: 1 } },
     { id: "b-laceup", name: "Lace-up block heels (red)", kind: "shoes", src: "assets/clothes/red_laceup_heels.glb", p: {} }
   ];
+  // the fitting base: a small, minimal two-piece in seamless grey (only while None is off)
   var BASE_LAYER = [
-    { kind: "top", style: "bra", neck: "scoop", sleeve: -1, hem: 0.85, straps: 0.6, fit: 0.004, color: 0x9c9490, fabric: "lycra" },
-    { kind: "bottom", style: "plain", waist: 0.9, leg: 0.16, fit: 0.004, color: 0x9c9490, fabric: "lycra" }];
+    { kind: "bikiniTop", fit: 0.003, color: 0x9c9490, fabric: "lycra" },
+    { kind: "bottom", style: "brief", waist: 0.3, leg: 0, fit: 0.003, color: 0x9c9490, fabric: "lycra" }];   // a low-rise brief
   var LIP_PRESETS = { "Natural": { lip: { color: "#b5545c", a: 0.45 }, blush: { color: "#e08a8a", a: 0.35 }, shadow: { color: "#9c7a6a", a: 0.3 }, liner: 0.3 },
     "Evening": { lip: { color: "#7a1426", a: 0.85 }, blush: { color: "#c86a6a", a: 0.45 }, shadow: { color: "#4a2a3a", a: 0.65 }, liner: 0.85 },
     "Bold red": { lip: { color: "#c0101c", a: 1 }, blush: { color: "#d97a7a", a: 0.3 }, shadow: { color: "#6a4a42", a: 0.35 }, liner: 1 },
@@ -145,7 +146,7 @@ LVS.FashionStudio = (function () {
     // A piece comes off as soon as a worn item covers its place (any top: the base top;
     // any bottom, skirt or dress: the base shorts), so clothes go on her skin, not over it
     var worn = {}; items.forEach(function (pc) { slots(pc).forEach(function (s) { worn[s] = 1; }); });
-    var base = world || (L.bare && !items.length) ? [] : BASE_LAYER.filter(function (pc) { return !slots(pc).some(function (s) { return worn[s]; }); })
+    var base = world || L.bare ? [] : BASE_LAYER.filter(function (pc) { return !slots(pc).some(function (s) { return worn[s]; }); })
       .map(function (pc) { return Object.assign(clone(pc), { _item: "base" }); });
     return { name: "✨ Studio look" + (k && k !== "hero" ? " (" + k + ")" : ""), who: k && k !== "hero" ? k : undefined, studio: true, pieces: base.concat(clone(fill), items) };
   }
@@ -290,18 +291,22 @@ LVS.FashionStudio = (function () {
       if (worn(it.id)) return;
       // new shoes replace the shoes she had on; clothes are layered (take off what you don't want)
       if (it.kind === "shoes") look.items = look.items.filter(function (w) { var o = itemById(w.id); return o && o.kind !== "shoes"; });
-      look.items.push({ id: it.id, p: {} }); expanded = it.id;
+      look.items.push({ id: it.id, p: {} }); expanded = it.id; look.bare = false;
     } else look.items = look.items.filter(function (w) { return w.id !== it.id; });
     redress(true); render();
   }
   // "None": nothing at all on her, not even the fitting base layer, and nothing of her old outfit covers her in the city
   function isNone(L) { return !!(L && L.bare && !(L.items || []).length && !(L.fill || []).length); }
-  function wearNone() {
-    look.items = []; look.fill = []; look.fillName = null; look.bare = true; expanded = null;
+  // the None switch. On: everything off, the base layer too. Off: the small base layer is back
+  function toggleNone() {
+    if (look.bare) look.bare = false;
+    else { look.items = []; look.fill = []; look.fillName = null; look.bare = true; expanded = null; }
     redress(true); render();
   }
+  // clothes off; the base layer stays (unless None is on)
+  function takeAllOff() { look.items = []; expanded = null; redress(true); render(); }
   function wearOutfitItems(group) {
-    look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; });
+    look.items = catalogue().filter(function (it) { return it.group === group; }).map(function (it) { return { id: it.id, p: {} }; }); look.bare = false;
     expanded = null; redress(true); render();
   }
   var DESIGN = {
@@ -390,13 +395,13 @@ LVS.FashionStudio = (function () {
     var r = rig(), cat = catalogue();
     // what she has on now
     body.appendChild(sub("👤 Wearing" + (pending ? " <span style='color:#ffb3cf;font-weight:400'>· fitting…</span>" : "")));
-    var none = isNone(look), nb = el("div", "margin:2px 0 4px");
-    nb.appendChild(button("🚫 None", none, wearNone, "Take everything off: nothing on her, in the studio and in the city once saved"));
+    var none = !!look.bare, nb = el("div", "margin:2px 0 4px");
+    nb.appendChild(button("🚫 None: " + (none ? "On" : "Off"), none, toggleNone, none ? "Turn off: the small base layer comes back" : "Turn on: nothing on her at all, base layer included (in the city too, once saved)"));
     body.appendChild(nb);
     var on = look.items.map(function (w) { for (var i = 0; i < cat.length; i++) if (cat[i].id === w.id) return cat[i]; return null; }).filter(Boolean);
     if (!on.length) body.appendChild(el("div", "opacity:.75;margin:2px 0 4px", none
-      ? "Nothing on. <b>💾 Save look</b> to keep her like this in the city, or put clothes on from the list below."
-      : "Only the fitting base layer (it comes off wherever she puts clothes on). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
+      ? "None is on: nothing on her. <b>💾 Save look</b> to keep her like this in the city, or put clothes on from the list below."
+      : "Only the small base layer (None is off; it comes off wherever she puts clothes on). Put clothes on from the list below, then fix each with <b>Fit ▾</b>."));
     on.forEach(function (it) { itemRow(body, it, (/^(✨|⬆)/.test(it.group) ? "" : it.group + " · ") + it.name); });
     // everything she can put on
     body.appendChild(sub("👗 Clothes and shoes"));
@@ -483,7 +488,7 @@ LVS.FashionStudio = (function () {
     var foot = el("div", "margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px;");
     foot.appendChild(button("💾 Save look", false, save));
     foot.appendChild(button("Undo changes", false, function () { look = clone(saved) || startLook(); redress(true); liveCosmetics(); render(); }));
-    foot.appendChild(button("Take all off", false, wearNone));
+    foot.appendChild(button("Take all off", false, takeAllOff));
     panel.appendChild(foot);
     panel.scrollTop = sc;
   }

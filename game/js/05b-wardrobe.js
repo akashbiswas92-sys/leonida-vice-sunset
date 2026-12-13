@@ -241,6 +241,25 @@ LVS.Wardrobe = (function () {
       }
       if (Math.abs(x) < 0.03 && y < crotchY && z > j.hips[2] - 0.08) crotchY = y;
     }
+    // no crotch among the torso vertices: on bodies whose hip joints sit high the crotch is
+    // mapped onto the legs. Follow the centre line down from the hips, 1 cm at a time, to where
+    // it ends (the gap between the legs), at most 25 cm down
+    if (crotchY > j.hips[1] - 0.01) {
+      var CB = 25, band = new Uint8Array(CB);
+      for (var c0 = 0; c0 < n; c0++) {
+        if (reg[c0] !== 0 && reg[c0] !== 2) continue;
+        var cy = pos.getY(c0), cb = Math.floor((j.hips[1] - cy) / 0.01);
+        if (cb >= 0 && cb < CB && Math.abs(pos.getX(c0)) < 0.02) band[cb] = 1;
+      }
+      var cEnd = -1;
+      for (var c1 = 0; c1 < CB; c1++) { if (band[c1]) cEnd = c1; else if (cEnd >= 0) break; }
+      if (cEnd >= 0) crotchY = j.hips[1] - (cEnd + 1) * 0.01;
+      // inner thighs that touch carry the centre line on down the legs: the crotch is never
+      // below ~47% of her height
+      var yLo = Infinity, yHi = -Infinity;
+      for (var c2 = 0; c2 < n; c2++) { var yc = pos.getY(c2); if (yc < yLo) yLo = yc; if (yc > yHi) yHi = yc; }
+      crotchY = Math.max(crotchY, yLo + 0.46 * (yHi - yLo));
+    }
     for (var r = 0; r < n; r++) {
       if (reg[r] === 1 || reg[r] === 4 || reg[r] === 3) continue;
       var yy = pos.getY(r), xx = Math.abs(pos.getX(r));
@@ -306,6 +325,14 @@ LVS.Wardrobe = (function () {
       if (reg === 1 || reg === 3 || reg === 4) return -1;
       if (reg === 5) return pc.leg >= 1 ? -0.004 : -1;
       var d = waistY - y;
+      if (reg === 2 && pc.style === "brief") {
+        // a brief: measured from her crotch, not from the hip joints (set high on some bodies, which
+        // put the crotch "on the legs"). The leg opening sits just under the crotch in the middle and
+        // rises towards the outer hip at the front; the back stays full over the seat
+        var ax = Math.abs(x), front = z > j.hips[2];
+        var cutY = front ? mp.crotchY - 0.045 + 1.3 * Math.max(0, ax - 0.025) : mp.crotchY - 0.015 + 0.7 * Math.max(0, ax - 0.03);
+        return Math.min(d, y - cutY);
+      }
       if (reg === 2) d = Math.min(d, pc.leg * mp.legLen - mp.along[i]);
       return d;
     };
