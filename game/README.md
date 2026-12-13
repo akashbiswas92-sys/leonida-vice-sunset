@@ -468,7 +468,7 @@ skin texture keep the earlier painted eyelids and mouth.
 
 Tap **🎭 Face Studio** to try every facial action on the character you are
 playing and to place its eyes and mouth by hand. The camera holds on your
-whole head, from neck to crown (big hair included), in the space between
+whole head, from just under the chin to the crown (big hair included), in the space between
 the top buttons and the studio's panel, so all of the face can be tapped
 even before the eyes and mouth have been placed. Drag sideways to turn
 round the head; drag up or down (or use the wheel) to zoom in or out.
@@ -480,8 +480,9 @@ round the head; drag up or down (or use the wheel) to zoom in or out.
   - Where the eyes look (left and right, up and down), and talking.
   - Quick buttons: Wink, Pout, Kiss, Clear.
   - **👅 Tongue:** sliders for how far out it is, the tip down or up, and
-    the tip left or right, plus buttons: Tongue out, Tip out (resting on
-    the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
+    the tip left or right, plus buttons: Tongue out (the mouth wide open
+    and a broad tongue hanging over the lower lip towards the chin, its top
+    towards you), Tip out (a short one over the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
     sweeps along the upper lip) and Lick lower lip. The jaw opens as far
     as the tongue needs.
   - These are for trying things out; in play the face follows the

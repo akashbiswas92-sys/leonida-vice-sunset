@@ -1090,7 +1090,7 @@ LVS.Face = (function () {
     for (var v = 0; v < n; v++) {
       var t = v === tip ? 1 : Math.floor(v / TC) / TL, ring = v === tip ? 0 : v % TC, under = Math.sin(ring / TC * Math.PI * 2) < -0.2;
       var k = (0.55 + 0.45 * Math.min(1, t * 1.6)) * (under ? 0.82 : 1);
-      cols.push(0.5 * k, 0.065 * k, 0.09 * k);     // linear: a deep pink-red
+      cols.push(0.6 * k, 0.2 * k, 0.21 * k);     // linear: tongue pink, the top paler     // linear: a deep pink-red
     }
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
@@ -1106,40 +1106,49 @@ LVS.Face = (function () {
     var key = [o, u, sd, jaw].map(function (q) { return Math.round(q * 400); }).join(",");
     if (key === F.tKey) return; F.tKey = key;
     var s = F.s, holes = F.holes, mx = holes ? mX(F) : F.cx, sy = holes ? F.seamY : F.mouthY - 0.001 * s;
-    var zc = F.mz + (F.mouthDepth || 0) * 0.3, jd = (holes ? F.jawDropH : F.jawDrop) || 0.02 * s, hm = F.holeMW || F.mw * 0.46;
-    var drop = jaw * jd;
+    var zc = F.mz + (F.mouthDepth || 0) * 0.3, hm = F.holeMW || F.mw * 0.46;
     var V = function (x, y, z) { return new THREE.Vector3(x, y, z); };
-    var root = V(mx, sy - 0.011 * s - drop * 0.6, zc - 0.034 * s);
-    var gate = V(mx, sy - drop * 0.7 + 0.0026 * s, zc + 0.002 * s);
-    var inside = V(mx, sy - 0.006 * s - drop * 0.8, zc - 0.012 * s);
-    var oo = Math.min(1, o * 2.2);
-    var up = Math.max(0, u), ctrl = inside.clone().lerp(V(mx + sd * hm * 0.15, gate.y - 0.0012 * s + up * 0.003 * s, zc - 0.003 * s + up * 0.009 * s), oo);
-    var ty = gate.y + 0.001 * s - Math.max(0, o - 0.45) * 0.014 * s;      // a long way out it hangs a little
-    // up: onto the middle of the upper lip; down: over the lower lip
-    if (u > 0) ty += (sy + 0.0075 * s - ty) * u * oo; else ty += (sy - drop - 0.009 * s - ty) * -u * oo;
-    var tip = V(mx + sd * hm * 0.95 * oo, ty, zc - 0.007 * s + o * 0.039 * s);
-    // a raised or lowered tip stays in front of the lips it moves over
-    if (Math.abs(u) > 0.05 && oo > 0.3) { var kz = surfAt(F, tip.x, tip.y); if (kz !== null) tip.z = Math.max(tip.z, kz + 0.0055 * s); }
-    var P = m.geometry.attributes.position, A = P.array, B = new THREE.Vector3(), Tn = new THREE.Vector3(), Sd = new THREE.Vector3(), Nr = new THREE.Vector3(), UP = V(0, 1, 0);
-    var hwB = hm * 0.88, thB = 0.0032 * s;
+    // the lower lip's edge where the open jaw has taken it
+    var jd = [0, 0, 0]; shapeAt(F, "jaw", mx, sy - 0.004 * s, zc, jd);
+    var lz = surfAt(F, mx, sy - 0.005 * s); if (lz === null) lz = zc;
+    var lip = V(mx, sy - 0.003 * s + jaw * jd[1], lz + jaw * jd[2]);
+    var oo = Math.min(1, o * 2.2), up = Math.max(0, u), dn = Math.max(0, -u);
+    // inside the mouth (o = 0) the tongue lies low behind the lower teeth
+    var root = V(mx, sy - 0.012 * s + jaw * jd[1] * 0.6, zc - 0.036 * s);
+    var in1 = V(mx, sy - 0.006 * s + jaw * jd[1] * 0.8, zc - 0.022 * s), in2 = V(mx, sy - 0.006 * s + jaw * jd[1] * 0.85, zc - 0.012 * s);
+    // out: over the lower lip, then hanging down in front of the chin with
+    // its top towards you, like a real tongue out; raised, it reaches
+    // forward and up instead (licking the upper lip)
+    var c1 = in1.clone().lerp(V(mx, lip.y + 0.0055 * s, zc - 0.012 * s), oo);
+    var c2 = in2.clone().lerp(V(mx + sd * hm * 0.2, lip.y + 0.0035 * s + up * 0.004 * s, lip.z + (0.004 + 0.005 * o + up * 0.006) * s), oo);
+    var hang = (0.008 + 0.03 * o) * s * (1 - 0.85 * up) * (1 + 0.6 * dn);
+    var tip = V(mx + sd * hm * 0.95 * oo, lip.y - hang, lip.z + (0.004 + 0.012 * o + up * 0.008) * s);
+    if (up > 0) tip.y += (sy + 0.0075 * s - tip.y) * up * oo;                 // onto the upper lip
+    tip.lerp(in2.clone().add(V(0, -0.001 * s, 0.003 * s)), 1 - oo);
+    // whatever it passes over, the tip stays in front of the skin
+    if (oo > 0.3) { var kz = surfAt(F, tip.x, tip.y); if (kz !== null) tip.z = Math.max(tip.z, kz + 0.0045 * s); }
+    var P = m.geometry.attributes.position, A = P.array, B = new THREE.Vector3(), Tn = new THREE.Vector3(), Sd = new THREE.Vector3(), Nr = new THREE.Vector3(), X = V(1, 0, 0);
+    var hwB = hm * 0.92 * (1 + 0.12 * oo), thB = 0.0036 * s;
+    var d10 = c1.clone().sub(root), d21 = c2.clone().sub(c1), d32 = tip.clone().sub(c2);
     for (var i = 0; i <= TL; i++) {
-      var t = i / TL, a1 = 1 - t;
-      B.set(0, 0, 0).addScaledVector(root, a1 * a1).addScaledVector(ctrl, 2 * a1 * t).addScaledVector(tip, t * t);
-      Tn.copy(ctrl).sub(root).multiplyScalar(2 * a1).addScaledVector(tip.clone().sub(ctrl), 2 * t).normalize();
-      Sd.crossVectors(UP, Tn); if (Sd.lengthSq() < 1e-6) Sd.set(1, 0, 0); Sd.normalize();
+      var t = i / TL, a = 1 - t;
+      B.set(0, 0, 0).addScaledVector(root, a * a * a).addScaledVector(c1, 3 * a * a * t).addScaledVector(c2, 3 * a * t * t).addScaledVector(tip, t * t * t);
+      Tn.set(0, 0, 0).addScaledVector(d10, 3 * a * a).addScaledVector(d21, 6 * a * t).addScaledVector(d32, 3 * t * t).normalize();
+      // its sides stay level: "right" made square to the length
+      Sd.copy(X).addScaledVector(Tn, -X.dot(Tn)).normalize();
       Nr.crossVectors(Tn, Sd).normalize();
-      var prof = t < 0.7 ? 1 : Math.sqrt(Math.max(0, 1 - Math.pow((t - 0.7) / 0.3, 2)));      // a rounded tip
-      var hw = hwB * (0.8 + 0.2 * (1 - t)) * prof, th = thB * (1.25 - 0.45 * t) * Math.sqrt(prof);
+      // a broad blade with a wide, rounded tip
+      var e = t < 0.74 ? 0 : (t - 0.74) / 0.26, prof = Math.pow(Math.max(0, 1 - Math.pow(e, 2.4)), 1 / 2.4);
+      var hw = hwB * (0.86 + 0.14 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * prof, th = thB * (1.2 - 0.55 * t) * Math.sqrt(prof);
       for (var j = 0; j < TC; j++) {
-        var an = j / TC * Math.PI * 2, cx = Math.cos(an), sn = Math.sin(an);
-        var groove = sn > 0 ? 1 - 0.35 * Math.pow(Math.max(0, 1 - Math.abs(cx) * 2.2), 2) : 1;     // a shallow groove down the middle
-        var p = (i * TC + j) * 3;
-        A[p] = B.x + Sd.x * hw * cx + Nr.x * th * sn * groove;
-        A[p + 1] = B.y + Sd.y * hw * cx + Nr.y * th * sn * groove;
-        A[p + 2] = B.z + Sd.z * hw * cx + Nr.z * th * sn * groove;
+        var an = j / TC * Math.PI * 2, cs = Math.cos(an), sn = Math.sin(an);
+        var cx = (cs < 0 ? -1 : 1) * Math.pow(Math.abs(cs), 0.6), sv = (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), 0.9);   // flat top and bottom
+        var groove = sn > 0 ? 1 - 0.4 * Math.pow(Math.max(0, 1 - Math.abs(cs) * 2), 2) : 1;     // a shallow groove down the middle
+        var p = (i * TC + j) * 3, w = hw * cx, h = th * sv * groove;
+        A[p] = B.x + Sd.x * w + Nr.x * h; A[p + 1] = B.y + Sd.y * w + Nr.y * h; A[p + 2] = B.z + Sd.z * w + Nr.z * h;
       }
     }
-    var e = (TL + 1) * TC * 3; A[e] = tip.x + Tn.x * 0.0004 * s; A[e + 1] = tip.y + Tn.y * 0.0004 * s; A[e + 2] = tip.z + Tn.z * 0.0004 * s;
+    var ee = (TL + 1) * TC * 3; A[ee] = tip.x + Tn.x * 0.0004 * s; A[ee + 1] = tip.y + Tn.y * 0.0004 * s; A[ee + 2] = tip.z + Tn.z * 0.0004 * s;
     P.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
   }
   function addParts(rig, F) {
@@ -1279,14 +1288,15 @@ LVS.Face = (function () {
     // the tongue: how far out, the tip up or down and to the side; teasing
     // and licking move it by themselves
     var to = want.tongue || 0, tu = want.tUp || 0, ts = want.tSide || 0, ta = want.tAnim, tt = F.t;
-    if (ta === "out") { to = Math.max(to, 1); tu = tu || -0.25; }
-    else if (ta === "blep") { to = Math.max(to, 0.46); tu = tu || -0.5; }
+    if (ta === "out") { to = Math.max(to, 1); }
+    else if (ta === "blep") { to = Math.max(to, 0.4); }
     else if (ta === "tease") { to = 0.62 + 0.12 * Math.sin(tt * 6.5); ts = 0.65 * Math.sin(tt * 9); tu = 0.1 + 0.2 * Math.sin(tt * 4.5); }
     else if (ta === "lick") { to = 0.44; tu = 0.9; ts = 0.85 * Math.sin(tt * 2.4); }
     else if (ta === "lickLow") { to = 0.42; tu = -0.75; ts = 0.85 * Math.sin(tt * 2.4); }
     var TG = F.tg || (F.tg = { o: 0, u: 0, sd: 0 }), tk = Math.min(1, dt * (ta === "tease" || ta === "lick" || ta === "lickLow" ? 20 : 14));
     TG.o += (to - TG.o) * tk; TG.u += (tu - TG.u) * tk; TG.sd += (ts - TG.sd) * tk;
-    if (TG.o > 0.02) jaw = Math.max(jaw, 0.16 + 0.3 * Math.min(1, TG.o * 1.6));
+    // the mouth opens wide for the tongue to come out (less while licking)
+    if (TG.o > 0.02) jaw = Math.max(jaw, Math.min(1, TG.o * 1.6) * (0.22 + 0.5 * Math.max(0, 1 - Math.max(0, TG.u) * 1.4)) + 0.1);
     if (F.dbgJaw !== undefined) jaw = F.dbgJaw;
     if (F.tongue) {
       var tOn = TG.o > 0.02 && F.body.visible && !F.dbgOff;
@@ -1459,7 +1469,7 @@ LVS.Face = (function () {
     var hc = null, hh = 0;
     if (F && F.body && F.top !== undefined) {
       var H = F.top - F.neckY, zf = F.nose[2] - 0.03 * F.s;
-      var lo = new THREE.Vector3(F.cx, F.neckY + 0.1 * H, zf).applyMatrix4(m), hi = new THREE.Vector3(F.cx, F.top, zf).applyMatrix4(m);
+      var lo = new THREE.Vector3(F.cx, F.neckY - 0.12 * H, zf).applyMatrix4(m), hi = new THREE.Vector3(F.cx, F.top, zf).applyMatrix4(m);
       hc = lo.clone().add(hi).multiplyScalar(0.5); hh = lo.distanceTo(hi);
     }
     return { c: c, yaw: yaw, hc: hc, hh: hh };
