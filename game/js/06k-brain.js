@@ -263,9 +263,9 @@ LVS.Brain = (function () {
     if (all.length && !worn.length) return "only " + all.map(pieceWords).filter(Boolean).join(", ") + " (otherwise naked)";
     var ps = all.map(pieceWords).filter(Boolean).slice(0, 4);
     if (worn.length && worn.every(underwear)) return "only underwear: " + ps.join(", ");
-    var top = worn.some(function (pc) { return pc.kind === "top" && !underwear(pc) || pc.kind === "glb"; }),
-      bottom = worn.some(function (pc) { return (pc.kind === "bottom" || pc.kind === "skirt") && !underwear(pc) || pc.kind === "glb"; });
-    var bare = !top && !bottom ? "" : !top ? ", nothing on top" : !bottom ? ", nothing below the waist but " + (worn.some(underwear) ? "underwear" : "bare skin") : "";
+    function has(kinds, under) { return worn.some(function (pc) { return pc.kind === "glb" || kinds.indexOf(pc.kind) >= 0 && underwear(pc) === under; }); }
+    var top = has(["top"], false), topU = has(["top"], true), bottom = has(["bottom", "skirt"], false), botU = has(["bottom", "skirt"], true);
+    var bare = (top ? "" : topU ? ", only a bra on top" : ", nothing on top") + (bottom ? "" : botU ? ", only underwear below" : ", nothing below the waist");
     return ps.length ? ps.join(", ") + bare + (o.name ? " (" + o.name + ")" : "") : o.name || "";
   }
   function castName(id) { var r = LVS.Cast && LVS.Cast.recs && LVS.Cast.recs[id]; return r ? r.name : null; }
