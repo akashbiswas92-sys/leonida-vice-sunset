@@ -485,6 +485,11 @@ round the head; drag up or down (or use the wheel) to zoom in or out.
     towards you), Tip out (a short one over the lower lip), Teasing (wiggling, with a wink), Lick lips (the tip
     sweeps along the upper lip) and Lick lower lip. The jaw opens as far
     as the tongue needs.
+  - The tongue rests on the lower lip and chin, never sinking through
+    them. Its surface is textured like a real tongue: tiny bumps over the
+    top, a pale coat down the middle, a central groove, redder edges, a
+    darker underside with fine veins, and a soft wet sheen rather than a
+    plastic shine.
   - These are for trying things out; in play the face follows the
     🙂 Face mood.
 - **📍 Point to eyes & mouth** (Eyes or Mouth tab): when the eyes or mouth

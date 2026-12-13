@@ -1079,24 +1079,69 @@ LVS.Face = (function () {
      up over the upper lip (licking), down, or to one side. Its shape is
      worked out again only while it moves. */
   var TL = 16, TC = 12;
+  // the tongue's surface: pink with a pale coat down the middle, tiny bumps
+  // (papillae) all over the top, a darker groove, redder edges and a darker,
+  // smoother underside. u goes round the tongue (top 0..0.5, groove at
+  // 0.25), v along it (root 0, tip 1).
+  var tongueTx = null;
+  function tongueTextures() {
+    if (tongueTx) return tongueTx;
+    var W = 256, H = 256, cv = document.createElement("canvas"); cv.width = W; cv.height = H;
+    var bc = document.createElement("canvas"); bc.width = W; bc.height = H;
+    var c = cv.getContext("2d"), b = bc.getContext("2d"), rs = 7;
+    var rnd = function () { rs = (rs * 16807) % 2147483647; return rs / 2147483647; };
+    // base: the top pink, the edges redder, the underside deeper and bluer
+    var gx = c.createLinearGradient(0, 0, W, 0);
+    gx.addColorStop(0, "#cf6f74"); gx.addColorStop(0.07, "#e6989a"); gx.addColorStop(0.25, "#efb5b0"); gx.addColorStop(0.43, "#e6989a");
+    gx.addColorStop(0.5, "#cf6f74"); gx.addColorStop(0.6, "#c0606c"); gx.addColorStop(0.75, "#b5586a"); gx.addColorStop(0.9, "#c0606c"); gx.addColorStop(1, "#cf6f74");
+    c.fillStyle = gx; c.fillRect(0, 0, W, H);
+    // darker, shadowed toward the throat
+    var gy = c.createLinearGradient(0, 0, 0, H); gy.addColorStop(0, "rgba(60,10,20,0.6)"); gy.addColorStop(0.3, "rgba(60,10,20,0)");
+    c.fillStyle = gy; c.fillRect(0, 0, W, H);
+    // a pale coat down the middle of the top, thinning toward the tip
+    for (var k = 0; k < 900; k++) {
+      var u = 0.25 + (rnd() - 0.5) * 0.24 * (0.6 + rnd()), v = Math.pow(rnd(), 0.8) * 0.85;
+      c.fillStyle = "rgba(246,226,222," + (0.05 + 0.1 * rnd()) + ")"; c.beginPath(); c.arc(u * W, v * H, 2 + rnd() * 5, 0, 7); c.fill();
+    }
+    // the groove down the middle
+    var gg = c.createLinearGradient(0.25 * W - 7, 0, 0.25 * W + 7, 0);
+    gg.addColorStop(0, "rgba(150,60,70,0)"); gg.addColorStop(0.5, "rgba(150,60,70,0.4)"); gg.addColorStop(1, "rgba(150,60,70,0)");
+    c.fillStyle = gg; c.fillRect(0.25 * W - 7, 0, 14, H * 0.82);
+    // papillae: tiny pale and red dots on the top; bumps in the bump map
+    b.fillStyle = "#808080"; b.fillRect(0, 0, W, H);
+    for (var q = 0; q < 5200; q++) {
+      var pu = rnd() * 0.5, pv = rnd(), r = 0.7 + rnd() * 1.3, red = rnd() < 0.18;
+      c.fillStyle = red ? "rgba(200,70,80,0.55)" : "rgba(250,215,212," + (0.18 + 0.25 * rnd()) + ")";
+      c.beginPath(); c.arc(pu * W, pv * H, red ? r * 1.2 : r, 0, 7); c.fill();
+      b.fillStyle = "rgba(255,255,255," + (0.35 + 0.4 * rnd()) + ")"; b.beginPath(); b.arc(pu * W, pv * H, r + 0.5, 0, 7); b.fill();
+    }
+    // fine veins under the tongue
+    c.strokeStyle = "rgba(90,40,90,0.35)"; c.lineWidth = 1.4;
+    [0.68, 0.82].forEach(function (x0) { c.beginPath(); c.moveTo(x0 * W, H * 0.2); for (var y = 0.2; y <= 0.9; y += 0.05) c.lineTo((x0 + (rnd() - 0.5) * 0.02) * W, y * H); c.stroke(); });
+    var map = new THREE.CanvasTexture(cv); if (THREE.sRGBEncoding) map.encoding = THREE.sRGBEncoding;
+    var bump = new THREE.CanvasTexture(bc);
+    tongueTx = { map: map, bump: bump };
+    return tongueTx;
+  }
+  var RC = TC + 1;      // a ring's points, the first repeated at the end so the texture wraps cleanly
   function addTongue(F, g) {
-    var n = (TL + 1) * TC + 1, ix = [], cols = [];
+    var n = (TL + 1) * RC + 1, ix = [], uvs = [];
     for (var i = 0; i < TL; i++) for (var j = 0; j < TC; j++) {
-      var a = i * TC + j, b = i * TC + (j + 1) % TC, c = a + TC, d = b + TC;
+      var a = i * RC + j, b = a + 1, c = a + RC, d = b + RC;
       ix.push(a, c, b, b, c, d);
     }
-    var tip = (TL + 1) * TC;
-    for (var j2 = 0; j2 < TC; j2++) ix.push(TL * TC + j2, tip, TL * TC + (j2 + 1) % TC);
-    for (var v = 0; v < n; v++) {
-      var t = v === tip ? 1 : Math.floor(v / TC) / TL, ring = v === tip ? 0 : v % TC, under = Math.sin(ring / TC * Math.PI * 2) < -0.2;
-      var k = (0.55 + 0.45 * Math.min(1, t * 1.6)) * (under ? 0.82 : 1);
-      cols.push(0.6 * k, 0.2 * k, 0.21 * k);     // linear: tongue pink, the top paler     // linear: a deep pink-red
-    }
+    var tip = (TL + 1) * RC;
+    for (var j2 = 0; j2 < TC; j2++) ix.push(TL * RC + j2, tip, TL * RC + j2 + 1);
+    for (var i2 = 0; i2 <= TL; i2++) for (var j3 = 0; j3 <= TC; j3++) uvs.push(j3 / TC, i2 / TL);
+    uvs.push(0.25, 1);
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(new Float32Array(n * 3), 3));
-    geo.setAttribute("color", new THREE.Float32BufferAttribute(cols, 3));
+    geo.setAttribute("uv", new THREE.Float32BufferAttribute(uvs, 2));
     geo.setIndex(ix);
-    var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.36, metalness: 0 }));
+    var tx = tongueTextures();
+    // wet but soft: a moist sheen, not a plastic shine
+    var m = new THREE.Mesh(geo, new THREE.MeshStandardMaterial({ map: tx.map, bumpMap: tx.bump, bumpScale: 0.0006 * F.s, roughness: 0.48, metalness: 0,
+      emissive: 0xffffff, emissiveMap: tx.map, emissiveIntensity: 0.16 }));    // light through the tissue: never dull purple in shade
     m.frustumCulled = false; m.visible = false; m.userData.noEdit = true;
     g.add(m); F.tongue = m; F.tKey = "";
   }
@@ -1113,42 +1158,60 @@ LVS.Face = (function () {
     var lz = surfAt(F, mx, sy - 0.005 * s); if (lz === null) lz = zc;
     var lip = V(mx, sy - 0.003 * s + jaw * jd[1], lz + jaw * jd[2]);
     var oo = Math.min(1, o * 2.2), up = Math.max(0, u), dn = Math.max(0, -u);
+    var lipTop = lip.y + 0.0015 * s;      // below this the skin in front is the lower lip and chin
     // inside the mouth (o = 0) the tongue lies low behind the lower teeth
     var root = V(mx, sy - 0.012 * s + jaw * jd[1] * 0.6, zc - 0.036 * s);
     var in1 = V(mx, sy - 0.006 * s + jaw * jd[1] * 0.8, zc - 0.022 * s), in2 = V(mx, sy - 0.006 * s + jaw * jd[1] * 0.85, zc - 0.012 * s);
     // out: over the lower lip, then hanging down in front of the chin with
     // its top towards you, like a real tongue out; raised, it reaches
     // forward and up instead (licking the upper lip)
-    var c1 = in1.clone().lerp(V(mx, lip.y + 0.0055 * s, zc - 0.012 * s), oo);
-    var c2 = in2.clone().lerp(V(mx + sd * hm * 0.2, lip.y + 0.0035 * s + up * 0.004 * s, lip.z + (0.004 + 0.005 * o + up * 0.006) * s), oo);
+    var c1 = in1.clone().lerp(V(mx, lip.y + 0.0065 * s, zc - 0.012 * s), oo);
+    var c2 = in2.clone().lerp(V(mx + sd * hm * 0.45 * up + sd * hm * 0.2, lip.y + 0.005 * s - up * 0.002 * s, lip.z + (0.004 + 0.005 * o + up * 0.005) * s), oo);   // licking: low in front of the lower lip, then up
     var hang = (0.008 + 0.03 * o) * s * (1 - 0.85 * up) * (1 + 0.6 * dn);
-    var tip = V(mx + sd * hm * 0.95 * oo, lip.y - hang, lip.z + (0.004 + 0.012 * o + up * 0.008) * s);
-    if (up > 0) tip.y += (sy + 0.0075 * s - tip.y) * up * oo;                 // onto the upper lip
+    var tip = V(mx + sd * hm * 0.95 * oo, lip.y - hang, lip.z + (0.004 + 0.012 * o) * s);
+    if (up > 0) {
+      // licking: the tip on the upper lip, touching it rather than out in front
+      tip.y += (sy + 0.0075 * s - tip.y) * up * oo;
+      var uz = surfAt(F, tip.x, tip.y); if (uz !== null) tip.z += (uz + 0.0035 * s - tip.z) * up;
+    }
     tip.lerp(in2.clone().add(V(0, -0.001 * s, 0.003 * s)), 1 - oo);
     // whatever it passes over, the tip stays in front of the skin
-    if (oo > 0.3) { var kz = surfAt(F, tip.x, tip.y); if (kz !== null) tip.z = Math.max(tip.z, kz + 0.0045 * s); }
+    if (oo > 0.3) { var kz = surfAt(F, tip.x, tip.y); if (kz !== null) tip.z = Math.max(tip.z, kz + (up > 0.3 ? 0.003 : 0.0045) * s); }
     var P = m.geometry.attributes.position, A = P.array, B = new THREE.Vector3(), Tn = new THREE.Vector3(), Sd = new THREE.Vector3(), Nr = new THREE.Vector3(), X = V(1, 0, 0);
     var hwB = hm * 0.92 * (1 + 0.12 * oo), thB = 0.0036 * s;
     var d10 = c1.clone().sub(root), d21 = c2.clone().sub(c1), d32 = tip.clone().sub(c2);
     for (var i = 0; i <= TL; i++) {
-      var t = i / TL, a = 1 - t;
+      var t = 1 - Math.pow(1 - i / TL, 1.7), a = 1 - t;     // the rings closer together toward the tip, so it is round
       B.set(0, 0, 0).addScaledVector(root, a * a * a).addScaledVector(c1, 3 * a * a * t).addScaledVector(c2, 3 * a * t * t).addScaledVector(tip, t * t * t);
       Tn.set(0, 0, 0).addScaledVector(d10, 3 * a * a).addScaledVector(d21, 6 * a * t).addScaledVector(d32, 3 * t * t).normalize();
       // its sides stay level: "right" made square to the length
       Sd.copy(X).addScaledVector(Tn, -X.dot(Tn)).normalize();
       Nr.crossVectors(Tn, Sd).normalize();
       // a broad blade with a wide, rounded tip
-      var e = t < 0.74 ? 0 : (t - 0.74) / 0.26, prof = Math.pow(Math.max(0, 1 - Math.pow(e, 2.4)), 1 / 2.4);
-      var hw = hwB * (0.86 + 0.14 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * prof, th = thB * (1.2 - 0.55 * t) * Math.sqrt(prof);
-      for (var j = 0; j < TC; j++) {
+      var e = t < 0.8 ? 0 : (t - 0.8) / 0.2, prof = Math.pow(Math.max(0, 1 - Math.pow(e, 2.6)), 1 / 2.6);
+      var hw = hwB * (1 - 0.3 * up * t) * (0.86 + 0.14 * Math.sin(Math.min(1, t * 1.6) * Math.PI / 2)) * prof, th = thB * (1.2 - 0.55 * t) * (1 + 0.7 * up * t) * Math.sqrt(prof);     // licking, the tip bunches up thicker
+      for (var j = 0; j <= TC; j++) {
         var an = j / TC * Math.PI * 2, cs = Math.cos(an), sn = Math.sin(an);
         var cx = (cs < 0 ? -1 : 1) * Math.pow(Math.abs(cs), 0.6), sv = (sn < 0 ? -1 : 1) * Math.pow(Math.abs(sn), 0.9);   // flat top and bottom
         var groove = sn > 0 ? 1 - 0.4 * Math.pow(Math.max(0, 1 - Math.abs(cs) * 2), 2) : 1;     // a shallow groove down the middle
-        var p = (i * TC + j) * 3, w = hw * cx, h = th * sv * groove;
+        var p = (i * RC + j) * 3, w = hw * cx, h = th * sv * groove;
         A[p] = B.x + Sd.x * w + Nr.x * h; A[p + 1] = B.y + Sd.y * w + Nr.y * h; A[p + 2] = B.z + Sd.z * w + Nr.z * h;
       }
+      // it lies on the lower lip and chin, never through them: where the
+      // underside would sink into the skin, the whole ring comes forward
+      if (oo > 0.05) {
+        var need = 0;
+        [TC * 3 / 4, TC * 5 / 8, TC * 7 / 8, TC / 2, 0].forEach(function (jj) {
+          var q = (i * RC + Math.round(jj)) * 3, x = A[q], y = A[q + 1], z = A[q + 2];
+          if (y > lipTop) return;
+          var sz = surfAt(F, x, y - jaw * jd[1]); if (sz === null) return;
+          sz += jaw * jd[2];
+          if (sz - z < 0.012 * s) need = Math.max(need, sz + 0.0009 * s - z);
+        });
+        if (need > 0) for (var jn = 0; jn <= TC; jn++) A[(i * RC + jn) * 3 + 2] += need;
+      }
     }
-    var ee = (TL + 1) * TC * 3; A[ee] = tip.x + Tn.x * 0.0004 * s; A[ee + 1] = tip.y + Tn.y * 0.0004 * s; A[ee + 2] = tip.z + Tn.z * 0.0004 * s;
+    var ee = (TL + 1) * RC * 3; A[ee] = tip.x + Tn.x * 0.0004 * s; A[ee + 1] = tip.y + Tn.y * 0.0004 * s; A[ee + 2] = tip.z + Tn.z * 0.0004 * s;
     P.needsUpdate = true; m.geometry.computeVertexNormals(); m.geometry.computeBoundingSphere();
   }
   function addParts(rig, F) {
@@ -1296,7 +1359,7 @@ LVS.Face = (function () {
     var TG = F.tg || (F.tg = { o: 0, u: 0, sd: 0 }), tk = Math.min(1, dt * (ta === "tease" || ta === "lick" || ta === "lickLow" ? 20 : 14));
     TG.o += (to - TG.o) * tk; TG.u += (tu - TG.u) * tk; TG.sd += (ts - TG.sd) * tk;
     // the mouth opens wide for the tongue to come out (less while licking)
-    if (TG.o > 0.02) jaw = Math.max(jaw, Math.min(1, TG.o * 1.6) * (0.22 + 0.5 * Math.max(0, 1 - Math.max(0, TG.u) * 1.4)) + 0.1);
+    if (TG.o > 0.02) jaw = Math.max(jaw, Math.min(1, TG.o * 1.6) * (0.22 + 0.5 * Math.max(0, 1 - Math.max(0, TG.u) * 0.75)) + 0.1);
     if (F.dbgJaw !== undefined) jaw = F.dbgJaw;
     if (F.tongue) {
       var tOn = TG.o > 0.02 && F.body.visible && !F.dbgOff;
