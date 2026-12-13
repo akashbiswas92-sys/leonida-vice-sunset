@@ -20,14 +20,33 @@ LVS.NativeAnim = (function () {
   };
   // which clip plays for which game mode (the first name that matches)
   var MODES = { walk: [/walking_woman/i, /walk/i], sprint: [/run/i, /sprint/i, /jog/i], emote: [/dance/i, /wave/i, /cheer/i],
-    idle: [/idle/i, /breath/i] };   // 'Alert' is a crouched ready stance, not a rest
+    idle: [/idle/i, /breath/i], jump: [/jump/i] };   // 'Alert' is a crouched ready stance, not a rest
+  // the game moves the player through these; a model's clip can replace each
+  var SLOTS = [["idle", "Idle"], ["walk", "Walk"], ["sprint", "Run"], ["jump", "Jump"], ["emote", "Emote"]];
 
-  function plain(n) { return String(n || "").replace(/^mixamorig\d*[:_]?/i, "").replace(/[^A-Za-z0-9]/g, ""); }
+  /* Bone names as Mixamo writes them, whatever the exporter did to them:
+     "mixamorig:LeftArm", "mixamorig1:LeftArm", "mixamorigLeftArm" (FBX),
+     Meshy's "Spine01" / "Spine02" / "neck" / "head", other letter case. */
+  var CANON = {};
+  ["Hips", "Spine", "Spine1", "Spine2", "Neck", "Head", "HeadTop_End"].forEach(function (n) { CANON[n.toLowerCase()] = n; });
+  ["Left", "Right"].forEach(function (S) {
+    ["Shoulder", "Arm", "ForeArm", "Hand", "UpLeg", "Leg", "Foot", "ToeBase", "Toe_End", "Eye"].forEach(function (p) { CANON[(S + p).toLowerCase()] = S + p; });
+    ["Thumb", "Index", "Middle", "Ring", "Pinky"].forEach(function (fg) {
+      for (var k = 1; k <= 4; k++) CANON[(S + "Hand" + fg + k).toLowerCase()] = S + "Hand" + fg + k;
+    });
+  });
+  CANON.spine01 = "Spine1"; CANON.spine02 = "Spine2"; CANON.spine03 = "Spine2"; CANON.headtopend = "HeadTop_End";
+  CANON.lefttoebase = "LeftToeBase"; CANON.righttoebase = "RightToeBase"; CANON.lefttoeend = "LeftToe_End"; CANON.righttoeend = "RightToe_End";
+  function plain(n) {
+    var s = String(n || "").replace(/^.*[|]/, "").replace(/^mixamorig\d*[:_]?/i, "");
+    var k = s.replace(/[^A-Za-z0-9_]/g, "").toLowerCase(), c = CANON[k] || CANON[k.replace(/_/g, "")];
+    return c || s.replace(/[^A-Za-z0-9]/g, "");
+  }
 
   /* gltfScene: the loaded scene (before baking); norm: {cx, minY, cz, scale}
      of the bake in normalizeModel. Returns null if there is nothing to use. */
   function capture(gltfScene, clips, norm) {
-    if (!clips || !clips.length) return null;
+    clips = clips || [];
     var sm = null;
     gltfScene.traverse(function (o) { if (!sm && o.isSkinnedMesh && o.skeleton && o.skeleton.bones.length > 10) sm = o; });
     if (!sm) return null;
@@ -60,7 +79,9 @@ LVS.NativeAnim = (function () {
       });
       return { name: c.name, duration: c.duration || 1, q: q, p: p };
     }).filter(function (c) { return c.q.length > 8; });
-    if (!cl.length) return null;
+    // a skeleton the game can't read (no hips, arms and legs) is left alone
+    var nms = {}; bones.forEach(function (r) { nms[r.name] = 1; });
+    if (!(nms.Hips && nms.LeftArm && nms.RightArm && nms.LeftUpLeg && nms.RightUpLeg)) return null;
     // the skin weights of each mesh, in the order normalizeModel bakes them
     var meshW = [];
     gltfScene.traverse(function (o) {
@@ -111,8 +132,10 @@ LVS.NativeAnim = (function () {
     var swap = false, la = byName.LeftArm;
     if (la !== undefined && j && j.shL) swap = (na.bones[la].bindP[0] * (flipped ? -1 : 1) > 0) !== (j.shL[0] > 0);
     var map = [];
+    var natSp = rig.natSpine || [];
     rig.bones.forEach(function (b, k) {
       var nm = MAP[k]; if (!nm || k >= (rig.nFixed || 29)) return;
+      if (k === 1 && natSp.length && byName.Spine !== undefined) nm = "Spine";   // the full spine chain: see natSpine
       if (swap) nm = nm.replace(/^Left/, "@").replace(/^Right/, "Left").replace(/^@/, "Right");
       var ni = byName[nm];
       if (ni === undefined && nm === "Spine1") ni = byName.Spine2 !== undefined ? byName.Spine2 : byName.Spine;
@@ -120,8 +143,12 @@ LVS.NativeAnim = (function () {
       if (ni !== undefined) map[k] = ni;
     });
     if (map[0] === undefined || map[4] === undefined || map[9] === undefined) return null;
+    // parents before children: the spine chain sits between the spine and the head and collarbones
     var order = [];
-    for (var oi = 0; oi < rig.bones.length && oi < (rig.nFixed || 29); oi++) order.push(oi);
+    for (var oi = 0; oi < rig.bones.length && oi < (rig.nFixed || 29); oi++) {
+      order.push(oi);
+      if (oi === 1) natSp.forEach(function (s) { var ns = byName[s.name]; if (ns !== undefined) map[s.idx] = ns; order.push(s.idx); });
+    }
     (rig.natFingers || []).forEach(function (f) { var ni2 = byName[f.name]; if (ni2 !== undefined) { map[f.idx] = ni2; order.push(f.idx); } });
     var parentIdx = rig.bones.map(function (b) { return rig.bones.indexOf(b.parent); });
     // the rig's bind orientation of each bone, in rig space
@@ -130,11 +157,7 @@ LVS.NativeAnim = (function () {
       var pq = parentIdx[k] >= 0 ? bindW[parentIdx[k]] : _q.identity();
       bindW[k].copy(pq).multiply(rig.restQuats[k]);
     });
-    var modes = {};
-    Object.keys(MODES).forEach(function (m) {
-      for (var i = 0; i < MODES[m].length && !modes[m]; i++)
-        modes[m] = na.clips.filter(function (c) { return MODES[m][i].test(c.name); })[0];
-    });
+    var modes = modesOf(na);
     var nb = na.bones.length, buf = { loc: [], wq: [] };
     for (var i = 0; i < nb; i++) { buf.loc.push(new THREE.Quaternion()); buf.wq.push(new THREE.Quaternion()); }
     // where the hips sit at rest and how far each clip drifts over one loop
@@ -163,6 +186,33 @@ LVS.NativeAnim = (function () {
     return { order: order, na: na, map: map, parentIdx: parentIdx, bindW: bindW, modes: modes, buf: buf, drift: drift, flipped: !!flipped,
       hips0: rig.bones[0].position.clone(), tgt: rig.bones.map(function () { return new THREE.Quaternion(); }),
       clipNames: na.clips.map(function (c) { return c.name; }) };
+  }
+
+  /* Which of the model's clips plays for idle, walk, run, jump and emote:
+     the choice made when the character was loaded (na.clipMap: slot ->
+     clip name, "" = the game's own), or a guess from the clips' names. */
+  function guess(na) {
+    var g = {};
+    Object.keys(MODES).forEach(function (m) {
+      for (var i = 0; i < MODES[m].length && !g[m]; i++) {
+        var c = na.clips.filter(function (c) { return MODES[m][i].test(c.name); })[0];
+        if (c) g[m] = c.name;
+      }
+    });
+    return g;
+  }
+  function modesOf(na) {
+    var cm = na.clipMap || guess(na), out = {};
+    Object.keys(cm).forEach(function (m) { if (cm[m]) out[m] = na.clips.filter(function (c) { return c.name === cm[m]; })[0]; });
+    return out;
+  }
+  // a new choice of clips for a rig that is already built
+  function remap(rig) { if (rig && rig.native) rig.native.modes = modesOf(rig.native.na); }
+  // the clips no slot uses: the character's extra actions (🎬 Actions)
+  function extras(rig) {
+    var nv = rig && rig.native; if (!nv) return [];
+    var used = {}; Object.keys(nv.modes).forEach(function (m) { if (nv.modes[m]) used[nv.modes[m].name] = 1; });
+    return nv.na.clips.filter(function (c) { return !used[c.name]; }).map(function (c) { return { name: c.name, duration: c.duration }; });
   }
 
   /* Pose rig from its native clip for this mode. Returns false when there is
@@ -353,5 +403,5 @@ LVS.NativeAnim = (function () {
     return { i: I, w: W };
   }
 
-  return { sideNames: sides, pointOf: at, capture: capture, bind: bind, apply: apply, MAP: MAP, joints: joints, detailFrom: detailFrom, weightsFor: weightsFor };
+  return { SLOTS: SLOTS, guess: guess, remap: remap, extras: extras, plain: plain, sideNames: sides, pointOf: at, capture: capture, bind: bind, apply: apply, MAP: MAP, joints: joints, detailFrom: detailFrom, weightsFor: weightsFor };
 })();

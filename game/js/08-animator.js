@@ -236,6 +236,9 @@ LVS.Animator = (function () {
       applyRestAxis(rig, 27, dR && dR.curl, fingR * kg3, restPose);
       applyRestAxis(rig, 28, dR && dR.thumbCurl, thR * 0.9, restPose);
     }
+    // the spine chain of a model with its own skeleton: the game bends the
+    // spine as one; the chest follows at rest (a native clip turns it itself)
+    if (rig.natSpine) rig.natSpine.forEach(function (sp) { applyRestAndDelta(rig, sp.idx, 0, 0, 0, restPose); });
     // the other fingers' own joints (models with their own skeleton)
     if (rig.natFingers) rig.natFingers.forEach(function (fj) {
       var L = fj.S === "L", d = L ? dL : dR, amt = L ? fingL : fingR;
@@ -327,6 +330,15 @@ LVS.Animator = (function () {
     if (rig.skeleton) rig.skeleton.update();
   }
 
+  /* One of the model's own clips by name (its extra actions, js/06i-actions.js). */
+  function playNative(rig, name, t, restPose) {
+    if (!rig || !rig.native || !LVS.NativeAnim.apply(rig, null, t, name)) return false;
+    var exN = rig.extraBones || [];
+    for (var en = 0; en < exN.length; en++) applyRestAndDelta(rig, (rig.nFixed || 23) + en, 0, 0, 0, restPose);
+    if (rig.skeleton) rig.skeleton.update();
+    return true;
+  }
+
   function update(rig, mode, t, restPose, mocapClips) {
     if (!rig) return;
     if (rig.isProcedural) {
@@ -381,7 +393,7 @@ LVS.Animator = (function () {
     applyClipFrame(rig, f, t, mode, restPose);
   }
 
-  var api = { update: update, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
+  var api = { playNative: playNative, update: update, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
   return api;
 })();
   

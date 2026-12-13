@@ -65,9 +65,9 @@ window.handleCharFileSelect = function (inp) {
   var f = inp && inp.files && inp.files[0];
   if (!f) return;
   var ext = (f.name || "").toLowerCase().split(".").pop();
-  if (["glb", "gltf", "obj"].indexOf(ext) < 0) {
+  if (["glb", "gltf", "fbx", "obj"].indexOf(ext) < 0) {
     inp.value = "";
-    window.showToast("Please pick a .glb, .gltf, or .obj 3D file.", 3200);
+    window.showToast("Please pick a .glb, .gltf, .fbx or .obj 3D file.", 3200);
     return;
   }
   // Create blobUrl synchronously inside onchange before Android revokes content:// permission

@@ -268,8 +268,9 @@ LVS.Character = (function () {
       rawGroup.add(new THREE.Mesh(g, item.mat));
     });
     rawGroup.userData.height = 1.75;
-    // a model with its own skeleton and clips: keep them to drive the rig
-    if (clips && clips.length && LVS.NativeAnim) {
+    // a model with its own skeleton (Mixamo, Meshy ...): keep its bones,
+    // skin weights and clips to build and drive the rig
+    if (LVS.NativeAnim) {
       try { rawGroup.userData.nativeAnim = LVS.NativeAnim.capture(loadedScene, clips, { cx: cx, minY: minY, cz: cz, scale: scale }); }
       catch (e) { if (window.console) console.warn("Native clips skipped:", e.message); }
     }
@@ -319,6 +320,16 @@ LVS.Character = (function () {
         20000, "OBJ load"
       );
     }
+    if (name.endsWith(".fbx")) {
+      window.showToast("Reading FBX model…", 4000);
+      return withTimeout(
+        LVS.ensureFBXLoader().then(function () { return readBufferFallback(file); }).then(function (buf) {
+          var obj = new THREE.FBXLoader().parse(buf, "");
+          return normalizeModel(obj, obj.animations);
+        }),
+        120000, "FBX load"
+      );
+    }
     window.showToast("Loading GLB loader…", 3000);
     return withTimeout(
       LVS.ensureGLTFLoader().then(function () {
@@ -341,7 +352,7 @@ LVS.Character = (function () {
           });
         });
       }),
-      20000, "GLB load"
+      120000, "GLB load"
     );
   }
 
@@ -355,6 +366,19 @@ LVS.Character = (function () {
         fetch(cleanUrl).then(function (r) { if (!r.ok) throw new Error("HTTP " + r.status); return r.text(); })
           .then(function (txt) { return normalizeModel(parseOBJ(txt)); }),
         90000, "URL OBJ load"
+      );
+    }
+    if (ext === "fbx") {
+      window.showToast("Reading FBX model…", 4000);
+      return withTimeout(
+        LVS.ensureFBXLoader().then(function () {
+          return new Promise(function (resolve, reject) {
+            new THREE.FBXLoader().load(cleanUrl, function (obj) {
+              try { resolve(normalizeModel(obj, obj.animations)); } catch (e) { reject(e); }
+            }, undefined, reject);
+          });
+        }),
+        120000, "URL FBX load"
       );
     }
     window.showToast("Loading GLB loader…", 3000);

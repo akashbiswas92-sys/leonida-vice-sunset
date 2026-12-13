@@ -1,0 +1,86 @@
+/* MODULE 6i: 🎬 ACTIONS — the extra animations a loaded character came with.
+   A rigged model (Mixamo, Meshy ...) often brings more clips than the game's
+   Idle / Walk / Run / Jump / Emote: waving, agreeing, a dance, a pose. The
+   ones not picked for those (Cast → 🎞) are listed here, next to Punch (or
+   press G on a keyboard). Tap one to play it; it plays on until you move,
+   or tap it again. */
+LVS.Actions = (function () {
+  var st = null, btn = null, menu = null, playing = null, t0 = 0, lastKey = "";
+
+  function list() {
+    var p = st && st.player;
+    if (!p || !p.rig || p.rig.isProcedural || p.inVehicle) return [];
+    return LVS.NativeAnim && LVS.NativeAnim.extras ? LVS.NativeAnim.extras(p.rig) : [];
+  }
+  function pretty(n) { return String(n).replace(/^.*\|/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim(); }
+  function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+
+  function play(name) {
+    if (playing === name) { stop(); return; }
+    playing = name; t0 = st.elapsed;
+    if (menu) menu.style.display = "none";
+    if (window.showToast) window.showToast("🎬 " + pretty(name) + " — move to stop", 1500);
+    sync();
+  }
+  function stop() { playing = null; sync(); }
+  function toggleMenu() {
+    var L = list();
+    if (!L.length) { if (window.showToast) window.showToast("This character has no extra actions", 1600); return; }
+    if (!menu) {
+      menu = document.createElement("div"); menu.id = "actions-menu";
+      menu.style.cssText = "position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 230px);z-index:2003;width:min(230px,70vw);max-height:46vh;overflow:auto;" +
+        "background:rgba(18,16,28,0.95);border:1px solid rgba(255,255,255,0.2);border-radius:14px;padding:6px;display:none;font:600 13px system-ui;color:#fff;";
+      document.body.appendChild(menu);
+      menu.addEventListener("click", function (e) {
+        var b = e.target.closest("[data-a]"); if (!b) return;
+        if (b.dataset.a === "") stop(); else play(b.dataset.a);
+        menu.style.display = "none";
+      });
+    }
+    if (menu.style.display !== "none") { menu.style.display = "none"; return; }
+    menu.innerHTML = '<div style="opacity:.7;font:11px system-ui;padding:2px 4px 6px">🎬 Actions</div>' + L.map(function (c) {
+      var on = c.name === playing;
+      return '<button type="button" data-a="' + esc(c.name) + '" style="display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 10px;border-radius:10px;cursor:pointer;color:#fff;font:600 13px system-ui;' +
+        'border:1px solid ' + (on ? '#5ce1ff' : 'rgba(255,255,255,.15)') + ';background:' + (on ? 'rgba(34,180,220,.3)' : 'rgba(40,36,58,.9)') + '">' + (on ? "■ " : "▶ ") + esc(pretty(c.name)) +
+        ' <span style="opacity:.55;font-weight:400;font-size:11px">' + c.duration.toFixed(1) + 's</span></button>';
+    }).join("") + (playing ? '<button type="button" data-a="" style="display:block;width:100%;padding:7px;border-radius:10px;border:none;background:#444;color:#fff;font:600 12px system-ui;cursor:pointer">Stop</button>' : '');
+    menu.style.display = "block";
+  }
+  function sync() {
+    if (!btn) return;
+    var L = list(), key = L.map(function (c) { return c.name; }).join("|");
+    btn.style.display = L.length ? "" : "none";
+    btn.classList.toggle("on", !!playing);
+    if (key !== lastKey) { lastKey = key; if (playing && key.split("|").indexOf(playing) < 0) playing = null; if (menu) menu.style.display = "none"; }
+  }
+  /* The player's animation this frame: the action, or null (moving stops it). */
+  function current(moving) {
+    if (!playing) return null;
+    var p = st.player;
+    if (moving || !p.onGround || p.inVehicle || st.fightLock || st.blocking) { stop(); return null; }
+    return { name: playing, t: st.elapsed - t0 };
+  }
+  function init(state) {
+    if (st) return;
+    st = state;
+    window.addEventListener("keydown", function (e) {
+      if (e.code === "KeyG" && st.appMode === "game" && !(e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName))) toggleMenu();
+    });
+    // the button sits with Block and Punch (js/06f-fight.js makes that row)
+    var tries = 0, wait = setInterval(function () {
+      var punch = document.getElementById("btn-punch");
+      if (!punch && ++tries < 600) return;
+      clearInterval(wait);
+      btn = document.createElement("button");
+      btn.id = "btn-actions"; btn.type = "button"; btn.className = "act-btn";
+      btn.innerHTML = "<span>🎬</span><span>ACTIONS</span>";
+      btn.style.display = "none";
+      btn.addEventListener("pointerdown", function (e) { e.preventDefault(); toggleMenu(); });
+      if (punch && punch.parentNode) punch.parentNode.insertBefore(btn, punch.parentNode.firstChild);
+      else { var pad = document.querySelector("#touch-controls .pad-right"); if (pad) pad.insertBefore(btn, pad.firstChild); }
+      sync();
+    }, 500);
+    setInterval(sync, 700);
+  }
+  return { init: init, current: current, refresh: sync, play: play, stop: stop, list: list };
+})();

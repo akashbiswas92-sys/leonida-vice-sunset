@@ -206,7 +206,8 @@
     body:not([data-mode="game"]) #editor-panel, body:not([data-mode="game"]) #wardrobe-panel,
     body:not([data-mode="game"]) #side-stack, body:not([data-mode="game"]) #studios-menu,
     body:not([data-mode="game"]) #people-panel, body:not([data-mode="game"]) #fashion-studio,
-    body:not([data-mode="game"]) #fashion-stage, body:not([data-mode="game"]) #face-studio { display: none !important; }
+    body:not([data-mode="game"]) #fashion-stage, body:not([data-mode="game"]) #face-studio,
+    body:not([data-mode="game"]) #watch-pill, body:not([data-mode="game"]) #goal-pill, body:not([data-mode="game"]) #actions-menu { display: none !important; }
     /* Re-Rig, Rest Pose and MoCap live in the "🎛 Studios" menu now */
     #btn-rerig, #btn-restpose, #btn-mocap-hud { display: none !important; }
 

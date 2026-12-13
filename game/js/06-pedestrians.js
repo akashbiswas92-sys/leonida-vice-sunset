@@ -517,8 +517,14 @@ LVS.Pedestrians = (function () {
 
       if (p.kind === "walk") {
         // a mind (LVS.Minds) decides where to go; otherwise pace the footpath
-        var minded = !!(LVS.Minds && LVS.Minds.think(p, i, dt));
-        if (minded) {
+        // the cast's 3D characters (js/06c-cast.js) have no mind: they just roam
+        var roam = !!(p.cast && p.cust && LVS.Cast && LVS.Cast.wander(p, dt));
+        var minded = !roam && !!(LVS.Minds && LVS.Minds.think(p, i, dt));
+        if (roam) {
+          p.x += p.vx * dt; p.z += p.vz * dt;
+          p.x = Math.max(-150, Math.min(54, p.x));
+          p.z = Math.max(-190, Math.min(190, p.z));
+        } else if (minded) {
           p.x += p.vx * dt; p.z += p.vz * dt;
           p.x = Math.max(-15.4, Math.min(50, p.x));
           p.z = Math.max(-165, Math.min(165, p.z));
@@ -549,7 +555,7 @@ LVS.Pedestrians = (function () {
           if (so) { p.x = so.x; p.z = so.z; }
         }
         // drift back to the footpath after being pushed (mindless pacing only)
-        if (!minded) {
+        if (!minded && !roam) {
           var home = p.x < 0 ? -12.2 : 12.0;
           p.x += (home - p.x) * dt * 0.25;
         }
@@ -558,9 +564,9 @@ LVS.Pedestrians = (function () {
         p.mesh.position.x = p.x;
         p.mesh.position.y = gy;
         p.mesh.position.z = p.z;
-        if (minded) {
-          // turn smoothly toward where the mind is looking
-          var dy = p.mind.face - p.mesh.rotation.y;
+        if (minded || roam) {
+          // turn smoothly toward where the mind (or the stroll) is looking
+          var dy = (roam ? p.wface : p.mind.face) - p.mesh.rotation.y;
           dy = Math.atan2(Math.sin(dy), Math.cos(dy));
           p.mesh.rotation.y += dy * Math.min(1, dt * 8);
           if (p.human) setAnim(p.human, p.mind.anim, Math.hypot(p.vx, p.vz));
@@ -569,7 +575,7 @@ LVS.Pedestrians = (function () {
         }
 
         if (p.cust && LVS.Cast) {
-          var cspd = minded ? Math.hypot(p.vx, p.vz) : p.spd;
+          var cspd = minded || roam ? Math.hypot(p.vx, p.vz) : p.spd;
           LVS.Cast.animate(p, dt, cspd > 0.2, cspd);
         }
         if (p.rig && (!minded || p.vx * p.vx + p.vz * p.vz > 0.04)) {

@@ -40,8 +40,8 @@
       <p class="subtitle">Mumbai Bayfront Open World • 13+N Anatomical Rig • Rest Pose &amp; MoCap</p>
       <div id="engine-status" class="status-pill">⏳ Loading 3D Engine...</div>
       <button type="button" class="btn-pri" onclick="window.enterViceCity()">▶ ENTER VICE CITY</button>
-      <label for="char-file-input" class="btn-sec">👤 LOAD 3D CHARACTER (.GLB / .OBJ)</label>
-      <button type="button" class="btn-sec" onclick="window.openUrlModal()">🔗 LOAD 3D FROM URL (.GLB / .OBJ)</button>
+      <label for="char-file-input" class="btn-sec">👤 LOAD 3D CHARACTER (.GLB / .FBX / .OBJ)</label>
+      <button type="button" class="btn-sec" onclick="window.openUrlModal()">🔗 LOAD 3D FROM URL (.GLB / .FBX / .OBJ)</button>
       <button type="button" class="btn-acc" onclick="window.openMoCapTitle()">🎬 MOTION CAPTURE FROM VIDEO</button>
       <p class="foot-note">Load any .glb, .gltf, or .obj model, fix bones &amp; paint weights in 360°, pose your character's rest posture, or capture animations from video.</p>
     </div>
@@ -59,8 +59,6 @@
         <div id="speed-pill" class="pill-stat" style="display:none;">0 MPH</div>
       </div>
       <div class="hud-row">
-        <label for="char-file-input" class="hbtn">👤 Load 3D</label>
-        <button id="btn-hud-url" class="hbtn" type="button">🔗 URL</button>
         <button id="btn-rerig" class="hbtn" type="button" style="display:none;">🦴 Re-Rig</button>
         <button id="btn-restpose" class="hbtn" type="button" style="display:none;">🧍 Rest Pose</button>
         <button id="btn-flip" class="hbtn" type="button" style="display:none;">↻ Flip</button>
@@ -85,7 +83,7 @@
       <button id="btn-car" type="button">🚗 ENTER CAR</button>
     </div>
   </div>
-  <div id="desktop-hint" style="display:none;">WASD Move • Shift Sprint • Space Jump • E Emote • F Enter/Exit Car • T Talk • Q Punch • C Block • Drag Orbit</div>
+  <div id="desktop-hint" style="display:none;">WASD Move • Shift Sprint • Space Jump • E Emote • F Enter/Exit Car • T Talk • Q Punch • C Block • G Actions • Drag Orbit</div>
 
   <!-- 2-STEP 360° RIGGING & DEFAULT REST POSE STUDIO -->
   <div id="rig-studio" class="studio-overlay" style="display:none;">
@@ -279,6 +277,7 @@
   <script src="js/06f-fight.js"></script>
   <script src="js/06g-face.js"></script>
   <script src="js/06h-facestudio.js"></script>
+  <script src="js/06i-actions.js"></script>
   <script src="js/05e-fashionstudio.js"></script>
   <script src="js/07-autorigger.js"></script>
   <script src="js/08-animator.js"></script>

@@ -474,8 +474,8 @@ the counter or desk.
   kitchen, bathroom, bedrooms).
 - **Places they go:** shops, the park, the school (kids), the hospital,
   and friends' homes. They also go to work and come home.
-- **🏘 People:** this button lists every family and what each person is
-  doing right now. Residents walking outside show as small dots on the
+- **👥 Cast → 🏘 City residents** lists every family and what each person is
+  doing right now (see the Cast section). Residents walking outside show as small dots on the
   minimap.
 
 **Phone budget:**
@@ -488,7 +488,7 @@ the counter or desk.
 **The clock:** the district runs on a game clock. One real second is one
 game minute, so a day lasts 24 minutes. A new game starts at 07:20.
 - **Clock pill:** the time and day show at the top of the screen.
-- **Speed:** the 🏘 People panel can run the clock at ×1, ×5, ×20 or ×60.
+- **Speed:** the Cast panel's residents section can run the clock at ×1, ×5, ×20 or ×60.
 - **Day and night:** the sun dims and warms at dusk, moonlight takes over,
   the sky turns dark blue and the haze darkens. Dawn reverses it.
 
@@ -552,8 +552,8 @@ Sleeping and bathing people can't be talked to.
 
 **Voices:** lines are spoken by the browser's speech synthesiser. It uses
 an Indian English voice when the device has one, with a different pitch
-for men, women, children and elders. **🔊 Voices** in the 🏘 People
-panel switches between conversations with you only (the default),
+for men, women, children and elders. **🔊 Voices** in the 👥 Cast panel
+(residents section) switches between conversations with you only (the default),
 everyone near you, and off.
 
 ## Facial expressions (`js/06g-face.js`)
@@ -836,7 +836,11 @@ model's own skeleton has turned.
 | idle | Idle, Breathing (otherwise the game's own standing pose) |
 | walk | Walking_Woman, then any Walk |
 | sprint | Run, Sprint, Jog |
+| jump | Jump |
 | emote (E) | Dance, Wave, Cheer |
+
+These are only the first guesses: the load window (and 🎞 in the Cast
+panel) lets you pick any clip for each mode, and the rest become 🎬 Actions.
 
 The model's own skeleton also sets up the game rig:
 
@@ -851,6 +855,10 @@ The model's own skeleton also sets up the game rig:
   agree. Painting works on top of them: a painted bone's share goes up or
   down, and the model's own split inside that bone (for example the blend
   across the knee, or the hand's own bones) is kept.
+- **Spine:** a Mixamo spine (Spine, Spine1, Spine2) gets all three game
+  spine joints, so the chest bends and twists the way the clips do. Head
+  and collarbones hang from the top one. The studios treat the three as
+  one "Spine" part for colours and painting.
 - **Fingers:** the index, ring and little fingers get their own three joints
   each (on top of the fixed finger bones, which the middle finger uses), so
   every finger bends where it really bends.
@@ -873,7 +881,7 @@ stands in the game's own relaxed pose.
 All the studios open from one **🎛 Studios** button at the top of the game's
 right-hand column: 🦴 Re-Rig, 🧍 Rest Pose (both for a loaded or cast 3D
 character), 🎬 MoCap, 👠 Fashion Studio and 🎭 Face Studio. The column's
-buttons (Studios, Outfit, Edit, Cast, Minds, People, Face) show only while
+buttons (Studios, Outfit, Edit, Cast, Minds, Face) show only while
 playing, never on the title screen or inside the Rig and MoCap studios.
 
 - Outfit / Edit / Minds float only on the game screen; they no longer cover
@@ -1029,30 +1037,67 @@ falling straight down the back.
 The hero and characters you add use the original nine. Outfits made from
 photos are available to everyone.
 
-(The hero is 1.65 m.) They load after the hero is ready, are auto-rigged
-like **Load 3D**, and walk the promenades as NPCs with their own minds:
-they show up in 🧠 Minds and in the speech bubbles under their names.
+(The hero is 1.65 m.) They load after the hero is ready and roam the city
+freely: no family, no routine, no goals. They stroll up and down the
+footpaths (or around where they were left) and pause now and then.
 
-**👥 Cast** (game screen) lets you play as any of them. The character you
-leave keeps walking as an NPC from where you stood, in her own clothes.
-Each character remembers her own outfit (`lvs-outfit-name-zia` and so on),
-and the choice of character is remembered too (`lvs-active-char`). You can't
-switch while you're in a car.
+### 👥 Cast panel
 
-**➕ Put your character in the city** (bottom of the Cast panel): pick a
-.glb, .gltf or .obj, give it a name and a height, and choose whether it is
-a bare body that the wardrobe dresses (on by default). It is auto-rigged and
-swapped in for the nearest adult in the crowd. It takes over that person's
-place and mind (memories, trust), but uses your name. You can play as it
-from the Cast list. Added characters are saved in the browser (IndexedDB)
-and come back on your next visit. 🗑 removes one.
+The **👥 Cast** button (game screen) lists everyone in the game.
+
+**🎭 3D characters (top):** the hero, Zia, Ria, Anya and every model you
+loaded. **Play** switches to that character; the one you leave roams on
+from where you stood, in her own clothes. 🎞 edits a loaded model's
+animations and 🗑 removes it. Each character remembers her own outfit
+(`lvs-outfit-name-zia` and so on), and the choice of character is
+remembered too (`lvs-active-char`). You can't switch while in a car.
+
+**➕ Load 3D / 🔗 From URL** live here now (the HUD buttons are gone; the
+title screen still has them and opens this same window). Take a .glb,
+.gltf, .fbx or .obj, for example a Meshy model with a Mixamo rig:
+
+- **Its rig is kept.** The model's own skeleton (the full Mixamo chain:
+  Hips, Spine, Spine1, Spine2, Neck, Head, the shoulders, arms, legs, toes
+  and all finger joints) and its own skin weights are used as they are.
+  The window tells you how many bones and animations it found. Mixamo,
+  FBX (`mixamorigHips`) and Meshy (`Spine01`, `neck`) names are all
+  recognised. A model without a skeleton is auto-rigged as before.
+- **🎞 Animations:** pick which of the model's clips replace the game's
+  own for **Idle, Walk, Run, Jump and Emote** (the best match for each is
+  preselected; "— the game's own —" keeps ours). Every other clip becomes
+  an extra action.
+- Set its name, height and whether it is a bare body the wardrobe dresses,
+  then **Add to the city** or **Add & play**.
+
+Loaded characters are saved in the browser (IndexedDB), with their
+animation choices (`lvs-clipmap-<id>`), and come back on your next visit.
+The old "put your character in the city" (taking over a crowd member)
+is gone: loaded characters are their own people.
+
+**🎬 Actions** (next to Punch, key **G**): the extra clips of the
+character you play. Tap one to play it; it loops until you move.
+
+**🏘 City residents (below):** the residents of the district, by family,
+with what each is doing right now (this replaces the old 🏘 People
+button; the clock speed and 🔊 Voices are here too). Tap someone to open:
+
+- **👁 Watch:** the camera goes to that resident and follows them, indoors
+  too, while they go about their day. Move to stop watching.
+- **🎮 Play:** you become that resident and live their day. The goal pill
+  at the top shows where they should be now and what's next ("🎯 Go to
+  work · 17:30: come home"). Reach the marker to do it (+$15 for a real
+  trip). When you switch to anyone else, the resident carries on by
+  themselves.
+- **🔁 Swap:** put that resident in any free 3D character's body, with the
+  character's rig, weights, skills and animations. The resident keeps
+  their mind and routine; the character stops roaming meanwhile.
+  **↩ Own body** gives the body back. Swaps are remembered (`lvs-swaps`).
 
 **Rig settings are saved per character.** Whatever you set in the Rig
 Studio (joints, rest pose, painted weights, extra bones) is saved for the
 character you're playing: `lvs-rig-hero`, `lvs-rig-zia`, `lvs-rig-ria` and
 `lvs-rig-<id>` for added characters. It's used every time she loads, as a
-player or as an NPC. A model opened with **Load 3D** isn't stored, so
-neither is its rig.
+player or as an NPC.
 
 To change who is who, edit `DEFS` at the top of `js/06c-cast.js` (file,
 name, height and starting outfit).

@@ -905,7 +905,17 @@ LVS.AutoRigger = (function () {
         }
       });
     });
-    var bc = {}; list.forEach(function (f) { bc[f.idx] = f.S === "L" ? 5 : 8; });
+    // the full spine: Spine1 and Spine2 (the chest) get their own bones under
+    // the game's spine (which sits on Spine); the head and collarbones hang off the chest
+    if (LVS.NativeAnim.pointOf(NA, "Spine", flipped)) {
+      ["Spine1", "Spine2"].forEach(function (nm) {
+        var pt = LVS.NativeAnim.pointOf(NA, nm, flipped);
+        if (!pt) return;
+        var gi = base + list.length;
+        list.push({ idx: gi, kind: "spine", core: 1, name: nm, pt: pt }); map[nm] = gi;
+      });
+    }
+    var bc = {}; list.forEach(function (f) { bc[f.idx] = f.kind === "spine" ? f.core : (f.S === "L" ? 5 : 8); });
     return { list: list, map: map, bc: bc };
   }
   function slotCore(b, bc) { return b < EXTRA0 ? coreOf(b) : (bc && bc[b] !== undefined ? bc[b] : -1); }
@@ -1006,11 +1016,23 @@ LVS.AutoRigger = (function () {
     // the spine, collarbones and hip joints where that skeleton has them
     var jn = j.native || {};
     var bSpine = mkBone("spine", jn.spine || [(j.hips[0] + j.neck[0]) * 0.5, (j.hips[1] + j.neck[1]) * 0.5, (j.hips[2] + j.neck[2]) * 0.5], bHips);
-    var bHead = mkBone("head", j.neck, bSpine);
-    var bClavL = mkBone("clavL", jn.clavL || j.neck, bSpine);
+    var NA = srcGrp.userData.nativeAnim && LVS.NativeAnim ? srcGrp.userData.nativeAnim : null;
+    var fmap = NA && j.native ? nativeFingerMap(NA, flipped, EXTRA0 + ebList.length) : null;
+    // the model's own spine chain (made now, numbered after the fingers)
+    var chest = bSpine, natSpine = [];
+    if (fmap) fmap.list.forEach(function (f) {
+      if (f.kind !== "spine") return;
+      var nb = new THREE.Bone(); nb.name = "nat_" + f.name; chest.add(nb);
+      var cw = new THREE.Vector3(); chest.updateMatrixWorld(true); chest.getWorldPosition(cw);
+      nb.position.set(f.pt[0] - cw.x, f.pt[1] - cw.y, f.pt[2] - cw.z);
+      natSpine.push({ idx: f.idx, name: f.name, core: f.core, bone: nb });
+      chest = nb;
+    });
+    var bHead = mkBone("head", j.neck, chest);
+    var bClavL = mkBone("clavL", jn.clavL || j.neck, chest);
     var bUArmL = mkBone("uArmL", j.shL, bClavL);
     var bFArmL = mkBone("fArmL", j.elbL, bUArmL);
-    var bClavR = mkBone("clavR", jn.clavR || j.neck, bSpine);
+    var bClavR = mkBone("clavR", jn.clavR || j.neck, chest);
     var bUArmR = mkBone("uArmR", j.shR, bClavR);
     var bFArmR = mkBone("fArmR", j.elbR, bUArmR);
     var bThighL = mkBone("thighL", jn.thL || [j.shL[0] * 0.52, j.hips[1], j.hips[2]], bHips);
@@ -1020,7 +1042,6 @@ LVS.AutoRigger = (function () {
 
     // detail bones: hands (fingers, thumb) and feet (toes), measured from the mesh
     var dj = detailJoints(srcGrp, j, flipped);
-    var NA = srcGrp.userData.nativeAnim && LVS.NativeAnim ? srcGrp.userData.nativeAnim : null;
     if (NA && j.native) LVS.NativeAnim.detailFrom(NA, j, dj, flipped);
     var bHandL = mkBone("handL", dj.L.hand.w, bFArmL), bHandR = mkBone("handR", dj.R.hand.w, bFArmR);
     mkBone("fingersL", dj.L.hand.knuck, bHandL); mkBone("thumbL", dj.L.hand.thumb, bHandL);
@@ -1042,13 +1063,16 @@ LVS.AutoRigger = (function () {
     // their own joints too (after the extras), so each finger bends where it
     // really bends; the middle finger uses the fixed finger bones
     var natFingers = [], natMap = {};
-    if (NA && j.native) {
-      var fmap = nativeFingerMap(NA, flipped, bones.length), fpar = {};
+    if (fmap) {
+      if (bones.length !== EXTRA0 + ebList.length) throw new Error("bone numbering");
+      var fpar = {};
       fmap.list.forEach(function (f) {
+        if (f.kind === "spine") return;
         var par = f.seg === 1 ? bones[f.S === "L" ? 13 : 14] : fpar[f.S + f.fg];
         fpar[f.S + f.fg] = mkBone("fing_" + f.S + f.fg + f.seg, f.pt, par);
         natFingers.push(f);
       });
+      natSpine.forEach(function (sp) { bones.push(sp.bone); });
       natMap = fmap.map;
     }
 
@@ -1072,7 +1096,7 @@ LVS.AutoRigger = (function () {
       var nw = NA && j.native ? LVS.NativeAnim.weightsFor(NA, meshNo, nV, natMap) : null;
       if (nw) {
         usedNative = true;
-        var nbc = {}; natFingers.forEach(function (f) { nbc[f.idx] = f.S === "L" ? 5 : 8; });
+        var nbc = fmap.bc;
         for (var xi = 0; xi < nV; xi++) {
           v.fromBufferAttribute(pos, xi);
           nativeEdit(nw.i, nw.w, xi * 4, v.x, v.y, v.z, coreEdits, nbc);
@@ -1081,8 +1105,7 @@ LVS.AutoRigger = (function () {
       }
       if (nw) {
         // the per-finger bones belong to the forearm, like the fixed finger bones
-        var bc = {}; natFingers.forEach(function (f) { bc[f.idx] = f.S === "L" ? 5 : 8; });
-        geo.userData.boneCore = bc;
+        geo.userData.boneCore = fmap.bc;
         geo.setAttribute("skinIndex", new THREE.Float32BufferAttribute(nw.i, 4));
         geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(nw.w, 4));
         var matsN = Array.isArray(o.material)
@@ -1277,7 +1300,8 @@ LVS.AutoRigger = (function () {
       armHangL: armHangL, armHangR: armHangR,
       armRestPitchL: armRestPitchL, armRestPitchR: armRestPitchR,
       extraBones: ebList, isProcedural: false, detail: dj, nFixed: EXTRA0, nativeWeights: usedNative,
-      natFingers: usedNative ? natFingers : null
+      natFingers: usedNative ? natFingers : null,
+      natSpine: natSpine.length ? natSpine.map(function (sp) { return { idx: sp.idx, name: sp.name, core: sp.core }; }) : null
     };
     // a model that came with its own skeleton and clips plays them on this rig
     if (srcGrp.userData.nativeAnim && LVS.NativeAnim) {
@@ -1458,9 +1482,10 @@ LVS.AutoRigger = (function () {
       var cAttr = hlMesh.geometry.attributes.color;
       var cArr = cAttr.array;
       var count = sm.geometry.attributes.position.count;
+      var hbc = sm.geometry.userData.boneCore || {};
       for (var i = 0; i < count; i++) {
         var w = 0;
-        for (var s = 0; s < 4; s++) if (Math.round(sIdx[i * 4 + s]) === hlBone) w += sWgt[i * 4 + s];
+        for (var s = 0; s < 4; s++) { var bi = Math.round(sIdx[i * 4 + s]); if (bi === hlBone || (hlBone < NCORE && (bi < EXTRA0 ? coreOf(bi) : hbc[bi]) === hlBone)) w += sWgt[i * 4 + s]; }
         var off = i * 3;
         if (w > 0.08) { cArr[off] = Math.round(r * w); cArr[off + 1] = Math.round(g * w); cArr[off + 2] = Math.round(b * w); }
         else { cArr[off] = 0; cArr[off + 1] = 0; cArr[off + 2] = 0; }

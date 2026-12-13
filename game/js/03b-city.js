@@ -1302,8 +1302,10 @@ LVS.City = (function () {
     if (!root) return;
     var p = state.player;
     var px = p.inVehicle ? p.inVehicle.mesh.position.x : p.x, pz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
+    var fc = state.focus;                 // watching someone (js/06c-cast.js): their building opens up
+    if (fc) { px = fc.x; pz = fc.z; }
     // roofs lift off the building you're in
-    var b = p.inVehicle ? null : buildingAt(px, pz);
+    var b = p.inVehicle && !fc ? null : buildingAt(px, pz);
     if (b !== inside) {
       // the chunk's merged roofs give way to each building's own roof,
       // all but the one you're in
@@ -1317,7 +1319,7 @@ LVS.City = (function () {
       }
       inside = b;
       lastRefresh.t = -1;
-      if (b) window.showToast && window.showToast("🏠 " + b.label, 1400);
+      if (b && !fc) window.showToast && window.showToast("🏠 " + b.label, 1400);
     }
     // props near the player
     var dx = px - lastRefresh.x, dz = pz - lastRefresh.z;

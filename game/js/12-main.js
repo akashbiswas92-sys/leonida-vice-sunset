@@ -185,8 +185,8 @@ LVS.Main = (function () {
   ];
   function studioOk(s) {
     var p = LVS.State.state.player;
-    if (s.need === "custom") return !!(p.customSrc && p.rig && !p.rig.isProcedural);
-    if (s.need === "rig") return !!(p.rig && !p.rig.isProcedural);
+    if (s.need === "custom") return !!(p.customSrc && p.rig && !p.rig.isProcedural && !p.resident);
+    if (s.need === "rig") return !!(p.rig && !p.rig.isProcedural && (!p.resident || p.resident.body));
     return true;
   }
   function renderStudiosMenu() {
@@ -195,14 +195,14 @@ LVS.Main = (function () {
     STUDIOS.forEach(function (s) {
       if (s.id === "fashion" && !LVS.FashionStudio) return;
       if (s.id === "face" && !LVS.FaceStudio) return;
-      var ok = studioOk(s), on = s.on && s.on();
+      var ok = studioOk(s), on = s.on && s.on(), p = LVS.State.state.player;
       var b = document.createElement("button");
       b.type = "button"; b.dataset.studio = s.id;
       b.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;margin:0 0 6px;padding:8px 12px;" +
         "border-radius:12px;border:1px solid " + (on ? "rgba(224,69,123,0.9)" : "rgba(255,255,255,0.18)") + ";" +
         "background:" + (on ? "rgba(224,69,123,0.35)" : "rgba(40,36,58,0.9)") + ";color:#fff;font:600 14px system-ui;cursor:pointer;" + (ok ? "" : "opacity:.45;");
       b.innerHTML = s.label + (on ? " ✓" : "") + '<span style="font:400 11px system-ui;opacity:.7;margin-top:2px">' +
-        (ok ? (on ? "open, tap to close" : s.note) : (s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
+        (ok ? (on ? "open, tap to close" : s.note) : (p.resident ? "not while you live a resident's day" : s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
       b.onclick = function () {
         if (!studioOk(s)) return;
         studiosMenu.style.display = "none";
@@ -312,7 +312,7 @@ LVS.Main = (function () {
   var wardrobeEl = null;
   function updateOutfitButton() {
     var p = LVS.State.state.player;
-    var dressable = !!(p.rig && !p.rig.isProcedural && p.joints);
+    var dressable = !!(p.rig && !p.rig.isProcedural && p.joints && !p.resident);
     var btn = document.getElementById("btn-outfit");
     if (!btn) {
       if (!dressable) return;
@@ -480,34 +480,15 @@ LVS.Main = (function () {
     });
   }
 
+  /* "Load 3D" (title screen, or a link): the Cast's load window reads the
+     model, shows its animations and adds it to the city (js/06c-cast.js). */
   function loadCharFile(payload) {
-    releaseBeforeLoad();
-    LVS.Character.loadFile(payload).then(function (src) {
-      window.showToast("Opening Rig Studio…", 1800);
-      var prev = LVS.State.state.player.customSrc;
-      LVS.State.state.player.customSrc = src;
-      if (prev && prev !== src) LVS.Character.disposeObject(prev);
-      ensureRigStudio().open(src, null, 1);
-    }).catch(function (err) {
-      var msg = (err && (err.message || String(err))) || "Unknown error";
-      window.showError("Failed to load " + payload.file.name + ": " + msg, false);
-    }).finally(function () {
-      try { if (payload.blobUrl) URL.revokeObjectURL(payload.blobUrl); } catch (e) {}
-      try { if (payload.inputEl) payload.inputEl.value = ""; } catch (e) {}
-    });
+    if (LVS.State.state.appMode === "title") enterGame();
+    LVS.Cast.openLoad(payload);
   }
-
   function loadCharFromUrl(url) {
-    releaseBeforeLoad();
-    LVS.Character.loadFromUrl(url).then(function (src) {
-      window.showToast("Opening Rig Studio…", 1800);
-      var prev = LVS.State.state.player.customSrc;
-      LVS.State.state.player.customSrc = src;
-      if (prev && prev !== src) LVS.Character.disposeObject(prev);
-      ensureRigStudio().open(src, null, 1);
-    }).catch(function (err) {
-      window.showError("Failed to load URL: " + ((err && (err.message || String(err))) || "Unknown error"), false);
-    });
+    if (LVS.State.state.appMode === "title") enterGame();
+    LVS.Cast.openLoad({ url: url });
   }
 
   function updatePlayer(dt) {
@@ -547,6 +528,7 @@ LVS.Main = (function () {
       p.y += (gy - p.y) * Math.min(1, dt * 14); // step up/down the kerb smoothly
     }
     if (st.emoteTimer > 0) st.emoteTimer -= dt;
+    p.airT = p.onGround ? 0 : (p.airT || 0) + dt;      // a model's own jump clip plays from take-off
 
     var mode = !p.onGround ? "jump" : (st.emoteTimer > 0 ? "emote" : (spd > 6 ? "sprint" : (spd > 0.3 ? "walk" : "idle")));
     if (p.root) {
@@ -570,8 +552,15 @@ LVS.Main = (function () {
       hr.mixer.update(dt);
     } else if (p.rig) {
       var fa = LVS.Fight && LVS.Fight.playerAnim(mode);    // punches, guard, block, knocked down
+      var moving = mode !== "idle";
+      var ac = !fa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
+      var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
       if (fa) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
-      else LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+      else if (ac && LVS.Animator.playNative(p.rig, ac.name, ac.t, p.restPose)) { /* played */ }
+      else if (rp && rp.clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, rp.clips);
+      else LVS.Animator.update(p.rig, mode, mode === "jump" ? p.airT : st.elapsed, p.restPose, st.mocapClips);
+      if (rp && rp.lie && p.root) { p.root.rotation.x = -Math.PI / 2; p.root.position.y += rp.lie + 0.1 * p.root.scale.y / 0.97; p._lying = true; }
+      else if (p._lying && p.root) { p.root.rotation.x = 0; p._lying = false; }
       if (LVS.Face) LVS.Face.updatePlayer(st, dt, mode);   // expressions (js/06g-face.js)
     }
   }
@@ -583,11 +572,12 @@ LVS.Main = (function () {
     var tx = p.inVehicle ? p.inVehicle.mesh.position.x : p.x;
     var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
     var ty = (p.inVehicle ? 1.4 : p.y + 1.45);
+    if (st.focus) { tx = st.focus.x; tz = st.focus.z; ty = st.focus.y + 1.45; }   // 👁 watching a resident (js/06c-cast.js)
     var dist = st.camMode === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6);
     var ang = st.camMode === 2 ? p.yaw : (st.camYaw + Math.PI);
     var up = st.camMode === 1 ? 2.4 : 1.3;
     // indoors the roof lifts off and the camera rises to look down into the rooms
-    var inT = (LVS.City && LVS.City.indoor() && !p.inVehicle) ? 1 : 0;
+    var inT = (LVS.City && LVS.City.indoor() && (!p.inVehicle || st.focus)) ? 1 : 0;
     st.camIndoor = (st.camIndoor || 0) + (inT - (st.camIndoor || 0)) * 0.08;
     dist += (2.6 - dist) * st.camIndoor; up += (5.2 - up) * st.camIndoor;
     st.camera.position.set(tx - Math.sin(ang) * dist, ty + up, tz - Math.cos(ang) * dist);
@@ -647,7 +637,8 @@ LVS.Main = (function () {
     // once realistic civilians are loaded; the bundled scanned hero
     // takes priority over both once it finishes rigging
     loadDefaultHero();
-    if (LVS.Cast) LVS.Cast.start(st);    // Zia and Ria: playable characters in the crowd
+    if (LVS.Cast) LVS.Cast.start(st);    // the 3D characters you can be, and the residents (js/06c-cast.js)
+    if (LVS.Actions) LVS.Actions.init(st);   // a loaded character's extra animations
     if (LVS.Population) LVS.Population.init(st); // the families living in the city district
     if (LVS.Editor) LVS.Editor.init(st); // in-game model editor + saved edits
     if (LVS.Face) LVS.Face.init();
@@ -726,6 +717,7 @@ LVS.Main = (function () {
           LVS.Pedestrians.update(dt, st);
           if (LVS.Population) LVS.Population.update(dt);
           if (LVS.Minds) LVS.Minds.update(dt);
+          if (LVS.Cast) LVS.Cast.update(dt);
           LVS.World.update(dt, st);
           updateCamera();
           LVS.Controls.renderMinimap();

@@ -141,7 +141,7 @@ LVS.Population = (function () {
   /* ---------------- state ---------------- */
   var st = null, PH = null, started = false, ready = false;
   var kinds = {}, templates = {}, residents = [], families = [], queue = [];
-  var btn = null, panel = null, panelT = 0, frame = 0;
+  var frame = 0;
   var frustum = null, projM = null, sph = null;
 
   function rngF(seed) { var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
@@ -739,7 +739,7 @@ LVS.Population = (function () {
       end = ib3.pts[ib3.pts.length - 1];
       if (!teleport) pts = tripTo(R, shop, ib3);
     }
-    R.then = then;
+    R.then = then; R.dest = end ? { x: end.x, z: end.z } : null;
     if (teleport || !pts) { R.x = end.x; R.z = end.z; arrive(R); }
     else go(R, pts, "walk", "", then);
     R.doing = doingText(R);
@@ -777,7 +777,7 @@ LVS.Population = (function () {
   /* ---------------- bathing (adults only, in their own bathroom) ---------------- */
   var waterGeo = null, waterMat = null;
   function startBath(R) {
-    if (R.role === "kid" || !R.root) return;          // children never undress
+    if (R.role === "kid" || !R.root || R.body) return;          // children never undress; nor does a borrowed body
     if (!R.bare) {
       var K = kinds[R.kind], rig = cloneRig(K.rig, false);
       rig.ankOffL = null;
@@ -838,7 +838,8 @@ LVS.Population = (function () {
     var gdt = dt * clock.speed, h = hourNow();
     var p = st.player, inCar = !!p.inVehicle;
     var px = inCar ? p.inVehicle.mesh.position.x : p.x, pz = inCar ? p.inVehicle.mesh.position.z : p.z;
-    var pin = inCar ? null : LVS.City.indoor();
+    if (st.focus) { px = st.focus.x; pz = st.focus.z; }      // watching someone (js/06c-cast.js): detail follows them
+    var pin = inCar && !st.focus ? null : LVS.City.indoor();
     var cam = st.camera;
     if (!frustum) { frustum = new THREE.Frustum(); projM = new THREE.Matrix4(); sph = new THREE.Sphere(new THREE.Vector3(), 1.3); }
     projM.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
@@ -851,6 +852,11 @@ LVS.Population = (function () {
 
     for (var i = 0; i < residents.length; i++) {
       var R = residents[i];
+      if (R.played) {                       // the player is living their day (js/06c-cast.js)
+        R.x = p.x; R.z = p.z; R.yaw = p.yaw; R.vx = R.vz = 0;
+        if (think) R.inside = LVS.City.buildingAt(R.x, R.z);
+        continue;
+      }
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
       // --- the schedule: change what they're doing when the clock says so
       if (think && !R.talk && !R.ctl) {
@@ -936,7 +942,7 @@ LVS.Population = (function () {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
         }
-        LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), at, kinds[R.kind].restPose, clips);
+        LVS.Animator.update(draw, moving ? (spd > 2 ? "sprint" : "walk") : (clips ? "pose" : "idle"), at, R.body ? R.body.restPose : kinds[R.kind].restPose, clips);
         if (LVS.Talk && d2 < 625) LVS.Talk.face(R, draw, dt, d2);     // blinking, talking, looking (js/06e-talk.js)
       }
       var sh = d2 < 900;
@@ -944,63 +950,43 @@ LVS.Population = (function () {
     }
     if (LVS.Talk) LVS.Talk.update(dt);
     if (LVS.Fight) LVS.Fight.update(dt);
-    panelT -= dt;
-    if (panel && panel.style.display !== "none" && panelT <= 0) { panelT = 1; renderPanel(); }
   }
 
-  /* ---------------- UI: "🏘 People" ---------------- */
-  function makeButton() {
-    if (btn) return;
-    btn = document.createElement("button");
-    btn.id = "btn-people"; btn.type = "button"; btn.textContent = "🏘 People";
-    btn.style.cssText = "position:fixed;top:260px;right:12px;z-index:2000;background:rgba(27,30,39,0.85);color:#fff;" +
-      "border:1px solid rgba(255,255,255,0.25);border-radius:18px;padding:7px 14px;font:600 13px system-ui;cursor:pointer;";
-    btn.onclick = function () {
-      if (!panel) {
-        panel = document.createElement("div");
-        panel.id = "people-panel";
-        panel.style.cssText = "position:fixed;top:12px;right:12px;width:min(330px,90vw);max-height:78vh;overflow:auto;z-index:2002;" +
-          "background:rgba(18,16,28,0.94);color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:16px;padding:12px;font:12px system-ui;display:none;";
-        document.body.appendChild(panel);
-        panel.addEventListener("click", function (e) {
-          var b = e.target.closest("[data-c]"); if (!b) return;
-          if (b.dataset.c === "close") panel.style.display = "none";
-          if (b.dataset.c === "voices" && LVS.Talk) { LVS.Talk.cycleVoices(); panelT = 0; renderPanel(); }
-          if (b.dataset.c === "speed") { clock.speed = +b.dataset.v; panelT = 0; renderPanel(); clockPill(); }
-        });
-      }
-      panel.style.display = panel.style.display === "none" ? "block" : "none";
-      panelT = 0; renderPanel();
-    };
-    LVS.State.sideButton(btn, 5);
+  /* ---------------- someone else's body (Cast → Swap) ----------------
+     A resident can live their day in a loaded 3D character's body (its own
+     rig, weights and animations); their own body waits, hidden. */
+  function setBody(R, snap) {
+    if (!R || !snap || !snap.root) return false;
+    if (!R.own) R.own = { rig: R.rig, root: R.root, meshes: R.meshes };
+    if (R.own.root && R.own.root.parent) R.own.root.parent.remove(R.own.root);
+    endBath(R);
+    R.body = snap; R.rig = snap.rig; R.root = snap.root; R.clips = {};
+    st.scene.add(snap.root);
+    snap.root.visible = true;
+    R.meshes = []; snap.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; R.meshes.push(o); } });
+    R.shadow = true;
+    return true;
+  }
+  function restoreBody(R) {
+    if (!R || !R.body) return null;
+    var snap = R.body;
+    if (snap.root.parent) snap.root.parent.remove(snap.root);
+    R.body = null; R.clips = {};
+    if (R.own) {
+      R.rig = R.own.rig; R.root = R.own.root; R.meshes = R.own.meshes || [];
+      if (R.root) st.scene.add(R.root);
+    }
+    R.own = null;
+    return snap;
+  }
+  // the pose of what they're doing (sitting, cooking, asleep ...) on a rig
+  function poseFor(R, rig) {
+    if (!R || !R.pose) return null;
+    var cache = R.playClips || (R.playClips = {});
+    if (cache._rig !== rig) { for (var k in cache) delete cache[k]; cache._rig = rig; }
+    return poseClip(cache, rig, rig.root.scale.y, R.pose, R.seatH);
   }
   function esc(s) { return String(s).replace(/[&<>]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;" }[c]; }); }
-  var ICON = { man: "👨", woman: "👩", boy: "👦", girl: "👧" };
-  function renderPanel() {
-    if (!panel || panel.style.display === "none") return;
-    var p = st.player, out = 0, home = 0, work = 0;
-    residents.forEach(function (R) { if (R.act === "work" && R.state === "stay") work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
-    var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">🏘 People of the district</b>' +
-      '<button type="button" data-c="close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>' +
-      '<div style="margin-bottom:8px">🕰 ' + clockText() + ' · Day ' + clock.day + ' &nbsp;' + [1, 5, 20, 60].map(function (v) {
-        return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:3px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;' +
-          'padding:2px 7px;color:#fff;background:' + (clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
-      }).join('') + '</div>' +
-      (LVS.Talk ? '<div style="margin-bottom:8px"><button type="button" data-c="voices" style="border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;padding:2px 9px;color:#fff;background:rgba(255,255,255,.08)">' +
-        LVS.Talk.voiceLabel() + '</button> <span style="opacity:.6">· walk up to anyone and press T to talk</span></div>' : '') +
-      '<div style="opacity:.75;margin-bottom:8px">' + residents.length + ' residents in ' + families.length + ' families · ' + home + ' at home · ' + work + ' at work · ' + out + ' out</div>';
-    families.forEach(function (f) {
-      var d = Math.round(Math.hypot(f.home.x - p.x, f.home.z - p.z));
-      h += '<div style="border-top:1px solid rgba(255,255,255,.1);padding:5px 0"><b>The ' + esc(f.surname) + ' family</b> <span style="opacity:.6">· ' + esc(f.home.label) + ' · ' + d + ' m</span>';
-      f.members.forEach(function (R) {
-        var who = R.role === "elder" ? (R.kind === "man" ? "👴" : "👵") : ICON[R.kind];
-        h += '<div style="padding-left:8px;opacity:.92">' + who + ' ' + esc(R.first) + (R.job ? ' <span style="color:#ffd27a">(' + R.job.kind + ')</span>' : '') +
-          ' — <span style="opacity:.7">' + esc(R.doing) + '</span></div>';
-      });
-      h += '</div>';
-    });
-    panel.innerHTML = h;
-  }
 
   /* ---------------- start ---------------- */
   function init(state) {
@@ -1039,11 +1025,15 @@ LVS.Population = (function () {
         ready = true;
         if (LVS.Talk) LVS.Talk.init(st, LVS.Population);
         if (LVS.Fight) LVS.Fight.init(st, LVS.Population);
-        makeButton();
       });
     }, 500);
   }
 
-  return { init: init, update: update, residents: function () { return residents; }, families: function () { return families; },
+  return { init: init, update: update, ready: function () { return ready; },
+    // talk, fights and faces never pick the resident you are playing
+    residents: function () { return residents.filter(function (R) { return !R.played; }); }, all: function () { return residents; },
+    families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
+    hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
+    setBody: setBody, restoreBody: restoreBody, poseFor: poseFor,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();
