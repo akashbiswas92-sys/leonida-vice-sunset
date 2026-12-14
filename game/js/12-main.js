@@ -687,6 +687,7 @@ LVS.Main = (function () {
     if (LVS.WorldStudio) LVS.WorldStudio.init(st);
     if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)
     if (LVS.Collide) LVS.Collide.init(st);
+    if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
     if (LVS.ActionStudio) LVS.ActionStudio.init(st);        // your own actions with objects and people (js/06n-actionstudio.js)
     try { var mcs = JSON.parse(localStorage.getItem("lvs-mocap-clips") || "{}"); Object.keys(mcs).forEach(function (k) { if (mcs[k] && mcs[k].frames) st.mocapClips[k] = mcs[k]; }); } catch (e) {}   // MoCap captures survive a reload                  // what's solid, how hard it hits, see-through (js/03j-collide.js)          // what you build yourself (js/11d-worldstudio.js)
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
@@ -794,6 +795,7 @@ LVS.Main = (function () {
           if (LVS.Settlements) LVS.Settlements.update(dt);
           if (LVS.WorldStudio) LVS.WorldStudio.update(dt);
           if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
+          if (LVS.Relations) LVS.Relations.update(dt);
           if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.SoftBody) LVS.SoftBody.update(dt);
           updateCamera();

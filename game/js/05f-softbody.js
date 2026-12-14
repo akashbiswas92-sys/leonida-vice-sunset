@@ -49,7 +49,9 @@ LVS.SoftBody = (function () {
     stiff: { k: 650, c: 48, m: 0.08, max: 0.0035, label: "Stiff" },
     curvable: { k: 28, c: 3.0, m: 0.9, max: 0.046, label: "Curvable" }
   };
-  var EVENTS = { none: "No change", breath: "Breathing", walk: "Walking", run: "Running", jump: "Jumping / landing", hit: "A hit or a fight" };
+  var EVENTS = { none: "No change", breath: "Breathing", walk: "Walking", run: "Running", jump: "Jumping / landing", hit: "A hit or a fight",
+    // 💞 a feeling this person holds towards someone nearby (js/06o-relations.js) — grown-up bodies only, like all soft parts
+    rel_happy: "💞 Feels happy with someone", rel_anger: "💞 Feels angry with someone", rel_love: "💞 Feels love for someone", rel_lust: "💞 Feels attracted to someone", rel_fear: "💞 Feels scared of someone" };
   function defaults(woman) {
     return { on: true, parts: {
       chest: { feel: woman ? "bouncy" : "off", amt: 1, ev: woman ? "breath" : "none", evs: 0.04 },
@@ -74,7 +76,7 @@ LVS.SoftBody = (function () {
   function kidR(R) { return !!R && (R.role === "kid" || R.kind === "girl" || R.kind === "boy"); }
   function playerWho() {
     var p = st && st.player; if (!p || !p.rig || p.rig.isProcedural) return null;
-    if (p.resident) return kidR(p.resident) ? { kid: true, name: p.resident.name } : { key: "resident:" + p.resident.kind, woman: p.resident.kind === "woman", name: p.resident.name };
+    if (p.resident) return kidR(p.resident) ? { kid: true, name: p.resident.name } : { key: "resident:" + p.resident.kind, woman: p.resident.kind === "woman", name: p.resident.name, R: p.resident };
     var id = LVS.Cast && LVS.Cast.active ? LVS.Cast.active() : "hero", rec = LVS.Cast && LVS.Cast.recs ? LVS.Cast.recs[id] : null;
     return { key: "cast:" + id, woman: id === "hero" || !!(rec && rec.def && !rec.def.added && rec.def.id !== undefined), name: rec ? rec.name : "the hero" };
   }
@@ -255,6 +257,18 @@ LVS.SoftBody = (function () {
       jump: Math.min(1, Math.abs(vy) / 3),
       hit: ev.hit || 0
     };
+    // feelings: ramp in above the line the part sets (never for a child: they never get here)
+    var RR = sb.who && sb.who.R, RL = LVS.Relations, relNow = (sb.relT = (sb.relT || 0) - dt) <= 0;
+    if (relNow) sb.relT = 0.5;
+    if (RR && RL && !kidR(RR)) ["happy", "anger", "love", "lust", "fear"].forEach(function (k) {
+      var used = false; for (var q in cfg.parts) if (cfg.parts[q].ev === "rel_" + k) used = true;
+      if (!used) return;
+      if (relNow || !ev["f_" + k]) ev["f_" + k] = { v: RL.felt(RR, k, 8) };
+      var line = 0.5; for (var q2 in cfg.parts) if (cfg.parts[q2].ev === "rel_" + k && isFinite(cfg.parts[q2].evt)) line = cfg.parts[q2].evt;
+      var tgt = smooth((ev["f_" + k].v - line) / 0.2);
+      ev["e_" + k] = (ev["e_" + k] || 0) + (tgt - (ev["e_" + k] || 0)) * Math.min(1, dt * 1.5);
+      E["rel_" + k] = ev["e_" + k];
+    });
     ev.hit = Math.max(0, (ev.hit || 0) - dt * 1.5);
     var n = Math.min(4, Math.max(1, Math.ceil(dt / 0.012))), h = Math.min(dt, 0.05) / n;
     for (var s = 0; s < NS; s++) {
@@ -295,7 +309,7 @@ LVS.SoftBody = (function () {
     if (POP && cam) POP.residents().forEach(function (R) {
       if (kidR(R) || R.kind !== "woman" || !R.rig || !R.root || !R.root.visible) return;
       if (R.root.position.distanceTo(cam) > 30) return;
-      out.push({ rig: R.rig, who: { key: "resident:woman", woman: true, name: R.name } });
+      out.push({ rig: R.rig, who: { key: "resident:woman", woman: true, name: R.name, R: R } });
     });
     // the cast roaming the city
     if (LVS.Cast && LVS.Cast.recs && cam) Object.keys(LVS.Cast.recs).forEach(function (id) {
@@ -316,7 +330,7 @@ LVS.SoftBody = (function () {
         if (sb && sb.who.key !== o.who.key) { detach(sb); sb = null; }
         if (broken) return;
         if (!sb) { try { sb = attach(o.rig, o.who); } catch (e) { if (window.console) console.warn("SoftBody:", e); sb = null; } }
-        if (sb) { keep.push(sb); try { rescan(sb, false); } catch (e) {} }
+        if (sb) { sb.who.R = o.who.R || null; keep.push(sb); try { rescan(sb, false); } catch (e) {} }
       });
       bodies.slice().forEach(function (sb) { if (keep.indexOf(sb) < 0) detach(sb); });
       bodies.slice().forEach(function (sb) {
@@ -359,7 +373,9 @@ LVS.SoftBody = (function () {
       if (pt.feel !== "off") {
         h += sl(G.id, "amt", "Amount", pt.amt, 0.2, 2, 0.1, "×") +
           '<div style="font-size:12px;margin-top:3px">Shape change during <select data-g="' + G.id + '" data-k="ev" style="padding:3px;border-radius:6px">' + Object.keys(EVENTS).map(function (e) { return '<option value="' + e + '"' + (pt.ev === e ? " selected" : "") + ">" + EVENTS[e] + "</option>"; }).join("") + "</select></div>" +
-          (pt.ev !== "none" ? sl(G.id, "evs", "Swell (+) / tighten (−)", pt.evs, -0.4, 0.6, 0.01, "") : "");
+          (pt.ev !== "none" ? sl(G.id, "evs", "Swell (+) / tighten (−)", pt.evs, -0.4, 0.6, 0.01, "") : "") +
+          (/^rel_/.test(pt.ev) ? sl(G.id, "evt", "When the feeling is above (0–1)", isFinite(pt.evt) ? pt.evt : 0.5, 0, 1, 0.05, "") +
+            '<div style="font-size:10px;opacity:.6">Towards anyone within 8 m — set feelings in 👥 Cast → 💞 Relations. ' + (w.R ? "" : "Only residents have feelings: this works while you play a resident.") + "</div>" : "");
         if (G.custom) h += sl(G.id, "y", "Height on the body", pt.y, 0.05, 0.98, 0.005, "") + sl(G.id, "x", "Out to the side", pt.x, 0, 0.2, 0.005, "") + sl(G.id, "r", "Size", pt.r, 0.015, 0.15, 0.005, "") +
           '<div><button data-g="spot" data-side="1" style="' + BTN + (pt.side === 1 ? "background:rgba(224,69,123,0.85);" : "") + '">Front</button><button data-g="spot" data-side="-1" style="' + BTN + (pt.side === -1 ? "background:rgba(224,69,123,0.85);" : "") + '">Back</button><button data-g="spot" data-side="0" style="' + BTN + (pt.side === 0 ? "background:rgba(224,69,123,0.85);" : "") + '">Inside the limb</button>' +
           '<button data-g="spot" data-a="mirror" style="' + BTN + (pt.mirror ? "background:rgba(39,120,90,0.95);" : "") + '">🪞 Both sides</button></div>';

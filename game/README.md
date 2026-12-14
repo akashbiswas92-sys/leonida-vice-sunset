@@ -1460,6 +1460,47 @@ and the code (not the model) decides when it's allowed:
   character's age isn't known, so nobody kisses a visitor.
 - A kiss can't be played alone or learned as a new move.
 
+### 💞 Relations: two people side by side (`js/06o-relations.js`)
+
+👥 Cast → **💞 Relations** opens two square panels side by side. Pick a
+person in each; each square shows how *that* person feels about the
+other, out of 100:
+
+| Stat | Meaning |
+|---|---|
+| 😊 Happy | how much they enjoy the other's company |
+| 😠 Anger | how cross they are with them |
+| 🤝 Trust | how much they rely on them |
+| ❤️ Love | warmth and care (family love counts) |
+| 🔥 Attraction | **only between two adults who aren't family** (a married couple can) |
+| 😨 Fear | how much they want to keep away |
+
+- **Attraction is locked at 0 🔒** for any pair with a child, and for
+  family. The code enforces it on every read, write, slider and rule;
+  the attraction slider and the "kiss" move don't even appear for such a pair.
+- Drag a bar to set a stat. Stats also move on their own: time together
+  calms anger and fear and builds happiness and trust. A hug, handshake or
+  high five warms both people; a push angers the one pushed. If you, playing
+  a resident, hit someone, they become angry with you and afraid of you.
+  The AI brain's affection and attraction stay in step with these stats.
+- **🔮 What they'll likely do** lists the likeliest next things with a chance
+  for each: argue, keep away, hug, chat and laugh, shake hands, play
+  together (children), look after each other (family), and only for two
+  grown-ups who aren't family: flirt, go on a date, a kiss. ▶ makes it happen
+  now. When the two are close, the likeliest thing sometimes happens by
+  itself. No grown-up ever pushes a child.
+- **⚡ When a feeling passes a line**: rules like "when Asha feels anger above
+  70% within 3 m → push" or "when either feels happy above 60% → hug". A
+  rule can play a move together, a solo gesture, or one of your own 🎬
+  Action Studio actions (that one only when you play one of the two).
+  Attraction rules can only be made for two adults who aren't family.
+- **Soft Parts events**: in Rig Studio → 🫧 Soft Parts, a part's "Shape change
+  during" can be a feeling (happy, angry, love, attracted, scared) with a
+  threshold. It follows the strongest such feeling the person holds towards
+  anyone within 8 m. Soft parts exist only on grown-up bodies.
+
+Saved in `localStorage` (`lvs-relations`, `lvs-rel-rules`).
+
 ### 🧺 At ease undressed (comfort)
 
 Every adult has a comfort level: where, and with whom, they're at ease with

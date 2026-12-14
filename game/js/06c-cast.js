@@ -798,6 +798,7 @@ LVS.Cast = (function () {
     if (c === "rm") { if (confirm("Remove " + recs[b.dataset.id].name + " from the city?")) removeCharacter(b.dataset.id); return; }
     if (c === "play") { if (playAs(b.dataset.id)) panel.style.display = "none"; return; }
     if (c === "speed" && P) { P.clock.speed = +b.dataset.v; renderPanel(); return; }
+    if (c === "rel" && LVS.Relations) { LVS.Relations.openIn(panel); return; }
     if (c === "voices" && LVS.Talk) { LVS.Talk.cycleVoices(); renderPanel(); return; }
     var R = b.dataset.r ? residentById(b.dataset.r) : null;
     if (/^ai-/.test(c) && LVS.Brain && LVS.Brain.onClick(c, R, panel, function () { renderPanel(); }, b)) return;   // 🤖 (js/06k-brain.js)
@@ -831,6 +832,7 @@ LVS.Cast = (function () {
     if (!panel || panel.style.display === "none") return;
     if (loadState) { if (!keepForm) readLoadForm(); var sc0 = panel.scrollTop; panel.innerHTML = loadView(); panel.scrollTop = sc0; return; }
     if (animFor) { var sc1 = panel.scrollTop; panel.innerHTML = animView(); panel.scrollTop = sc1; return; }
+    if (LVS.Relations && LVS.Relations.isOpen()) { if (!timed) LVS.Relations.openIn(panel); return; }      // 💞 (js/06o-relations.js)
     var p = st.player, P = POP(), sc = panel.scrollTop;
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
       '<b style="font-size:15px">👥 Cast</b><button type="button" data-c="close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>';
@@ -867,6 +869,7 @@ LVS.Cast = (function () {
       var fams = P.families(), res = P.all(), home = 0, work = 0, out = 0;
       res.forEach(function (R) { if (R.act === "work" && R.state === "stay") work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
       h += '<div style="opacity:.65;font-size:11px;margin-bottom:4px">They live by a daily routine. Tap someone to see what they\'re doing, then Watch, Play their day, or Swap their body for a 3D character\'s.</div>' +
+        (LVS.Relations ? '<button type="button" data-c="rel" style="' + BTN + 'width:100%;margin:2px 0 6px;padding:8px;border:none;background:linear-gradient(90deg,#ff6fa8,#9b8cff)">💞 Relations — how two people feel about each other</button>' : '') +
         (LVS.Brain ? LVS.Brain.settingsHtml(BTN) : '') +
         '<div style="margin-bottom:5px;font-size:12px">🕰 ' + P.clockText() + ' · Day ' + P.clock.day + ' ' + [1, 5, 20, 60].map(function (v) {
           return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:2px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;padding:1px 6px;color:#fff;font:11px system-ui;background:' + (P.clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
@@ -930,5 +933,6 @@ LVS.Cast = (function () {
   return { start: start, update: update, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, swap: swap, unswap: unswap,
     openLoad: openLoad, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, wander: wander, playerPose: playerPose,
     active: function () { return active; }, recs: recs, needsOwnBody: needsOwnBody, ensureOwnBody: ensureOwnBody, playerRebuilt: playerRebuilt,
-    giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); } };
+    giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); },
+    closeRelations: function () { lastHtml = ""; renderPanel(); } };
 })();

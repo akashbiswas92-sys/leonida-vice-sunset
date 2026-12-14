@@ -298,6 +298,7 @@ LVS.Fight = (function () {
       shout(R, fightBack ? pickR(["Hey! You want a fight? Come on!", "What's your problem?!", "How dare you!"]) : pickR(["Help! Police!", "Bachao! Someone help!", "Leave me alone!"]));
       rally(R);
     }
+    if (LVS.Relations && st.player.resident) LVS.Relations.hurt(R, st.player.resident);   // 💞 they won't forget it
     var c = R.ctl;
     if (LVS.SoftBody && R.rig) LVS.SoftBody.poke(R.rig, Math.min(2, 0.5 + dmg / 15));
     c.hp -= dmg; c.hitT = 0.4; c.move = null; c.calm = 0;

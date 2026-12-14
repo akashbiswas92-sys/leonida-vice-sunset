@@ -614,8 +614,10 @@ LVS.Brain = (function () {
     b.feel[key] = f; dirty[R.id] = R;
   }
   function canKiss(R, T) {
-    if (!R || !R.brain && !(T && T !== "player" && spouse(R, T))) return false;
-    if (!mayLove(R, T)) return false;
+    if (!R || !mayLove(R, T)) return false;                         // grown-ups only, never family (but a spouse)
+    // 💞 both feel it, in the Relations stats (js/06o-relations.js)
+    if (T !== "player" && LVS.Relations && mayLove(T, R) && LVS.Relations.get(R, T).lust >= 60 && LVS.Relations.get(T, R).lust >= 60) return true;
+    if (!R.brain && !(T && T !== "player" && spouse(R, T))) return false;
     if (T === "player") { var me = st.player.resident, f = feelOf(R, talkerKey(), me || null); return me && spouse(R, me) || !!(f && f.l >= 0.6); }
     if (spouse(R, T)) return true;
     var a = feelOf(R, keyOfRes(T), T), c = T.brain ? feelOf(T, keyOfRes(R), R) : null;

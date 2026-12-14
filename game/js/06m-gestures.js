@@ -181,6 +181,7 @@ LVS.Gestures = (function () {
         if (LVS.Talk && LVS.Talk.shout && Math.random() < 0.8) LVS.Talk.shout(T, ["Hey! Don't push me!", "Arre! What's your problem?", "Oye! Watch it!"][Math.floor(Math.random() * 3)]);
       }
     }, LIB[P.me].dur * 450);
+    if (LVS.Relations) LVS.Relations.after(R, T, P.me);             // 💞 a hug warms, a push angers
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("move", R.name + " " + ({ hug: "hugged", handshake: "shook hands with", high_five: "high-fived", pat_back: "patted the back of", push: "pushed", kiss: "kissed" })[norm(P.me)] + " " + (T === "player" ? "{you}" : T.name), R.x, R.z, { r: 14 });
   }
   // called by the population for a resident with R.gest: move them (approach) and keep time
