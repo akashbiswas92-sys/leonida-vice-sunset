@@ -31,7 +31,7 @@ LVS.Islands = (function () {
   var NORTH = -212;                    // the old city strip ends here; the outskirts go on to -470
   var H = null, HN = 400, HX0 = -0.95, HX1 = 0.95, HZ0 = -0.97, HZ1 = 0.97;
   var deckY = 8, BX1 = 420, ready = false, island = null;
-  var nodes = [], places = [], roadsDrawn = false, meshGeo = null;
+  var nodes = [], places = [], roadsDrawn = false, meshGeo = null, trackMesh = null;
 
   function smooth01(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
   function toW(lx, lz) { return { x: CX - lx * S, z: CZ - lz * S }; }
@@ -430,6 +430,8 @@ LVS.Islands = (function () {
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
     var mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.name = "island-tracks";
+    if (trackMesh) { scene.remove(trackMesh); trackMesh.geometry.dispose(); }
+    trackMesh = mesh;
     scene.add(mesh);
   }
 
@@ -481,7 +483,7 @@ LVS.Islands = (function () {
     // for the island's life (js/03g-islandlife.js): the model's own mesh, its height grid, and a fresh grid after edits
     geometry: function () { return meshGeo; },
     grid: function () { return { H: H, N: HN, x0: HX0, x1: HX1, z0: HZ0, z1: HZ1, S: S, SEA: SEA, DROP: DROP, CX: CX, CZ: CZ }; },
-    reraster: function () { if (meshGeo) { raster(meshGeo); meshGeo.computeVertexNormals(); meshGeo.attributes.position.needsUpdate = true; meshGeo.computeBoundingSphere(); } },
+    reraster: function () { if (meshGeo) { raster(meshGeo); meshGeo.computeVertexNormals(); meshGeo.attributes.position.needsUpdate = true; meshGeo.computeBoundingSphere(); roadsDrawn = false; buildTracks(); } },
     toW: toW, toL: toL
   };
 })();
