@@ -371,8 +371,10 @@ LVS.Main = (function () {
       ';color:#fff;font:600 12px system-ui;cursor:pointer;' + (extra || "") + '">' + label + "</button>";
   }
   function swatch(o) {
-    var cols = (o.pieces || []).filter(function (p) { return p.kind !== "shoes"; }).map(function (p) {
-      var c = typeof p.color === "string" ? p.color : "#" + ("000000" + p.color.toString(16)).slice(-6);
+    // a dot per piece in its colour; 3D clothes (js/05e-fashionstudio.js) have a tint, or none (their own texture: grey)
+    var cols = (o.pieces || []).filter(function (p) { return p.kind !== "shoes" && p.part !== "shoes"; }).map(function (p) {
+      var v = p.color !== undefined && p.color !== null ? p.color : p.tint;
+      var c = typeof v === "string" ? v : typeof v === "number" ? "#" + ("000000" + (v >>> 0).toString(16)).slice(-6) : "#8a8a8a";
       return '<span style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:2px;background:' + c + '"></span>';
     });
     return cols.join("");
