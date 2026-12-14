@@ -407,6 +407,7 @@ LVS.MoCapStudio = (function () {
         loop = wasLoop;
         LVS.State.state.mocapClips[slot] = clip; keep();
         playT = 0;
+        if (slot === "action" && intoAction(clip)) return;
         window.showToast("Captured " + clip.frames.length + " frames (" + clip.duration.toFixed(1) + "s" + (clip.loop ? " loop" : "") + ") to " + slot.toUpperCase() + (slot === "action" ? " — ✔ APPLY to give it events" : "!"));
       } catch (err) { window.showToast("MoCap AI error: " + (err.message || err)); }
     }
@@ -443,11 +444,15 @@ LVS.MoCapStudio = (function () {
       b.addEventListener("click", function () {
         document.querySelectorAll("[data-slot]").forEach(function (x) { x.classList.remove("on"); });
         b.classList.add("on"); slot = b.dataset.slot;
+        if (slot !== "action") selAct = null;
+        else if (!selAct) { var L = AS() ? AS().list() : []; if (L.length) pickAct(L[L.length - 1].id); }
+        renderActs();
       });
     });
     document.querySelectorAll("[data-preset]").forEach(function (b) {
       b.addEventListener("click", function () {
         LVS.State.state.mocapClips[slot] = makePreset(b.dataset.preset); keep();
+        if (slot === "action" && intoAction(LVS.State.state.mocapClips.action)) return;
         window.showToast("Applied " + b.textContent + " to " + slot.toUpperCase());
       });
     });
@@ -485,20 +490,97 @@ LVS.MoCapStudio = (function () {
     on("mc-apply-btn", "click", function () {
       keep();
       LVS.State.setMode(returnMode);
-      var ac = LVS.State.state.mocapClips.action;
-      if (slot === "action" && ac && LVS.ActionStudio) { LVS.ActionStudio.fromCapture(ac); window.showToast("Now give your move its events: pin, drop, grab, reactions"); return; }
+      if (slot === "action" && selAct && AS() && AS().get(selAct) && AS().get(selAct).clip) { AS().edit(selAct); AS().reflow(); window.showToast("Now set what “" + AS().get(selAct).name + "” does: pin, drop, grab, reactions"); return; }
       window.showToast("MoCap applied!");
     });
-    on("mc-close", "click", function () { LVS.State.setMode(returnMode); });
+    on("mc-close", "click", function () { LVS.State.setMode(returnMode); if (AS()) AS().reflow(); });
+
+    /* ---------------- 🤝 your actions: many, each named, each with its own capture ---------------- */
+    var selAct = null;
+    function AS() { return LVS.ActionStudio || null; }
+    function escH(t) { return String(t == null ? "" : t).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
+    function setSlot(k) {
+      slot = k;
+      document.querySelectorAll("[data-slot]").forEach(function (x) { x.classList.toggle("on", x.dataset.slot === k); });
+    }
+    function pickAct(id) {
+      var a = AS() && AS().get(id); if (!a) return;
+      selAct = id; setSlot("action");
+      LVS.State.state.mocapClips.action = a.clip || null; playT = 0;
+      renderActs();
+    }
+    // a capture (or a preset) goes into the picked action; a new one is made if none is picked
+    function intoAction(clip) {
+      var A = AS(); if (!A || !clip) return false;
+      if (!selAct || !A.get(selAct)) { var n = A.create(""); selAct = n.id; }
+      var a = A.setClip(selAct, clip);
+      renderActs();
+      window.showToast("Captured " + clip.frames.length + " frames (" + clip.duration.toFixed(1) + "s) into “" + a.name + "” — ⚡ What it does to give it events", 3200);
+      return true;
+    }
+    function evLine(a) {
+      var E = { pin: "📌", drop: "🫳", grab: "✊", release: "👐", react: "🎭", hit: "💥", say: "💬" };
+      return (a.events || []).slice().sort(function (x, y) { return x.t - y.t; }).map(function (ev) { return (E[ev.type] || "•") + ev.t.toFixed(1) + "s"; }).join(" ");
+    }
+    function renderActs() {
+      var box = $("mc-actions"), A = AS(); if (!box) return;
+      if (!A) { box.style.display = "none"; return; }
+      var L = A.list(), a = selAct ? A.get(selAct) : null;
+      if (!a) selAct = null;
+      var T = { none: "alone", object: "with an object", person: "with a person" };
+      var h = '<b style="font-size:12px">🤝 Your actions</b> <span style="opacity:.7">— add and name as many as you like, capture each one, then set what it does to objects and people.</span>';
+      h += '<div class="mca-row">' + (L.length ? L.map(function (q) {
+        return '<button type="button" class="tbtn mca-chip' + (q.id === selAct ? " on" : "") + '" data-act="' + q.id + '">' + escH(q.name) +
+          "<small>" + (q.clip ? q.clip.duration.toFixed(1) + "s · " + (q.events || []).length + "⚡" : "no capture") + "</small></button>";
+      }).join("") : '<span style="opacity:.6">None yet — add one below.</span>') + "</div>";
+      h += '<div class="mca-row"><input id="mca-new" maxlength="40" placeholder="New action name, e.g. Pick up the box"><button type="button" class="tbtn mca-go" data-actdo="new">＋ Add action</button></div>';
+      if (a) {
+        h += '<div class="mca-sel"><div class="mca-row" style="margin-top:0"><input id="mca-name" maxlength="40" value="' + escH(a.name) + '" title="Rename"></div>' +
+          '<div style="margin-top:4px">' + (a.clip
+            ? "✔ " + a.clip.frames.length + " frames, " + a.clip.duration.toFixed(1) + "s · " + T[a.target || "none"] + " · starts " + ({ menu: "from 🎬 Actions", button: "with a button on screen", auto: "by itself in reach" }[a.start || "menu"]) +
+              (a.events && a.events.length ? "<br>Events: " + evLine(a) : "<br>No events yet: ⚡ What it does.")
+            : "⚠ No animation yet. 🎞 Pick a video, trim it, then 🎬 Capture Motion (or a preset): it goes into “" + escH(a.name) + "”.") + "</div>" +
+          '<div class="mca-row">' +
+          '<button type="button" class="tbtn mca-go" data-actdo="events"' + (a.clip ? "" : " disabled style=\"opacity:.45\"") + '>⚡ What it does</button>' +
+          '<button type="button" class="tbtn" data-actdo="preview"' + (a.clip ? "" : " disabled style=\"opacity:.45\"") + '>▶ Preview</button>' +
+          '<button type="button" class="tbtn del" data-actdo="del">🗑 Delete</button></div></div>';
+      } else if (slot === "action" && L.length) h += '<div style="margin-top:4px;opacity:.75">Tap an action to capture into it.</div>';
+      box.innerHTML = h;
+    }
+    (function wireActs() {
+      var box = $("mc-actions"); if (!box) return;
+      box.addEventListener("click", function (e) {
+        var b = e.target.closest("button"); if (!b || !AS()) return;
+        if (b.dataset.act) { pickAct(b.dataset.act); return; }
+        var d = b.dataset.actdo, A = AS();
+        if (d === "new") {
+          var inp = $("mca-new"), nm = inp ? inp.value.trim() : "";
+          var n = A.create(nm); pickAct(n.id);
+          window.showToast("Added “" + n.name + "”. Now 🎞 Pick a video and 🎬 Capture Motion into it", 2600);
+          return;
+        }
+        if (!selAct) return;
+        if (d === "events") { A.edit(selAct); A.reflow(); return; }
+        if (d === "preview") { var a = A.get(selAct); if (a && a.clip) { LVS.State.state.mocapClips.action = a.clip; setSlot("action"); playT = 0; } return; }
+        if (d === "del") { var a2 = A.get(selAct); if (a2 && confirm("Delete “" + a2.name + "”?")) { A.remove(selAct); selAct = null; LVS.State.state.mocapClips.action = null; renderActs(); } return; }
+      });
+      box.addEventListener("keydown", function (e) { e.stopPropagation(); if (e.key === "Enter" && e.target.id === "mca-new") { var b = box.querySelector('[data-actdo="new"]'); if (b) b.click(); } });
+      box.addEventListener("change", function (e) { if (e.target.id === "mca-name" && selAct && AS()) { AS().rename(selAct, e.target.value); renderActs(); } });
+    })();
 
     function open(rm) {
       returnMode = rm || "game";
       LVS.State.setMode("mocap");
       loadPreviewRig();
+      if (AS()) { AS().onChange(renderActs); AS().reflow(); }
+      renderActs();
     }
     function update(dt) {
       playT += dt;
-      if (previewRig) LVS.Animator.update(previewRig, slot, playT, LVS.State.state.player.restPose, LVS.State.state.mocapClips);
+      var A = AS(), pv = null;
+      if (A) { A.previewTick(dt); pv = A.previewPose(); }
+      if (previewRig && pv) LVS.Animator.update(previewRig, "pose", pv.t, LVS.State.state.player.restPose, { pose: pv.clip });      // ⚡ scrubbing the events
+      else if (previewRig) LVS.Animator.update(previewRig, slot, playT, LVS.State.state.player.restPose, LVS.State.state.mocapClips);
       var vid = $("mocap-video");
       if (vid && !vid.paused && vid.duration) {
         var c = $("mc-vid-canvas"); c.getContext("2d").drawImage(vid, 0, 0, c.width, c.height);

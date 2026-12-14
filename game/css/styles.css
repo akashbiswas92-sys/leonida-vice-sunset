@@ -307,6 +307,12 @@
       width: 112px; height: 70px; border-radius: 10px; background: #0c081a;
       border: 1px solid rgba(255,255,255,0.16); display: block;
     }
+    #mc-actions { border: 1px solid rgba(255,64,144,0.45); border-radius: 12px; padding: 7px 8px; background: rgba(255,64,144,0.07); font-size: 11px; color: #e9e2f7; }
+    #mc-actions .mca-row { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 5px; }
+    #mc-actions .mca-chip small { opacity: .7; font-weight: 400; margin-left: 3px; }
+    #mc-actions input { flex: 1; min-width: 120px; padding: 6px 8px; border-radius: 9px; border: 1px solid rgba(255,255,255,.2); background: #1c1430; color: #fff; font: 12px system-ui; }
+    #mc-actions .mca-sel { margin-top: 6px; padding: 6px; border-radius: 10px; background: rgba(255,255,255,.06); }
+    #mc-actions .mca-go { background: linear-gradient(90deg, #ff4090, #ff8838); border: none; color: #fff; }
     .mc-act { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 7px; }
     .btn-cap { padding: 10px 6px; border-radius: 11px; border: none; background: linear-gradient(90deg, #ff4090, #ff8838); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }
     .btn-pos { padding: 10px 6px; border-radius: 11px; border: none; background: linear-gradient(90deg, #2b75ff, #38c9ff); color: #fff; font-size: 11px; font-weight: 800; cursor: pointer; }

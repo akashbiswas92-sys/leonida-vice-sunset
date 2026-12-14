@@ -48,8 +48,10 @@ LVS.ActionStudio = (function () {
   };
   var EV = {
     pin: { icon: "📌", label: "Pin to palm" }, drop: { icon: "🫳", label: "Drop" }, grab: { icon: "✊", label: "Grab" },
-    release: { icon: "👐", label: "Let go" }, react: { icon: "🎭", label: "Their reaction" }, hit: { icon: "💥", label: "Hit" }
+    release: { icon: "👐", label: "Let go" }, react: { icon: "🎭", label: "Their reaction" }, hit: { icon: "💥", label: "Hit" },
+    say: { icon: "💬", label: "Say something" }
   };
+  var STARTS = { menu: "From 🎬 Actions only", button: "A button on screen", auto: "By itself when I come within reach" };
   // built-in reactions, in the animator's channels (js/08-animator.js)
   var REACT = {
     flinch: [[{}, { spineX: -0.25, headPitch: -0.2, uArmLX: -1.2, uArmRX: -1.2, fArmLX: -2.0, fArmRX: -2.0, hipsY: -0.03 }, { spineX: -0.2, headPitch: -0.15, uArmLX: -1.1, uArmRX: -1.1, fArmLX: -1.9, fArmRX: -1.9 }, {}], 1.1],
@@ -72,12 +74,13 @@ LVS.ActionStudio = (function () {
   function all() { try { return JSON.parse(localStorage.getItem(KEY) || "[]") || []; } catch (e) { return []; } }
   function saveAll(l) { try { localStorage.setItem(KEY, JSON.stringify(l)); } catch (e) { toast("Couldn't save: storage full"); } defineReactions(); }
   function get(id) { return all().filter(function (a) { return a.id === id; })[0] || null; }
-  function put(a) { var l = all(), i = l.findIndex(function (q) { return q.id === a.id; }); if (i >= 0) l[i] = a; else l.push(a); saveAll(l); }
+  function put(a) { var l = all(), i = l.findIndex(function (q) { return q.id === a.id; }); if (i >= 0) l[i] = a; else l.push(a); saveAll(l); hudDirty = true; }
   // every action can also be someone's reaction
   function defineReactions() {
     var G = LVS.Gestures; if (!G || !G.define) return;
     Object.keys(REACT).forEach(function (k) { G.define("r_" + k, REACT[k][0], REACT[k][1]); });
     all().forEach(function (a) { if (a.clip && a.clip.frames) G.define("act_" + a.id, a.clip.frames, a.clip.duration, true); });
+    hudDirty = true;
   }
 
   /* ---------------- bodies: palms and parts ---------------- */
@@ -142,7 +145,8 @@ LVS.ActionStudio = (function () {
   var grip = null;           // { R, part, hand, local (Vector3 in the palm bone's frame), react }
   var slides = [];           // { R, vx, vz, t }
   function start(id) {
-    var a = typeof id === "object" ? id : get(id); if (!a || !a.clip) return false;
+    var a = typeof id === "object" ? id : get(id); if (!a) return false;
+    if (!a.clip || !a.clip.frames) { toast("“" + a.name + "” has no animation yet: capture it in 🎬 MoCap"); return false; }
     var p = st.player; if (!p.rig || p.rig.isProcedural || p.inVehicle) { toast("Play a rigged character on foot first"); return false; }
     var tgt = null;
     if (a.target === "person") {
@@ -185,6 +189,11 @@ LVS.ActionStudio = (function () {
     } else if (ev.type === "react") {
       var R = T || (grip && grip.R); if (!R) return;
       react(R, ev.clip || "r_flinch");
+    } else if (ev.type === "say") {
+      var line = String(ev.text || "").slice(0, 120); if (!line) return;
+      var R3 = T || (grip && grip.R);
+      if (ev.who === "them" && R3) { if (LVS.Talk && LVS.Talk.shout) LVS.Talk.shout(R3, line); else toast(R3.first + ": " + line); }
+      else toast("🗨 " + line, 2400);
     } else if (ev.type === "hit") {
       var R2 = T || (grip && grip.R); if (!R2 || !adult(R2)) return;
       if (LVS.Fight && LVS.Fight._hitResident && ev.damage > 0) { try { LVS.Fight._hitResident(R2, ev.damage, p.x, p.z); } catch (e) {} }
@@ -301,7 +310,7 @@ LVS.ActionStudio = (function () {
     }
     // the scrubbed preview pose
     if (preview && !open) preview = null;
-    syncBtn();
+    syncBtn(); syncHud(); autoStart(dt);
   }
   var loaded = false;
 
@@ -321,8 +330,9 @@ LVS.ActionStudio = (function () {
   var BTN = "margin:2px;padding:5px 8px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(60,56,84,0.9);color:#fff;font:600 12px system-ui;cursor:pointer;";
   var ON = "background:rgba(224,69,123,0.85);", GO = "background:rgba(39,120,90,0.95);";
   function css() {
-    var narrow = window.innerWidth < 700;
-    return (narrow ? "position:fixed;left:6px;right:6px;top:6px;max-height:46vh;" : "position:fixed;left:8px;top:8px;bottom:8px;width:350px;") +
+    var narrow = window.innerWidth < 700, mc = st && st.appMode === "mocap";
+    // in MoCap the sheet sits over the controls, so the dancer on the stage stays in view
+    return (narrow ? (mc ? "position:fixed;left:6px;right:6px;bottom:6px;max-height:50vh;" : "position:fixed;left:6px;right:6px;top:6px;max-height:46vh;") : "position:fixed;left:8px;top:8px;bottom:8px;width:350px;") +
       "z-index:4006;overflow:auto;padding:10px 12px 14px;border-radius:16px;background:rgba(18,16,28,0.96);border:1px solid rgba(255,255,255,0.18);color:#fff;font:13px system-ui;box-shadow:0 8px 24px rgba(0,0,0,0.5);-webkit-overflow-scrolling:touch;";
   }
   function sel(f, v, opts, id) { return '<select data-f="' + f + '"' + (id ? ' data-ev="' + id + '"' : "") + ' style="padding:3px;border-radius:6px;max-width:100%">' + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(v) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select>"; }
@@ -341,7 +351,7 @@ LVS.ActionStudio = (function () {
       var L = all();
       h += '<div style="opacity:.75;font-size:11px;margin-bottom:6px">Make an animation do things: pin objects to a palm and drop them, grab a person (all of them or one part), and set how they react.</div>';
       h += "<b>Your actions</b>" + (L.length ? L.map(function (a) {
-        return '<div style="margin:4px 0;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.06)"><b>' + esc(a.name) + '</b> <span style="opacity:.6;font-size:11px">' + a.clip.duration.toFixed(1) + "s · " + ({ none: "alone", object: "on an object", person: "on a person" }[a.target || "none"]) + " · " + (a.events || []).length + " events</span><div>" +
+        return '<div style="margin:4px 0;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.06)"><b>' + esc(a.name) + '</b> <span style="opacity:.6;font-size:11px">' + (a.clip ? a.clip.duration.toFixed(1) + "s" : "⚠ no animation yet") + " · " + ({ none: "alone", object: "on an object", person: "on a person" }[a.target || "none"]) + " · " + (a.events || []).length + " events</span><div>" +
           '<button data-run="' + a.id + '" style="' + BTN + GO + '">▶ Do it</button><button data-edit="' + a.id + '" style="' + BTN + '">✏ Edit</button><button data-del="' + a.id + '" style="' + BTN + '">🗑</button></div></div>';
       }).join("") : '<div style="opacity:.6;font-size:12px">None yet.</div>');
       var mc = st.mocapClips || {}, caps = Object.keys(mc).filter(function (k) { return mc[k] && mc[k].frames; });
@@ -350,11 +360,17 @@ LVS.ActionStudio = (function () {
       h += '<div style="margin-top:8px"><b>📦 Objects</b> <span style="opacity:.6;font-size:11px">put one in front of you</span><div>' + Object.keys(OBJ).map(function (k) { return '<button data-spawn="' + k + '" style="' + BTN + '">' + OBJ[k].label + "</button>"; }).join("") +
         '<button data-a="clearobj" style="' + BTN + '">🧹 Clear nearby</button></div></div>';
       if (held.length || grip) h += '<div style="margin-top:8px">' + held.map(function (q) { return "Holding: " + OBJ[q.o.kind].label + " (" + (q.hand === "R" ? "right" : "left") + " hand) "; }).join("<br>") + (grip ? "<br>Holding " + esc(grip.R.name) + " by the " + PARTS[grip.part].label.toLowerCase() : "") + ' <button data-a="letgo" style="' + BTN + '">✋ Let go / drop</button></div>';
+    } else if (cur && !cur.clip) {
+      h += '<input data-f="name" value="' + esc(cur.name) + '" style="width:100%;padding:6px;border-radius:8px;border:0;margin-bottom:6px">' +
+        '<div style="font-size:12px;opacity:.85">This action has no animation yet. Capture one in 🎬 MoCap (pick “' + esc(cur.name) + '” there, then 🎬 Capture Motion), or use a built-in move:</div>' +
+        '<div style="margin-top:4px">' + sel("usemove", "", [["", "— a built-in move —"]].concat(builtins())) + "</div>";
     } else if (cur) {
       var a = cur, D = a.clip.duration;
       h += '<input data-f="name" value="' + esc(a.name) + '" style="width:100%;padding:6px;border-radius:8px;border:0;margin-bottom:4px">' +
         '<div style="font-size:12px">Works on ' + ["none", "object", "person"].map(function (k) { return '<button data-target="' + k + '" style="' + BTN + ((a.target || "none") === k ? ON : "") + '">' + { none: "Nothing", object: "An object", person: "A person" }[k] + "</button>"; }).join("") + "</div>" +
         rng("reach", a.reach || 1.6, 0.6, 4, 0.1, null, "Reach (m)") + rng("speed", a.speed || 1, 0.3, 2.5, 0.05, null, "Speed ×") +
+        '<div style="font-size:12px;margin-top:3px">Starts ' + sel("start", a.start || "menu", Object.keys(STARTS).map(function (k) { return [k, STARTS[k]]; })) + "</div>" +
+        ((a.start === "auto" && (a.target || "none") === "none") ? '<div style="font-size:11px;opacity:.6">“By itself” needs Works on: an object or a person.</div>' : "") +
         '<div style="margin-top:6px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.06)"><b>Timeline</b> <span id="as-t">' + scrub.toFixed(2) + " / " + D.toFixed(2) + ' s</span><input type="range" data-f="scrub" min="0" max="' + D + '" step="0.01" value="' + scrub + '" style="width:100%">' +
         '<button data-a="prev" style="' + BTN + '">' + (preview && preview.play ? "⏸ Pause" : "▶ Preview on me") + '</button><button data-a="try" style="' + BTN + GO + '">🎯 Try it for real</button></div>';
       h += '<div style="margin-top:6px"><b>Events</b>' + ((a.events || []).length ? "" : ' <span style="opacity:.6;font-size:12px">none yet — scrub to a moment and add one</span>');
@@ -368,6 +384,7 @@ LVS.ActionStudio = (function () {
         if (ev.type === "release") h += rng("push", ev.push || 0, 0, 8, 0.1, ev.id, "Push (m/s)") + '<label style="font-size:12px"><input type="checkbox" data-f="fall" data-ev="' + ev.id + '"' + (ev.fall ? " checked" : "") + "> They fall down</label>";
         if (ev.type === "react") h += sel("clip", ev.clip, reactOptions(), ev.id);
         if (ev.type === "hit") h += rng("damage", ev.damage || 0, 0, 50, 1, ev.id, "Damage") + rng("knock", ev.knock || 0, 0, 4, 0.1, ev.id, "Knock back");
+        if (ev.type === "say") h += sel("who", ev.who || "me", [["me", "I say"]].concat(a.target === "person" ? [["them", "They say"]] : []), ev.id) + ' <input data-f="text" data-ev="' + ev.id + '" value="' + esc(ev.text || "") + '" placeholder="what is said" style="width:60%;padding:4px;border-radius:6px;border:0">';
         h += "</div>";
       });
       h += '</div><div style="margin-top:4px"><b>Add at ' + scrub.toFixed(2) + 's</b><div>' + Object.keys(EV).filter(function (k) { return a.target === "person" || !/grab|release|react|hit/.test(k); }).map(function (k) { return '<button data-add="' + k + '" style="' + BTN + '">' + EV[k].icon + " " + EV[k].label + "</button>"; }).join("") + "</div>" +
@@ -376,7 +393,7 @@ LVS.ActionStudio = (function () {
     panel.innerHTML = h;
   }
   function evById(id) { return (cur.events || []).filter(function (e) { return e.id === id; })[0]; }
-  function commit() { if (cur) put(cur); }
+  function commit() { if (cur) { put(cur); if (onChange) try { onChange(); } catch (e) {} } }
   function newAction(clip, name) {
     var c = JSON.parse(JSON.stringify(clip)); c.loop = false; c.speed = 1;
     cur = { id: uid(), name: name || "My action", clip: c, target: "none", reach: 1.6, speed: 1, events: [] };
@@ -386,7 +403,7 @@ LVS.ActionStudio = (function () {
     var t = e.target.closest("button"); if (!t) return;
     var d = t.dataset, a = d.a;
     if (a === "close") { toggle(false); return; }
-    if (a === "back") { commit(); view = "list"; cur = null; preview = null; render(); return; }
+    if (a === "back") { commit(); view = "list"; cur = null; preview = null; render(); if (onChange) onChange(); return; }
     if (d.run) { toggle(false); start(d.run); return; }
     if (d.edit) { cur = get(d.edit); view = "edit"; scrub = 0; render(); return; }
     if (d.del) { if (confirm("Delete this action?")) { saveAll(all().filter(function (q) { return q.id !== d.del; })); render(); } return; }
@@ -397,7 +414,14 @@ LVS.ActionStudio = (function () {
     if (!cur) return;
     if (d.target) { cur.target = d.target; commit(); render(); return; }
     if (a === "prev") { if (preview && preview.play) preview.play = false; else preview = { clip: cur.clip, t: scrub, play: true }; render(); return; }
-    if (a === "try") { commit(); toggle(false); start(cur.id); return; }
+    if (a === "try") {
+      commit(); toggle(false); var id = cur.id;
+      if (st.appMode === "mocap") {                         // back to the city first
+        var cl = document.getElementById("mc-close"); if (cl) cl.click();
+        setTimeout(function () { if (st.appMode === "game") start(id); else toast("Start the game to try it"); }, 150);
+      } else start(id);
+      return;
+    }
     if (d.add) {
       var ev = { id: uid(), type: d.add, t: +scrub.toFixed(2) };
       if (d.add === "pin") { ev.hand = "R"; ev.obj = "near"; }
@@ -406,6 +430,7 @@ LVS.ActionStudio = (function () {
       if (d.add === "release") { ev.push = 1.5; ev.fall = false; }
       if (d.add === "react") ev.clip = "r_flinch";
       if (d.add === "hit") { ev.damage = 10; ev.knock = 1; }
+      if (d.add === "say") { ev.who = "me"; ev.text = ""; }
       (cur.events = cur.events || []).push(ev); commit(); render(); return;
     }
     if (d.delev) { cur.events = cur.events.filter(function (q) { return q.id !== d.delev; }); commit(); render(); return; }
@@ -414,11 +439,12 @@ LVS.ActionStudio = (function () {
   }
   function onInput(e) {
     var t = e.target, f = t.dataset.f; if (!f) return;
-    if (f === "newmove") { if (!t.value) return; var g = LVS.Gestures && LVS.Gestures._LIB && LVS.Gestures._LIB[t.value]; if (g) newAction({ frames: g.frames, duration: g.dur, loop: false }, t.value.replace(/_/g, " ")); return; }
+    if (f === "newmove") { if (!t.value) return; var g = moveClip(t.value); if (g) newAction(g, t.value.replace(/_/g, " ")); return; }
+    if (f === "usemove") { if (!t.value || !cur) return; var g1 = moveClip(t.value); if (g1) { cur.clip = g1; commit(); scrub = 0; render(); } return; }
     if (!cur) return;
     var v = t.type === "checkbox" ? t.checked : t.type === "range" ? +t.value : t.value;
     if (f === "scrub") { scrub = v; preview = { clip: cur.clip, t: scrub, play: false }; var lb = panel.querySelector("#as-t"); if (lb) lb.textContent = scrub.toFixed(2) + " / " + cur.clip.duration.toFixed(2) + " s"; if (e.type === "change") render(); return; }
-    if (t.dataset.ev) { var ev = evById(t.dataset.ev); if (!ev) return; ev[f] = v; if (f === "part" && e.type === "change") highlight(v); }
+    if (t.dataset.ev) { var ev = evById(t.dataset.ev); if (!ev) return; ev[f] = v; if (f === "part" && e.type === "change") highlight(v); if (f === "text") { commit(); return; } }
     else cur[f] = v;
     commit();
     if (t.type === "range") { var b = t.parentNode.querySelector("b"); if (b) b.textContent = (+v).toFixed(+t.step < 0.1 ? 2 : 1); if (e.type === "change" && f === "t") render(); }
@@ -433,12 +459,66 @@ LVS.ActionStudio = (function () {
       document.body.appendChild(panel);
     }
     if (panel) { panel.style.cssText = css(); panel.style.display = open ? "block" : "none"; }
-    if (open) { defineReactions(); render(); } else { if (cur) commit(); preview = null; }
+    if (open) { defineReactions(); render(); } else { if (cur) commit(); preview = null; if (onChange) onChange(); }
+  }
+  function builtins() { return (LVS.Gestures && LVS.Gestures.names ? LVS.Gestures.names() : []).filter(function (n) { return !/^(r_|act_)/.test(n) && n !== "kiss"; }).map(function (n) { return [n, n.replace(/_/g, " ")]; }); }
+  function moveClip(name) { var g = LVS.Gestures && LVS.Gestures._LIB && LVS.Gestures._LIB[name]; return g ? { frames: JSON.parse(JSON.stringify(g.frames)), duration: g.dur, loop: false, speed: 1 } : null; }
+
+  /* ---------------- for 🎬 MoCap: many named actions, each with its own capture ---------------- */
+  var onChange = null;
+  function create(name) {
+    var a = { id: uid(), name: String(name || "").trim().slice(0, 40) || "Action " + (all().length + 1), clip: null, target: "none", reach: 1.6, speed: 1, start: "menu", events: [] };
+    put(a); return a;
+  }
+  function setClip(id, clip) {
+    var a = get(id); if (!a || !clip || !clip.frames) return null;
+    var c = JSON.parse(JSON.stringify(clip)); c.loop = false; c.speed = 1;
+    // keep events inside the new length
+    (a.events || []).forEach(function (ev) { ev.t = Math.min(ev.t, c.duration); });
+    a.clip = c; put(a); if (cur && cur.id === id) { cur = a; render(); } return a;
+  }
+  function rename(id, name) { var a = get(id); if (!a) return; a.name = String(name || "").trim().slice(0, 40) || a.name; put(a); if (cur && cur.id === id) cur.name = a.name; }
+  function remove(id) { saveAll(all().filter(function (q) { return q.id !== id; })); if (cur && cur.id === id) { cur = null; view = "list"; render(); } }
+  function edit(id) { var a = get(id); if (!a) return; toggle(true); cur = a; view = "edit"; scrub = 0; preview = a.clip ? { clip: a.clip, t: 0, play: false } : null; render(); }
+  function previewPose() { return open && preview && cur && cur.clip ? { clip: cur.clip, t: preview.t } : null; }
+  function reflow() { if (panel) { var d = panel.style.display; panel.style.cssText = css(); panel.style.display = d; } }
+
+  /* ---------------- how actions start: buttons on screen, or by themselves ---------------- */
+  var hud = null, hudDirty = true, autoCd = {};
+  function syncHud() {
+    var show = st.appMode === "game" && !open;
+    if (hudDirty) {
+      hudDirty = false;
+      var L = all().filter(function (a) { return a.start === "button" && a.clip; });
+      if (!L.length) { if (hud) hud.innerHTML = ""; }
+      else {
+        if (!hud) {
+          hud = document.createElement("div"); hud.id = "action-hud";
+          hud.style.cssText = "position:fixed;left:10px;top:38%;z-index:2001;display:flex;flex-direction:column;gap:6px;";
+          hud.addEventListener("pointerdown", function (e) { var b = e.target.closest("button"); if (!b) return; e.preventDefault(); e.stopPropagation(); start(b.dataset.id); });
+          document.body.appendChild(hud);
+        }
+        hud.innerHTML = L.map(function (a) { return '<button type="button" data-id="' + a.id + '" style="max-width:120px;padding:7px 10px;border-radius:16px;border:1px solid rgba(255,255,255,.3);background:rgba(27,30,39,.85);color:#fff;font:600 12px system-ui;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap">🤝 ' + esc(a.name) + "</button>"; }).join("");
+      }
+    }
+    if (hud) hud.style.display = show ? "flex" : "none";
+  }
+  var autoT = 0;
+  function autoStart(dt) {
+    if ((autoT -= dt) > 0) return; autoT = 0.4;
+    var p = st.player; if (run || preview || open || st.appMode !== "game" || !p.rig || p.rig.isProcedural || p.inVehicle) return;
+    all().forEach(function (a) {
+      if (run || a.start !== "auto" || !a.clip) return;
+      var tgt = a.target === "person" ? nearestPerson(a.reach || 1.6) : a.target === "object" ? nearestObj("near", a.reach || 1.6) : null;
+      if (!tgt) return;
+      var k = a.id + ":" + (tgt.id || ""); if (autoCd[k] && st.elapsed - autoCd[k] < 8) return;   // not again on the same one straight away
+      autoCd[k] = st.elapsed; start(a.id);
+    });
   }
   // MoCap's 🤝 Action slot → straight into the editor with the capture
   function fromCapture(clip) { toggle(true); if (clip && clip.frames) newAction(clip, "Captured action"); }
   // the preview plays on while ▶ is on
-  function tick(dt) { if (preview && preview.play && cur) { preview.t += dt * (cur.speed || 1); if (preview.t > cur.clip.duration) preview.t = 0; scrub = preview.t; var lb = panel && panel.querySelector("#as-t"); if (lb) lb.textContent = scrub.toFixed(2) + " / " + cur.clip.duration.toFixed(2) + " s"; } }
+  function tick(dt) { if (preview && preview.play && cur && cur.clip) { preview.t += dt * (cur.speed || 1); if (preview.t > cur.clip.duration) preview.t = 0; scrub = preview.t; var lb = panel && panel.querySelector("#as-t"); if (lb) lb.textContent = scrub.toFixed(2) + " / " + cur.clip.duration.toFixed(2) + " s"; } }
 
   /* ---------------- the ✋ button while you hold something ---------------- */
   var btn = null;
@@ -457,7 +537,8 @@ LVS.ActionStudio = (function () {
   function init(state) { st = state; }
   return {
     init: init, update: function (dt) { tick(dt); update(dt); }, toggle: toggle, isOpen: function () { return open; }, start: start, stop: stop, playerAnim: playerAnim,
-    list: all, get: get, fromCapture: fromCapture, linked: linked, holding: holding, letGoAll: letGoAll, running: function () { return run; },
+    list: all, get: get, fromCapture: fromCapture, create: create, setClip: setClip, rename: rename, remove: remove, edit: edit, previewPose: previewPose, previewTick: function (dt) { tick(dt); syncBtn(); syncHud(); }, reflow: reflow,
+    onChange: function (fn) { onChange = fn; }, STARTS: STARTS, linked: linked, holding: holding, letGoAll: letGoAll, running: function () { return run; },
     PARTS: PARTS, OBJ: OBJ, _held: function () { return held; }, _grip: function () { return grip; }, _objs: function () { return objs; }, _spawn: spawn
   };
 })();

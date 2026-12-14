@@ -12,7 +12,7 @@ LVS.Actions = (function () {
     if (!p || !p.rig || p.rig.isProcedural || p.inVehicle) return [];
     var L = LVS.NativeAnim && LVS.NativeAnim.extras ? LVS.NativeAnim.extras(p.rig).slice() : [];
     // 🤝 your own actions (js/06n-actionstudio.js) come first
-    var mine = LVS.ActionStudio ? LVS.ActionStudio.list().map(function (a) { return { name: "act:" + a.id, label: "🤝 " + a.name, duration: a.clip.duration / (a.speed || 1), custom: true }; }) : [];
+    var mine = LVS.ActionStudio ? LVS.ActionStudio.list().filter(function (a) { return a.clip && a.clip.frames; }).map(function (a) { return { name: "act:" + a.id, label: "🤝 " + a.name, duration: a.clip.duration / (a.speed || 1), custom: true }; }) : [];
     return mine.concat(L);
   }
   function pretty(n) { return String(n).replace(/^.*\|/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim(); }
