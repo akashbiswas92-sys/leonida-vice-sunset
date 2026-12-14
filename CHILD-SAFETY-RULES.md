@@ -54,7 +54,7 @@ relative to `game/`.
 | `js/06k-brain.js:608-615` | `setFeel`: attraction is forced to 0 unless `mayLove`, whatever the model returned. |
 | `js/06k-brain.js:616-624` | `canKiss`: the first check is `mayLove`, so a kiss can never involve a child or family. Both people must feel it. |
 | `js/06k-brain.js:634` | "kiss" is offered to the model as a move only when `mayLove` allows it. |
-| `js/06m-gestures.js:150` | A kiss can't be played alone or learned as a new move. |
+| `js/06m-gestures.js:151` | A kiss can't be played alone or learned as a new move. |
 | `js/06m-gestures.js:163` | With a child outside their own family, only a high five or a handshake is allowed. |
 | `js/06m-gestures.js:164` | Kiss-type moves need `Brain.canKiss`. |
 
