@@ -10,12 +10,16 @@ LVS.Actions = (function () {
   function list() {
     var p = st && st.player;
     if (!p || !p.rig || p.rig.isProcedural || p.inVehicle) return [];
-    return LVS.NativeAnim && LVS.NativeAnim.extras ? LVS.NativeAnim.extras(p.rig) : [];
+    var L = LVS.NativeAnim && LVS.NativeAnim.extras ? LVS.NativeAnim.extras(p.rig).slice() : [];
+    // 🤝 your own actions (js/06n-actionstudio.js) come first
+    var mine = LVS.ActionStudio ? LVS.ActionStudio.list().map(function (a) { return { name: "act:" + a.id, label: "🤝 " + a.name, duration: a.clip.duration / (a.speed || 1), custom: true }; }) : [];
+    return mine.concat(L);
   }
   function pretty(n) { return String(n).replace(/^.*\|/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim(); }
   function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
 
   function play(name) {
+    if (/^act:/.test(name)) { playing = null; if (menu) menu.style.display = "none"; sync(); LVS.ActionStudio.start(name.slice(4)); return; }
     if (playing === name) { stop(); return; }
     playing = name; t0 = st.elapsed;
     if (menu) menu.style.display = "none";
@@ -25,7 +29,10 @@ LVS.Actions = (function () {
   function stop() { playing = null; sync(); }
   function toggleMenu() {
     var L = list();
-    if (!L.length) { if (window.showToast) window.showToast("This character has no extra actions", 1600); return; }
+    if (!L.length) {
+      if (LVS.ActionStudio && st.player.rig && !st.player.rig.isProcedural) { LVS.ActionStudio.toggle(true); if (window.showToast) window.showToast("No actions yet — make one here", 1800); return; }
+      if (window.showToast) window.showToast("This character has no extra actions", 1600); return;
+    }
     if (!menu) {
       menu = document.createElement("div"); menu.id = "actions-menu";
       menu.style.cssText = "position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 230px);z-index:2003;width:min(230px,70vw);max-height:46vh;overflow:auto;" +
@@ -38,6 +45,7 @@ LVS.Actions = (function () {
       }, true);
       menu.addEventListener("click", function (e) {
         if (e.target.closest("[data-x]")) { menu.style.display = "none"; return; }
+        if (e.target.closest("[data-studio-open]")) { menu.style.display = "none"; LVS.ActionStudio.toggle(true); return; }
         var b = e.target.closest("[data-a]"); if (!b) return;
         if (b.dataset.a === "") stop(); else play(b.dataset.a);
         menu.style.display = "none";
@@ -48,9 +56,9 @@ LVS.Actions = (function () {
       '<button type="button" data-x="1" aria-label="Close" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:12px;width:28px;height:28px;font-size:14px;cursor:pointer">✕</button></div>' + L.map(function (c) {
       var on = c.name === playing;
       return '<button type="button" data-a="' + esc(c.name) + '" style="display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 10px;border-radius:10px;cursor:pointer;color:#fff;font:600 13px system-ui;' +
-        'border:1px solid ' + (on ? '#5ce1ff' : 'rgba(255,255,255,.15)') + ';background:' + (on ? 'rgba(34,180,220,.3)' : 'rgba(40,36,58,.9)') + '">' + (on ? "■ " : "▶ ") + esc(pretty(c.name)) +
+        'border:1px solid ' + (on ? '#5ce1ff' : 'rgba(255,255,255,.15)') + ';background:' + (on ? 'rgba(34,180,220,.3)' : 'rgba(40,36,58,.9)') + '">' + (on ? "■ " : "▶ ") + esc(c.label || pretty(c.name)) +
         ' <span style="opacity:.55;font-weight:400;font-size:11px">' + c.duration.toFixed(1) + 's</span></button>';
-    }).join("") + (playing ? '<button type="button" data-a="" style="display:block;width:100%;padding:7px;border-radius:10px;border:none;background:#444;color:#fff;font:600 12px system-ui;cursor:pointer">Stop</button>' : '');
+    }).join("") + (LVS.ActionStudio ? '<button type="button" data-studio-open="1" style="display:block;width:100%;margin:0 0 4px;padding:7px;border-radius:10px;border:1px dashed rgba(255,255,255,.3);background:transparent;color:#fff;font:600 12px system-ui;cursor:pointer">＋ Make an action (🤝 Action Studio)</button>' : "") + (playing ? '<button type="button" data-a="" style="display:block;width:100%;padding:7px;border-radius:10px;border:none;background:#444;color:#fff;font:600 12px system-ui;cursor:pointer">Stop</button>' : '');
     place();
     menu.style.display = "block";
   }
@@ -64,7 +72,8 @@ LVS.Actions = (function () {
   function sync() {
     if (!btn) return;
     var L = list(), key = L.map(function (c) { return c.name; }).join("|");
-    btn.style.display = L.length ? "" : "none";
+    var p = st.player, canMake = !!(LVS.ActionStudio && p && p.rig && !p.rig.isProcedural && !p.inVehicle);
+    btn.style.display = L.length || canMake ? "" : "none";
     btn.classList.toggle("on", !!playing);
     if (key !== lastKey) { lastKey = key; if (playing && key.split("|").indexOf(playing) < 0) playing = null; if (menu) menu.style.display = "none"; }
   }

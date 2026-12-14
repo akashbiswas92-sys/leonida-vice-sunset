@@ -554,10 +554,13 @@ LVS.IslandLife = (function () {
     if (LVS.Settlements && LVS.Settlements.reserve) RES = LVS.Settlements.reserve(api);
     makeTextures(); makeMaterials(); makeProtos();
     var lists = scatter(), n = buildChunks(lists);
+    // trunks are solid (the collision setup, js/03j-collide.js, can make trees passable)
+    var TR = { tree: 0.32, palm: 0.22, pine: 0.26 }, nt = 0;
+    Object.keys(TR).forEach(function (k) { (lists[k] || []).forEach(function (it) { LVS.Physics.addCircle(it.x, it.z, TR[k] * Math.max(0.6, it.s), "tree"); nt++; }); });
     groundDetail();
     if (LVS.WorldMap.worldChanged) LVS.WorldMap.worldChanged();
     if (LVS.Settlements && LVS.Settlements.build) LVS.Settlements.build(api);
-    if (window.console) console.log("LOG IslandLife: pressed " + moved + " points, " + SPIRES.length + " towers, " + n + " plants in " + chunks.length + " chunks, " + Math.round(performance.now() - t0) + " ms");
+    if (window.console) console.log("LOG IslandLife: pressed " + moved + " points, " + SPIRES.length + " towers, " + n + " plants in " + chunks.length + " chunks, " + nt + " trunks, " + Math.round(performance.now() - t0) + " ms");
   }
   var acc = 0, last = { x: 1e9, z: 1e9 };
   function update(dt) {

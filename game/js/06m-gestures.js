@@ -93,7 +93,12 @@ LVS.Gestures = (function () {
   function saveLearned() { try { localStorage.setItem("lvs-gestures-learned", JSON.stringify(learned)); } catch (e) {} }
   function norm(name) { return String(name || "").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "").slice(0, 24); }
   function has(name) { return !!LIB[norm(name)] || !!PAIRS[norm(name)]; }
-  function names() { return Object.keys(LIB).filter(function (k) { return k !== "stagger" && k !== "kiss"; }); }
+  function names() { return Object.keys(LIB).filter(function (k) { return k !== "stagger" && k !== "kiss" && !/^(r_|act_)/.test(k); }); }
+  // reactions and your own actions (js/06n-actionstudio.js): r_* and act_* moves, not offered to the AI
+  function define(name, frames, dur, raw) {
+    var k = norm(name); if (!k || !frames || !frames.length) return;
+    LIB[k] = raw ? { frames: frames, dur: Math.max(0.2, dur || 1), loop: false } : seq(frames, Math.max(0.2, dur || 1));
+  }
   function clean(o) {
     var fr = (o && o.frames || []).slice(0, 8).map(function (f) {
       var g = {};
@@ -228,6 +233,6 @@ LVS.Gestures = (function () {
   }
 
   function init(state) { if (st) return; st = state; loadLearned(); }
-  return { init: init, play: play, interact: interact, learn: learn, forget: forget, has: has, names: names, step: step, frame: frame, end: end,
+  return { init: init, define: define, play: play, interact: interact, learn: learn, forget: forget, has: has, names: names, step: step, frame: frame, end: end,
     forLine: forLine, PAIRS: PAIRS, BUILTIN: BUILTIN, learned: function () { return Object.keys(learned); }, norm: norm, _LIB: LIB };
 })();

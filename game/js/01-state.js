@@ -14,7 +14,7 @@ LVS.State = (function () {
       inVehicle: null, root: null, rig: null, customSrc: null,
       joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false
     },
-    mocapClips: { walk: null, sprint: null, idle: null, jump: null, emote: null },
+    mocapClips: { walk: null, sprint: null, idle: null, jump: null, emote: null, action: null },
     rings: [], cars: [], peds: [], police: [], heli: null
   };
 

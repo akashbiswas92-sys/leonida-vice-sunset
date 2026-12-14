@@ -642,7 +642,7 @@ LVS.World = (function () {
       g.position.set(10.2, 0.17, pz);
       g.rotation.y = pz * 0.37;
       scene.add(g);
-      PH.addCircle(10.2, pz, 0.3);
+      PH.addCircle(10.2, pz, 0.3, "tree");
       palms.push({ crown: crown, phase: pz * 0.31 });
 
       // leafy rain tree on the city side (offset half a step)
@@ -664,7 +664,7 @@ LVS.World = (function () {
         tg.position.set(-10.0, 0.17, lz);
         scene.add(tg);
         refs.cityTrees.push(tg);
-        PH.addCircle(-10.0, lz, 0.35);
+        PH.addCircle(-10.0, lz, 0.35, "tree");
       }
     }
 

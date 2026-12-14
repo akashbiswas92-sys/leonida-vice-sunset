@@ -14,6 +14,15 @@ LVS.MoCapStudio = (function () {
     return { frames: frames, duration: 1.2, loop: true, speed: 1.0 };
   }
 
+  // captures are kept on this device, so a reload doesn't lose them
+  function keep() {
+    try {
+      var c = LVS.State.state.mocapClips, o = {};
+      Object.keys(c).forEach(function (k) { if (c[k] && c[k].frames) o[k] = c[k]; });
+      localStorage.setItem("lvs-mocap-clips", JSON.stringify(o));
+    } catch (e) { if (window.showToast) window.showToast("Couldn't keep the capture: storage full"); }
+  }
+
   function create() {
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x160c2e);
@@ -393,10 +402,12 @@ LVS.MoCapStudio = (function () {
           if (!singlePose && i % 4 === 0) window.showToast("Capturing motion… " + Math.round((i + 1) / steps * 100) + "%");
         }
         if (!found) { window.showToast("No human pose detected in video."); return; }
+        var wasLoop = loop; if (slot === "action") loop = false;            // an action plays once, start to end
         var clip = retargetLandmarks(samples);
-        LVS.State.state.mocapClips[slot] = clip;
+        loop = wasLoop;
+        LVS.State.state.mocapClips[slot] = clip; keep();
         playT = 0;
-        window.showToast("Captured " + clip.frames.length + " frames (" + clip.duration.toFixed(1) + "s loop) to " + slot.toUpperCase() + "!");
+        window.showToast("Captured " + clip.frames.length + " frames (" + clip.duration.toFixed(1) + "s" + (clip.loop ? " loop" : "") + ") to " + slot.toUpperCase() + (slot === "action" ? " — ✔ APPLY to give it events" : "!"));
       } catch (err) { window.showToast("MoCap AI error: " + (err.message || err)); }
     }
 
@@ -436,7 +447,7 @@ LVS.MoCapStudio = (function () {
     });
     document.querySelectorAll("[data-preset]").forEach(function (b) {
       b.addEventListener("click", function () {
-        LVS.State.state.mocapClips[slot] = makePreset(b.dataset.preset);
+        LVS.State.state.mocapClips[slot] = makePreset(b.dataset.preset); keep();
         window.showToast("Applied " + b.textContent + " to " + slot.toUpperCase());
       });
     });
@@ -467,11 +478,17 @@ LVS.MoCapStudio = (function () {
     on("mc-cam-btn", "click", function () { camIdx = (camIdx + 1) % CAM_MODES.length; $("mc-cam-btn").textContent = "🎥 Cam: " + CAM_MODES[camIdx]; });
     on("mc-mirror-btn", "click", function () { mirror = !mirror; $("mc-mirror-btn").className = "tbtn" + (mirror ? " on" : ""); $("mc-mirror-btn").textContent = "🪞 Mirror: " + (mirror ? "ON" : "OFF"); });
     on("mc-loop-btn", "click", function () { loop = !loop; $("mc-loop-btn").className = "tbtn" + (loop ? " on" : ""); $("mc-loop-btn").textContent = "🔁 Loop: " + (loop ? "ON" : "OFF"); });
-    on("mc-spd", "input", function (e) { speed = +e.target.value; $("mc-spd-val").textContent = speed.toFixed(1) + "x"; var c = LVS.State.state.mocapClips[slot]; if (c) c.speed = speed; });
-    on("mc-reset-btn", "click", function () { LVS.State.state.mocapClips[slot] = null; window.showToast("Reset " + slot.toUpperCase() + " clip"); });
+    on("mc-spd", "input", function (e) { speed = +e.target.value; $("mc-spd-val").textContent = speed.toFixed(1) + "x"; var c = LVS.State.state.mocapClips[slot]; if (c) { c.speed = speed; keep(); } });
+    on("mc-reset-btn", "click", function () { LVS.State.state.mocapClips[slot] = null; keep(); window.showToast("Reset " + slot.toUpperCase() + " clip"); });
     on("mc-cap-btn", "click", function () { captureFromVideo(false); });
     on("mc-pose-btn", "click", function () { captureFromVideo(true); });
-    on("mc-apply-btn", "click", function () { LVS.State.setMode(returnMode); window.showToast("MoCap applied!"); });
+    on("mc-apply-btn", "click", function () {
+      keep();
+      LVS.State.setMode(returnMode);
+      var ac = LVS.State.state.mocapClips.action;
+      if (slot === "action" && ac && LVS.ActionStudio) { LVS.ActionStudio.fromCapture(ac); window.showToast("Now give your move its events: pin, drop, grab, reactions"); return; }
+      window.showToast("MoCap applied!");
+    });
     on("mc-close", "click", function () { LVS.State.setMode(returnMode); });
 
     function open(rm) {

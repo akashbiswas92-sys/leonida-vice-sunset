@@ -572,6 +572,54 @@ Placed vehicles are parked scenery (they don't drive), and the generated
 towns, villages and forests can't be removed one by one — build on the
 empty plots or reshape the land instead.
 
+## 🤝 Action Studio (`js/06n-actionstudio.js`)
+
+Make a move do things. 🎛 Studios → 🤝 Action Studio, or in 🎬 MoCap pick the
+**🤝 Action** slot, capture (it's captured as a one-shot, not a loop) and
+press **✔ APPLY**: the editor opens with your capture.
+
+- **Source**: any MoCap capture, or a built-in move.
+- **Works on**: nothing, an object, or a person (the nearest grown-up in
+  front of you, within the reach you set; **never a child**, nor anyone
+  riding, lying down or bathing).
+- **Timeline**: scrub to a moment (▶ Preview on me plays it on your character)
+  and add events there:
+  - 📌 **Pin to palm** (right or left): the nearest object, or a ball, box,
+    bottle, bag, phone, book, stick or brick; it rides on the hand bone, so it
+    turns and swings with your palm.
+  - 🫳 **Drop**: drop it, place it down, or throw it (with a force).
+  - ✊ **Grab**: the whole body (lift and carry) or one part: head, neck, a
+    shoulder, an arm, a hand, the waist, a leg. **✨ Show** highlights that part
+    on the person nearest you. The part follows your palm while you hold them.
+  - 👐 **Let go**: with a push, and a fall if you like.
+  - 🎭 **Their reaction**: flinch, stagger, fall down, struggle, dangle
+    (lifted), any built-in move, or one of your own actions.
+  - 💥 **Hit**: damage and knock-back (it counts as a fight).
+- **🎯 Try it for real**, then play it from the 🎬 Actions menu (G on a
+  keyboard), where your actions come first. What you hold stays in your hand
+  after the move; **✋ Let go** drops it.
+- **📦 Objects**: put a ball, box, bottle, bag, phone, book, stick or brick in
+  front of you; dropped and thrown things fall, bounce and stay where they
+  land (saved on this device).
+- Saved in `lvs-actions`; objects in `lvs-objects`. MoCap captures are now
+  saved too (`lvs-mocap-clips`), so a reload doesn't lose them.
+
+## 🧱 Collisions (`js/03j-collide.js`)
+
+🎛 Studios → 🧱 Collisions. For each kind of thing: **Solid** or passable,
+how much you can **see through** it, and for moving things a **strength**:
+
+- 🏢 Buildings & walls, 🌳 Trees (every island tree, palm and pine now has a
+  solid trunk, about 6 900 of them), 🪑 Props (lamps, posts, benches,
+  fountains).
+- 🚗 Vehicles: nobody walks through a car, auto, bus or police jeep; a moving
+  one shoves people aside, and above walking pace knocks them back. Run
+  someone down in *your* car and it counts against you; a child hit by traffic
+  only cries.
+- 🧍 People: you and the residents and passers-by bump into each other
+  instead of walking through. Strength is how firmly someone standing still
+  holds their ground.
+
 ## Shri Jagannath Mandir (`js/03e-temple.js`)
 
 On the north outskirts, at the end of the temple road, stands the user's

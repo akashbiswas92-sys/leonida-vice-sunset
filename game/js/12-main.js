@@ -173,6 +173,8 @@ LVS.Main = (function () {
     if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false);
     if (LVS.WorldStudio && LVS.WorldStudio.isOpen()) LVS.WorldStudio.toggle(false);
     if (LVS.SoftBody && LVS.SoftBody.isOpen()) LVS.SoftBody.toggle(false);
+    if (LVS.Collide && LVS.Collide.isOpen()) LVS.Collide.toggle(false);
+    if (LVS.ActionStudio && LVS.ActionStudio.isOpen()) LVS.ActionStudio.toggle(false);
   }
   var STUDIOS = [
     { id: "rerig", label: "🦴 Re-Rig", note: "fix bones & weights", need: "custom",
@@ -182,6 +184,9 @@ LVS.Main = (function () {
     { id: "soft", label: "🫧 Soft Body", note: "soft, bouncy, stiff, curvable parts", need: "rig",
       go: function () { var on = LVS.SoftBody.isOpen(); closeSideStudios(); if (!on) LVS.SoftBody.toggle(true); },
       on: function () { return LVS.SoftBody && LVS.SoftBody.isOpen(); } },
+    { id: "actions", label: "🤝 Action Studio", note: "moves that pick up, grab, react", need: "rig",
+      go: function () { var on = LVS.ActionStudio.isOpen(); closeSideStudios(); if (!on) LVS.ActionStudio.toggle(true); },
+      on: function () { return LVS.ActionStudio && LVS.ActionStudio.isOpen(); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
       go: function () { closeSideStudios(); openMoCap("game"); } },
     { id: "fashion", label: "👠 Fashion Studio", note: "clothes, nails, makeup", need: "rig",
@@ -190,6 +195,9 @@ LVS.Main = (function () {
     { id: "world", label: "🏗 World Studio", note: "build: trees, houses, towers, your own models",
       go: function () { var on = LVS.WorldStudio.isOpen(); closeSideStudios(); if (!on) LVS.WorldStudio.toggle(true); },
       on: function () { return LVS.WorldStudio && LVS.WorldStudio.isOpen(); } },
+    { id: "collide", label: "🧱 Collisions", note: "solid, strength, see-through",
+      go: function () { var on = LVS.Collide.isOpen(); closeSideStudios(); if (!on) LVS.Collide.toggle(true); },
+      on: function () { return LVS.Collide && LVS.Collide.isOpen(); } },
     { id: "face", label: "🎭 Face Studio", note: "eyes, mouth, expressions", need: "rig",
       go: function () { if (LVS.FashionStudio && LVS.FashionStudio.isOpen()) LVS.FashionStudio.toggle(false); LVS.FaceStudio.toggle(); },
       on: function () { return LVS.FaceStudio && LVS.FaceStudio.isOpen(); } }
@@ -247,6 +255,8 @@ LVS.Main = (function () {
         renderStudiosMenu();
         var r = studiosBtn.getBoundingClientRect();
         studiosMenu.style.top = Math.round(r.bottom + 6) + "px";
+        studiosMenu.style.maxHeight = Math.max(160, window.innerHeight - r.bottom - 18) + "px";     // scrolls on a short screen
+        studiosMenu.style.overflowY = "auto";
       }
       studiosMenu.style.display = show ? "block" : "none";
     };
@@ -589,11 +599,13 @@ LVS.Main = (function () {
     } else if (p.rig) {
       var fa = LVS.Fight && LVS.Fight.playerAnim(mode);    // punches, guard, block, knocked down
       var moving = mode !== "idle";
-      var ac = !fa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
+      var xa = !fa && LVS.ActionStudio ? LVS.ActionStudio.playerAnim(moving) : null;   // 🤝 your own actions (js/06n-actionstudio.js)
+      var ac = !fa && !xa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
       var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
       if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
       else if (fa && fa.clips) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
       else if (fa) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+      else if (xa) LVS.Animator.update(p.rig, "pose", xa.t, p.restPose, xa.clips);
       else if (ac && LVS.Animator.playNative(p.rig, ac.name, ac.t, p.restPose)) { /* played */ }
       else if (rp && rp.clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, rp.clips);
       else LVS.Animator.update(p.rig, mode, mode === "jump" ? p.airT : st.elapsed, p.restPose, st.mocapClips);
@@ -673,7 +685,10 @@ LVS.Main = (function () {
     if (LVS.IslandLife) LVS.IslandLife.init(st.scene, st); // the islands' trees, towns and villages (js/03g-islandlife.js)
     if (LVS.Settlements) LVS.Settlements.init(st.scene, st); // their buildings and people (js/03h-settlements.js)
     if (LVS.WorldStudio) LVS.WorldStudio.init(st);
-    if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)          // what you build yourself (js/11d-worldstudio.js)
+    if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)
+    if (LVS.Collide) LVS.Collide.init(st);
+    if (LVS.ActionStudio) LVS.ActionStudio.init(st);        // your own actions with objects and people (js/06n-actionstudio.js)
+    try { var mcs = JSON.parse(localStorage.getItem("lvs-mocap-clips") || "{}"); Object.keys(mcs).forEach(function (k) { if (mcs[k] && mcs[k].frames) st.mocapClips[k] = mcs[k]; }); } catch (e) {}   // MoCap captures survive a reload                  // what's solid, how hard it hits, see-through (js/03j-collide.js)          // what you build yourself (js/11d-worldstudio.js)
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
     if (LVS.Autos) LVS.Autos.build(st.scene, st);          // auto-rickshaws with drivers and passengers
@@ -778,6 +793,8 @@ LVS.Main = (function () {
           if (LVS.IslandLife) LVS.IslandLife.update(dt);
           if (LVS.Settlements) LVS.Settlements.update(dt);
           if (LVS.WorldStudio) LVS.WorldStudio.update(dt);
+          if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
+          if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.SoftBody) LVS.SoftBody.update(dt);
           updateCamera();
           LVS.Controls.renderMinimap();

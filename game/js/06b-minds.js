@@ -537,7 +537,7 @@ LVS.Minds = (function () {
   function ensureUi() {
     if (btn) return;
     for (var b = 0; b < 3; b++) {
-      var el = document.createElement("div");
+      var el = document.createElement("div"); el.className = "mind-bubble";       // hidden by CSS whenever a studio is open
       el.style.cssText = "position:fixed;z-index:1500;pointer-events:none;transform:translate(-50%,-100%);" +
         "background:rgba(255,255,255,0.92);color:#1b1e27;border-radius:12px;padding:4px 9px;font:600 11px system-ui;" +
         "box-shadow:0 2px 8px rgba(0,0,0,0.25);white-space:nowrap;display:none;max-width:340px;overflow:hidden;text-overflow:ellipsis;";
