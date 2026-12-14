@@ -574,9 +574,18 @@ empty plots or reshape the land instead.
 
 ## 🤝 Action Studio (`js/06n-actionstudio.js`)
 
-Make a move do things. 🎛 Studios → 🤝 Action Studio, or in 🎬 MoCap pick the
-**🤝 Action** slot, capture (it's captured as a one-shot, not a loop) and
-press **✔ APPLY**: the editor opens with your capture.
+Make a move do things. 🎛 Studios → 🤝 Action Studio, or right inside 🎬 MoCap:
+
+**🤝 Your actions (in 🎬 MoCap, under the slot buttons)**
+1. Type a name ("Pick up the box") and tap **＋ Add action**. Add as many as
+   you like: each is its own chip.
+2. Tap a chip, then 🎞 Pick a video, trim it, and 🎬 Capture Motion (or a
+   preset): the capture goes into that action. It's captured as a one-shot,
+   not a loop. Capture again to replace it; its events stay.
+3. **⚡ What it does** opens the event editor without leaving MoCap. Scrubbing
+   and ▶ Preview play the move on the MoCap dancer.
+4. **▶ Preview**, rename (type in the name box) and **🗑 Delete** are on the
+   chip's card. **✔ APPLY** goes back to the city with the editor open.
 
 - **Source**: any MoCap capture, or a built-in move.
 - **Works on**: nothing, an object, or a person (the nearest grown-up in
@@ -595,6 +604,10 @@ press **✔ APPLY**: the editor opens with your capture.
   - 🎭 **Their reaction**: flinch, stagger, fall down, struggle, dangle
     (lifted), any built-in move, or one of your own actions.
   - 💥 **Hit**: damage and knock-back (it counts as a fight).
+  - 💬 **Say something**: a line you say, or (on a person) that they say.
+- **Starts**: from the 🎬 Actions menu, with **a button on screen** (left
+  edge, one per action), or **by itself** when you come within reach of an
+  object or a grown-up (not again on the same one for 8 s).
 - **🎯 Try it for real**, then play it from the 🎬 Actions menu (G on a
   keyboard), where your actions come first. What you hold stays in your hand
   after the move; **✋ Let go** drops it.
