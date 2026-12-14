@@ -405,6 +405,29 @@ Rigging fixes that help any imported model:
 - The walk lowers the arms to about 77° below horizontal and cancels a
   bind pose's forward arm lean, so the swing stays centred at the sides.
 
+### 🫧 Soft Body (`js/05f-softbody.js`)
+
+🎛 Studios → 🫧 Soft Body, or **🫧 Soft Parts** in the Rig Studio's toolbar.
+Pick how each part of the character you're playing moves:
+
+- **Parts**: chest, bottom, belly, thighs, and **your own spot** (height on
+  the body, out to the side, front / back / inside the limb, size, both sides).
+- **Feel**: Off, **Soft**, **Bouncy**, **Firm**, **Stiff** or **Curvable**
+  (swings and bends the most), with an amount from 0.2× to 2×.
+- **Shape change during an event**: breathing, walking, running, jumping /
+  landing, or a hit or a fight: the part swells (+) or tightens (−) by up
+  to 60% / 40%. Hits in a fight also throw the flesh. **🔔 Shake test**
+  bounces it on the spot.
+- It runs on the GPU: every skinned mesh of the character (the body and the
+  clothes fitted to it) gets a weight per region, and a spring per region
+  lags behind the body's movement, so the clothes move with the skin.
+- Adult women (the hero, Zia, Ria, Anya and grown-up resident women nearby)
+  have a bouncy chest and a soft bottom by default; other characters start
+  with everything off. **Children never get soft parts**: a resident child,
+  or anyone played as one, has none, and the panel offers none.
+- Saved per character on this device (`lvs-soft`); resident women share one
+  setting.
+
 ## The city district (`js/03b-city.js`)
 
 West of the seafront there is now a whole district, reached on foot (or by

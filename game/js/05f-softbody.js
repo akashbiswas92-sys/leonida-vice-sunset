@@ -232,7 +232,7 @@ LVS.SoftBody = (function () {
   function step(sb, dt) {
     if (!acc3) { acc3 = new THREE.Vector3(); wp = new THREE.Vector3(); inv = new THREE.Matrix4(); a0 = new THREE.Vector3(); a1 = new THREE.Vector3(); }
     var body = sb.body, H = sb.M.H * Math.abs(body.matrixWorld.elements[5] || 1), cfg = sb.cfg;
-    body.updateMatrixWorld();
+    sb.rig.root.updateMatrixWorld(true);
     sb.t += dt;
     // events
     var root = sb.rig.root, rp = root.getWorldPosition(a0), ev = sb.ev;
