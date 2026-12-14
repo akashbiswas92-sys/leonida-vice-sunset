@@ -268,10 +268,10 @@ LVS.World = (function () {
     PH.clear();
     // handles for LVS.WorldAssets, which swaps in scanned assets as they load
     var refs = st.worldRefs = { facades: [], acUnits: [], cityTrees: [], shopFronts: [] };
-    scene.fog = new THREE.FogExp2(0xccdce8, 0.0030);
+    scene.fog = new THREE.FogExp2(0xccdce8, 0.0012);   // thin enough to see the islands across the bay (js/03d-islands.js)
 
     var skyTex = buildSkyTexture();
-    var skyGeo = new THREE.SphereGeometry(260, 24, 16);
+    var skyGeo = new THREE.SphereGeometry(2900, 24, 16);
     var skyMat = new THREE.MeshBasicMaterial({ map: skyTex, side: THREE.BackSide, fog: false });
     refs.sky = new THREE.Mesh(skyGeo, skyMat);
     scene.add(refs.sky);
@@ -573,7 +573,7 @@ LVS.World = (function () {
 
     // hazy skyline across the bay (like the reference photo)
     var bayMat = new THREE.MeshBasicMaterial({ color: 0x8794a3 }); // hazy silhouettes across the bay
-    for (var bz2 = -160; bz2 <= 160; bz2 += 18) {
+    for (var bz2 = -160; bz2 <= 160 && false; bz2 += 18) {      // (the islands stand across the bay now)
       var bh = 18 + (Math.abs(bz2 * 13) % 34);
       var bb = new THREE.Mesh(unitBox, bayMat);
       bb.scale.set(10 + (Math.abs(bz2) % 8), bh, 10);

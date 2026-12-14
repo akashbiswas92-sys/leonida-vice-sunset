@@ -371,6 +371,12 @@ LVS.Brain = (function () {
   }
   function flush() { Object.keys(dirty).forEach(function (id) { keep(dirty[id]); }); dirty = {}; }
   function placeOf(R) {
+    if (R.ride) {
+      var A = R.ride.auto;
+      if (R.ride.driver) return "driving your auto-rickshaw " + A.plate + " (" + (LVS.Islands ? LVS.Islands.areaAt(R.x, R.z) : "on the road") + ")";
+      return "riding in the back of " + (A.driver ? A.driver.first + "'s" : "an") + " auto-rickshaw, now at " + (LVS.Islands ? LVS.Islands.areaAt(R.x, R.z) : "the road");
+    }
+    if (LVS.Islands && (R.z < -211 || R.x > 55)) return "at " + LVS.Islands.areaAt(R.x, R.z);
     var b = bldg(R.x, R.z);
     if (b) return b === R.family.home.building ? "at home (" + (b.label || "home") + ")" : "inside " + (b.label || "a building");
     var best = null, bd = 30;
@@ -620,7 +626,21 @@ LVS.Brain = (function () {
     var pp = P(), fam = R.family.members.filter(function (m) { return m !== R; }).map(function (m) { return m.first + " is " + (m.doing || "around"); });
     var places = (LVS.City && LVS.City.places ? LVS.City.places() : []).filter(function (q) { return q.label; }).slice(0, 14).map(function (q) { return q.label; });
     return "Time: " + pp.clockText() + " on day " + pp.clock.day + ". You are " + (R.doing || "at home") + "." +
-      (fam.length ? " Your family: " + fam.join("; ") + "." : "") + (places.length ? " Places in the neighbourhood: " + places.join(", ") + "." : "");
+      (fam.length ? " Your family: " + fam.join("; ") + "." : "") + (places.length ? " Places in the neighbourhood: " + places.join(", ") + "." : "") + gazetteer(R);
+  }
+  // the wider world, as everyone who lives here knows it (js/03d-islands.js, js/03e-temple.js, js/04b-autos.js)
+  var gazCache = null;
+  function gazetteer(R) {
+    var I = LVS.Islands; if (!I || !I.places) return "";
+    if (!gazCache) {
+      var far = I.places().map(function (p) {
+        var fare = p.kind === "stop" && p.key !== "stand" && LVS.Autos ? ", about ₹" + LVS.Autos.fareFor(LVS.Autos.routeMetres(I.stops().stand, p.stop)) + " by auto from the stand" : "";
+        return p.name + " (" + p.area + ": " + p.desc + fare + ")";
+      });
+      gazCache = " The wider world you know well: the city strip runs along Seafront Road by the bay; at its north end the road goes on to the north outskirts and the temple, and the Sagar Setu sea link crosses the bay east to the Navadweep Islands, a big hilly archipelago with a town, a desert oasis, a forest, a lake, snowy foothills and a jetty, joined by dirt tracks. Places: " + far.join("; ") + "." +
+        (LVS.Autos ? " Auto-rickshaws (green and yellow, " + LVS.Autos.count + " of them) wait at the auto stand on Seafront Road from 7 am to 9:30 pm; anyone can take one anywhere on the map (fare ₹25 plus about ₹18 a km)." : "");
+    }
+    return gazCache + (I.areaAt ? " Right now you are at " + I.areaAt(R.x, R.z) + "." : "");
   }
   // something about you caught their eye in the street (js/06l-react.js): one line, out loud, and what they do
   var REACTS = ["none", "walk_away", "run_away", "call_police", "stare"];

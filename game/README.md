@@ -36,8 +36,14 @@ js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
                       + image lighting, PBR ground/plaster, trees, street props
 js/03b-city.js        the city district: street grid, walk-in houses, flats,
                       shops, hospital, school, police station, park
+js/03d-islands.js     the wider world: north outskirts, Sagar Setu sea link,
+                      the Navadweep Islands (island.glb), tracks, places, road graph
+js/03e-temple.js      Shri Jagannath Mandir (temple.glb): walk-in passages,
+                      the sanctum, the three deities, lamps, bells, incense
 js/04-vehicles.js     lofted car bodies (sedan/hatch/SUV/taxi/police), auto-
                       rickshaws, bus; AI traffic, police chase, helicopter
+js/04b-autos.js       auto-rickshaws (auto.glb): spinning wheels, drivers,
+                      passengers, the auto stand, 🛺 calling and riding one
 js/05-character.js    default hero + .glb/.gltf/.obj importer & normalizer
 js/05b-wardrobe.js    modern outfits: garment shells, hems, fabric shaders
 js/05c-outfitphoto.js outfit generator from a photo (MediaPipe pose + mask)
@@ -57,6 +63,7 @@ js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
 js/10-mocapstudio.js  video motion-capture studio (MediaPipe pose)
 js/11-controls.js     keyboard, touch joystick, HUD buttons, minimap
+js/11c-worldmap.js    the world map (tap the minimap): zoom, pan, navigate, track
 js/12-main.js         engine boot, render loop, camera, player update,
                       hero wardrobe, loading progress pill
 sw.js                 service worker: caches assets on the device
@@ -440,6 +447,107 @@ facility with its door, inside point and rooms (living, kitchen,
 bathroom, bedroom, ward, classroom...). The new population (Phase 2) and
 daily routines (Phase 3) will use it: who lives where, going to work or
 school, cooking, bathing and sleeping at home.
+
+## The wider world: outskirts, sea link and islands (`js/03d-islands.js`)
+
+North of the city the seafront road runs on past the last block (z −212)
+into the **north outskirts**: open grass, a strip of sand along the bay,
+flower stalls, and a side road west to the temple. At the junction
+(z −235) the **Sagar Setu sea link** sets off east across the bay: a 12 m
+deck that rises from the shore to the harbour's height, with railings,
+street lamps, piers and two inverted-Y towers with their cables.
+
+The bridge lands at **Navadweep Harbour** on the **Navadweep Islands**,
+the user's island model (`assets/world/island.glb`) scaled to about
+1.3 km across and turned so its piers face the city. It's solid ground:
+every point of the model is sampled into a height grid, so you, the
+people, cars and autos walk and drive on its real hills; sea and cliffs
+stop you. Packed-earth tracks (found along the model's own roads and
+bridges) join the harbour to **Navapur Bazaar** (the town), and the town to
+the **Sona Ret Oasis** (desert), **Jambul Forest**, **Talav Lake**,
+the snowy **Himgiri Foothills** and **Dakshin Jetty**. The sea reaches the
+horizon all round, and the fog is thinner so the islands show across the bay.
+
+The places, the roads, the bridge and the tracks make one road graph
+(`LVS.Islands.route`), used by the autos, the map's navigation and the
+fares.
+
+## Shri Jagannath Mandir (`js/03e-temple.js`)
+
+On the north outskirts, at the end of the temple road, stands the user's
+temple model (`assets/world/temple.glb`), 45 m tall. Its own walls are
+solid; the gate, the passage and the hall door are cut open so you can
+walk in, and the floor plan is mapped so you can't walk through pillars,
+walls or the throne. Inside:
+
+- **the passages**: carved sandstone, wooden door frames with brass
+  studs, open gate doors and a toran of mango leaves;
+- **the sanctum**: a cream and brown marble floor with a red runner,
+  six carved pillars, a lotus ceiling, and a gold-framed red backdrop;
+- **the Ratna Simhasana**: a three-tier jewelled throne under a gold
+  arch, with **Balabhadra** (white, with his serpent hood), **Subhadra**
+  (yellow) and **Jagannath** (dark), each with their great round eyes,
+  crowns and garlands, and the Sudarshana pillar beside them;
+- brass lamp towers and eleven diyas with flickering flames, an aarti
+  plate, a conch, incense smoke, marigold garlands and three bells that
+  ring as you walk in.
+
+The camera stays inside the passages and the hall while you're in them.
+Elders go to pray most early mornings and some adults go in the evening
+(by auto, see below); they stand in rows before the throne, hands joined.
+
+## Auto-rickshaws (`js/04b-autos.js`)
+
+The old drawn autos are replaced by the user's model
+(`assets/world/auto.glb`). Its three wheels are cut out of the mesh and
+**turn with the distance the auto actually covers**; the front one also
+steers. Four autos (plates MH 01 A…) park at the **auto stand** on the
+seafront road opposite the middle alley.
+
+**Drivers.** Four men of the district are auto drivers (7 am – 9:30 pm).
+In the morning they walk to the stand, get in and wait; now and then one
+takes a slow turn up the seafront looking for fares. At the end of the
+day they drive back to the stand, park and walk home. They sit at the
+handlebar; you can see them steer.
+
+**Passengers.** Residents ride autos with real goals: elders to the
+temple to pray in the morning, adults without a job out to an island
+place on some mornings, and to the temple some evenings. They walk to the
+stand, wait, get in the back (up to three), ride there, get out and do
+what they came for (pray, or stroll about the place), then go back to the
+stop, call another auto and ride home. You'll see them sitting inside.
+
+**You.** Tap **🛺 Auto** (or ask from the world map): pick where to go
+(every stop, your map pin, or the south end of the seafront). The nearest
+free auto drives to the nearest road point and waits; walk up to it
+(within 9 m) and you get in the back seat. The fare (₹25 + ₹18 a km,
+rounded to ₹5) is paid when you arrive. **🚪 Get off here** stops the ride
+(no fare for a short hop). An auto with no driver at the stand is yours to
+drive like any car.
+
+## The world map (`js/11c-worldmap.js`)
+
+**Tap the minimap** (or press **M**) for the whole world on one map:
+the city, the outskirts and temple, the sea link, and the islands (a
+picture of the island model taken from above as it loads), its tracks and
+places, the autos (yellow), cars, police and, close up, people.
+
+- **Zoom**: mouse wheel, pinch, or ＋ / －; **🌐** shows everything,
+  **◎** centres on you. **Drag** to pan.
+- **Places**: tap an icon for its card; tap anywhere else to drop a pin.
+- **🧭 Navigate**: the route along the roads, bridge and tracks is drawn in
+  purple on both maps, and a guide under the minimap points the way (relative
+  to where you're looking) with the distance left. It re-plans if you stray
+  and tells you when you've arrived.
+- **🛺 Take an auto there** calls an auto for that place.
+- **Tracker**: search (🔎) or ☰ list places, autos and every resident by
+  name; **👁 Track** someone or an auto: they're ringed on the maps, an
+  arrow holds them at the minimap's edge, and the guide shows where they are.
+
+**The AI brains know the map** (`js/06k-brain.js`): every resident's
+situation includes the wider world, each place and what's there, the auto
+stand, the hours and the fares, and where they are now ("riding in the back
+of Naveen's auto-rickshaw, now at Sagar Setu sea link").
 
 ## The people of the district (`js/06d-population.js`)
 
@@ -1031,6 +1139,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 | Black bra and panty (`assets/clothes/black_bra.glb`, `black_panty.glb`) | The user's own uploads, textures re-packed to 1024 px JPEG | the user's |
+| Islands, temple, auto-rickshaw (`assets/world/island.glb`, `temple.glb`, `auto.glb`) | The user's own uploads (Meshy AI), textures re-packed to 256–2048 px JPEG | the user's |
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.

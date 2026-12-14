@@ -28,6 +28,8 @@ LVS.Audio = (function () {
     hit: function (soft) { beep(soft ? 220 : 140, 0.09, "square", soft ? 0.04 : 0.09, 55); },
     whoosh: function () { beep(520, 0.12, "sine", 0.025, 190); },
     thud: function () { beep(95, 0.3, "sine", 0.12, 40); },
+    horn: function () { beep(415, 0.22, "square", 0.035); beep(523, 0.22, "square", 0.025); },
+    bell: function () { beep(880, 1.8, "sine", 0.05); beep(1318, 1.3, "sine", 0.025); beep(2205, 0.8, "sine", 0.012); },
     siren: function (t) { beep(620 + Math.sin(t * 6) * 180, 0.12, "square", 0.02); }
   };
 })();

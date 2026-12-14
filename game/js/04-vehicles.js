@@ -491,9 +491,7 @@ LVS.Vehicles = (function () {
       { mk: function () { return makeCar(paint(0xa9adb3), "suv"); }, enter: true, desc: "silver SUV" },
       { mk: makeTaxi, enter: true, desc: "black-and-yellow taxi" },
       { mk: function () { return makeCar(paint(0x7c0f0c, 0.3), "hatch"); }, enter: true, desc: "red hatchback" },
-      { mk: makeAuto, enter: false, slow: true },
       { mk: function () { return makeCar(paint(0x22303f), "suv"); }, enter: true, desc: "dark blue SUV" },
-      { mk: makeAuto, enter: false, slow: true },
       { mk: makeBus, enter: false, bus: true, desc: "city bus" },
       { mk: function () { return makeCar(paint(0xc9c4b8), "hatch"); }, enter: true, desc: "beige hatchback" },
       { mk: function () { return makeCar(paint(0x2b2c30), "sedan"); }, enter: true, desc: "black sedan" }
@@ -546,10 +544,15 @@ LVS.Vehicles = (function () {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
       if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got out of the " + v.desc, v.mesh.position.x, v.mesh.position.z, { r: 18 });
-      var ex = LVS.Physics.resolveCircle(
-        Math.max(-150, Math.min(54, v.mesh.position.x - 2.4)),
-        Math.max(-195, Math.min(195, v.mesh.position.z)), 0.4);
-      st.player.x = ex.x; st.player.z = ex.z; st.player.y = 0;
+      var vp = v.mesh.position, ex = null, I = LVS.Islands;
+      // step out to the side (whichever side has ground to stand on)
+      [[-Math.cos(v.yaw) * 1.6, Math.sin(v.yaw) * 1.6], [Math.cos(v.yaw) * 1.6, -Math.sin(v.yaw) * 1.6], [-2.4, 0], [2.4, 0], [0, 0]].some(function (o) {
+        var x = vp.x + o[0], z = vp.z + o[1];
+        if (I && !I.stand(x, z)) return false;
+        ex = LVS.Physics.resolveCircle(I ? x : Math.max(-150, Math.min(54, x)), I ? z : Math.max(-195, Math.min(195, z)), 0.4);
+        return true;
+      });
+      st.player.x = ex.x; st.player.z = ex.z; st.player.y = LVS.Physics.groundY(ex.x, ex.z);
       if (st.player.root) st.player.root.visible = true;
       var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
       var sp = LVS.State.$("speed-pill"); if (sp) sp.style.display = "none";
@@ -587,6 +590,28 @@ LVS.Vehicles = (function () {
     m.position.z = rc.z;
   }
 
+  /* where a driven vehicle may go: the city's roads (not the beach), the
+     outskirts, the sea link and the islands (js/03d-islands.js); it follows
+     the ground and tilts with the slope */
+  function carStep(c, ox, oz, dt) {
+    var m = c.mesh.position, I = LVS.Islands;
+    if (I) {
+      var s = I.step(ox, oz, m.x, m.z, m.y, 0.7);
+      if (!s.ok) c.speed *= Math.pow(0.05, dt);
+      m.x = s.x; m.z = s.z;
+      if (m.z > -211 && m.x < 56) { m.x = Math.max(-150, Math.min(15, m.x)); m.z = Math.max(-195, m.z); }
+    } else { m.x = Math.max(-150, Math.min(15, m.x)); m.z = Math.max(-195, Math.min(195, m.z)); }
+    settle(c, dt);
+  }
+  function settle(c, dt) {
+    var m = c.mesh.position, PH = LVS.Physics, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
+    var gy = PH.groundY(m.x, m.z), gf = PH.groundY(m.x + fx * 1.2, m.z + fz * 1.2), gb = PH.groundY(m.x - fx * 1.2, m.z - fz * 1.2);
+    m.y += (gy - m.y) * Math.min(1, dt * 12);
+    var pitch = Math.atan2(gb - gf, 2.4);
+    c.mesh.rotation.x += (pitch - c.mesh.rotation.x) * Math.min(1, dt * 8);
+    c.mesh.rotation.order = "YXZ";
+  }
+
   function update(dt, st) {
     var px = st.player.inVehicle ? st.player.inVehicle.mesh.position.x : st.player.x;
     var pz = st.player.inVehicle ? st.player.inVehicle.mesh.position.z : st.player.z;
@@ -601,9 +626,9 @@ LVS.Vehicles = (function () {
         c.speed = Math.max(-14, Math.min(34, c.speed));
         if (Math.abs(c.speed) > 0.3) c.yaw += turn * 2.0 * dt * (c.speed >= 0 ? 1 : -1);
         c.mesh.rotation.y = c.yaw;
+        var ox = c.mesh.position.x, oz = c.mesh.position.z;
         moveWithCollision(c, dt);
-        c.mesh.position.x = Math.max(-150, Math.min(15, c.mesh.position.x));
-        c.mesh.position.z = Math.max(-195, Math.min(195, c.mesh.position.z));
+        carStep(c, ox, oz, dt);
         st.player.x = c.mesh.position.x; st.player.z = c.mesh.position.z; st.player.yaw = c.yaw;
         var sp = LVS.State.$("speed-pill"); if (sp) sp.textContent = Math.round(Math.abs(c.speed) * 2.5) + " KMPH";
         if (Math.abs(c.speed) > 22) {
@@ -614,7 +639,7 @@ LVS.Vehicles = (function () {
             if (st.wantedTimer > 3.5) { st.wanted = Math.min(3, st.wanted + 1); st.wantedTimer = 0; }
           }
         }
-      } else {
+      } else if (!c.auto) {           // (the autos drive themselves: js/04b-autos.js)
         // NPC traffic: cruise in lane, brake behind anything ahead
         var ahead = c.speed >= 0 ? 1 : -1;
         var lookZ = c.mesh.position.z + ahead * (c.radius + 5.5);
@@ -685,5 +710,5 @@ LVS.Vehicles = (function () {
     }
   }
 
-  return { build: build, update: update, toggleEnterExit: toggleEnterExit };
+  return { build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
 })();

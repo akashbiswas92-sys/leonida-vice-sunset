@@ -54,6 +54,7 @@ LVS.Physics = (function () {
      wide, top at y=0.17, centred at x=±12.3), any registered floor, else
      road level. */
   function groundY(x, z) {
+    if ((z < -211 || x > 55) && LVS.Islands) { var gi = LVS.Islands.ground(x, z); if (gi !== null) return gi; }   // the islands, the sea link, the outskirts (js/03d-islands.js)
     if (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) return 0.17;
     var best = 0;
     var l = fgrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));

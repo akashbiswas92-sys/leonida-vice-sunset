@@ -84,14 +84,16 @@ LVS.Controls = (function () {
       if (b < 0 || a > c.width || u < 0 || t > c.height) return;
       ctx.fillStyle = col; ctx.fillRect(a, t, Math.max(1, b - a), Math.max(1, u - t));
     }
-    ctx.fillStyle = "#8f877a"; ctx.fillRect(0, 0, c.width, c.height);
-    rect(52, 400, -400, 400, "#2fa8a0");
+    if (LVS.WorldMap) LVS.WorldMap.drawMini(ctx, X, Y, K, c.width, c.height);     // the whole world (js/11c-worldmap.js)
+    else { ctx.fillStyle = "#8f877a"; ctx.fillRect(0, 0, c.width, c.height); rect(52, 400, -400, 400, "#2fa8a0"); }
+    if (!LVS.WorldMap) {
     rect(16, 52, -400, 400, "#e9d6a9");
     rect(-9, 9, -210, 210, "#565a60");
     rect(-15.5, -9, -210, 210, "#a89f8c"); rect(9, 15.5, -210, 210, "#a89f8c");
     for (var bz = -180; bz <= 180; bz += 20) rect(-31, -18, bz - 8, bz + 8, "#b5a58c");
     if (!mapCache && LVS.City) mapCache = LVS.City.mapRects();
     if (mapCache) for (var i = 0; i < mapCache.length; i++) { var r = mapCache[i]; rect(r.x0, r.x1, r.z0, r.z1, r.col); }
+    }
     function dot(x, z, col, rr) {
       var mx = X(x), my = Y(z);
       if (mx < -4 || mx > c.width + 4 || my < -4 || my > c.height + 4) return;
@@ -101,6 +103,7 @@ LVS.Controls = (function () {
     st.cars.forEach(function (v) { dot(v.mesh.position.x, v.mesh.position.z, "#5ce1ff", 2.2); });
     st.police.forEach(function (v) { dot(v.mesh.position.x, v.mesh.position.z, "#ff3b5c", 2.6); });
     st.rings.forEach(function (r) { if (r.active) dot(r.mesh.position.x, r.mesh.position.z, "#ffd700", 2.2); });
+    if (LVS.WorldMap) LVS.WorldMap.drawMiniMarks(ctx, X, Y, c.width, c.height);
     // facing arrow
     var yaw = st.player.inVehicle ? st.player.inVehicle.yaw : st.player.yaw;
     ctx.save(); ctx.translate(cx, cy); ctx.rotate(-yaw + Math.PI);

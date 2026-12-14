@@ -495,6 +495,14 @@ LVS.Population = (function () {
       var pl = placesOf(k[0])[0];
       if (pl) STAFF[k[0]].forEach(function (sd) { hire(pl, sd, k[1]); });
     });
+    // auto-rickshaw drivers: men of the district, one to each auto (js/04b-autos.js)
+    var standPl = { label: "Auto stand", kind: "stand", x: -11, z: -30 };
+    var drivers = adults.filter(function (R) { return !R.job && R.kind === "man"; });
+    for (var dk = 0; dk < Math.min(LVS.Autos ? LVS.Autos.count : 0, drivers.length); dk++) {
+      var D = drivers[(dk * 3 + 1) % drivers.length];
+      if (D.job) { D = drivers.filter(function (q) { return !q.job; })[0]; if (!D) break; }
+      D.job = { place: standPl, kind: "driver", auto: dk, sd: {} };
+    }
     // household roles: who cooks, the order of the morning baths, beds
     families.forEach(function (fam) {
       var M = fam.members;
@@ -601,7 +609,7 @@ LVS.Population = (function () {
   var POSE_OF = { tv: "tv", eat: "eat", cook: "cook", study: "study", bath: "shower", wash: "wash", sleep: "sleep", nap: "sleep", idle: null };
   var DOING = { sleep: "asleep", nap: "having a nap", bath: "having a bath", wash: "washing up", cook: "cooking", eat: "eating",
     tv: "watching TV", study: "doing homework", idle: "at home", school: "in class", park: "in the park", play: "playing in the park",
-    errand: "shopping", visit: "visiting friends", work: null };
+    errand: "shopping", visit: "visiting friends", work: null, temple: "at the temple", outing: "out on the islands" };
 
   /* ---------------- poses (clip frames for the animator) ---------------- */
   function F(o, base) { var f = Object.assign({}, base || {}); for (var k in o) f[k] = o[k]; return f; }
@@ -634,6 +642,13 @@ LVS.Population = (function () {
     else if (name === "teach") {
       fr = [F({ uArmRX: -0.4, fArmRX: -0.6 }, stand), F({ uArmRX: -1.3, uArmRZ: 0.25, fArmRX: -0.5, headY: 0.2 }, stand),
         F({ uArmRX: -0.5, fArmRX: -1.2, headY: -0.2 }, stand)]; dur = 5;
+    } else if (name === "drive") {      // hands on the handlebar of an auto
+      fr = [F({ uArmLX: -1.0, uArmRX: -1.0, fArmLX: -0.45, fArmRX: -0.45, uArmLZ: -0.12, uArmRZ: 0.12, headY: 0.05 }, sit), F({ uArmLX: -1.0, uArmRX: -1.0, fArmLX: -0.45, fArmRX: -0.45, uArmLZ: -0.12, uArmRZ: 0.12, headY: -0.12 }, sit)]; dur = 6;
+    } else if (name === "ride") {       // in the back of an auto, hands on the knees, looking about
+      fr = [F({ uArmLX: -0.3, uArmRX: -0.3, fArmLX: -0.7, fArmRX: -0.7, headY: 0.25 }, sit), F({ uArmLX: -0.3, uArmRX: -0.3, fArmLX: -0.7, fArmRX: -0.7, headY: -0.3 }, sit), F({ uArmLX: -0.3, uArmRX: -0.3, fArmLX: -0.7, fArmRX: -0.7, headY: 0.0 }, sit)]; dur = 9;
+    } else if (name === "pray") {       // before the deities: palms together, a slow bow
+      var nm = { uArmLX: -0.45, uArmRX: -0.45, uArmLZ: -0.25, uArmRZ: 0.25, fArmLX: -2.2, fArmRX: -2.2, headPitch: 0.15, spineX: 0.12 };
+      fr = [F(nm, stand), F(F({ spineX: 0.32, headPitch: 0.3 }, nm), stand), F(nm, stand)]; dur = 5;
     } else if (name === "sleep") { fr = [F({ fArmLX: -0.3, fArmRX: -0.3 }, stand), F({ spineX: 0.03, fArmLX: -0.3, fArmRX: -0.3 }, stand)]; dur = 4.5; }
     else return null;
     cache[key] = { pose: { frames: fr.concat([fr[0]]), duration: dur, loop: true } };
@@ -642,7 +657,9 @@ LVS.Population = (function () {
 
   /* ---------------- the daily schedule ---------------- */
   function within(h, a, b) { return h >= a && h < b; }
-  var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19] };
+  var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19], driver: [7, 21.5] };
+  // a trip out of the city by auto (js/04b-autos.js): to the temple, or an outing on the islands
+  function tripDay(R, n, k) { return (clock.day + R.seed) % n === (k || 0) && !(R.noTripDay === clock.day); }
   function wanted(R, h) {
     var j = R.jit || 0, cook = R.family.cook === R;
     if (R.goHome) return "tv";                 // heading home to get dressed (js/06l-react.js, js/06k-brain.js)
@@ -662,6 +679,11 @@ LVS.Population = (function () {
     var B = LVS.Brain, sh = B && R.brain ? B.wakeShift(R) : 0;        // an AI brain's early bird or late riser (js/06k-brain.js)
     var wake = (R.role === "elder" ? 5.5 : 6.0) + sh, bed = (R.role === "elder" ? 21.5 : 22.5) + sh;
     if (h < wake + j * 0.3 || h >= bed + j) return "sleep";
+    if (!R.job && LVS.Autos && LVS.Islands) {
+      if (R.role === "elder" && within(h, 5.8, 9.5) && tripDay(R, 3)) return "temple";
+      if (R.role === "adult" && within(h, 9.0, 12.6) && tripDay(R, 4, 2)) return "outing";
+      if (R.role === "adult" && within(h, 15.8, 19.0) && tripDay(R, 4, 0)) return "temple";
+    }
     if (cook && (within(h, 6.85, 7.7) || within(h, 19.2, 20.0) || (!R.job && within(h, 11.6, 12.7)))) return "cook";
     if (R.job) {
       var J = JOB_HOURS[R.job.kind] || [9, 18];
@@ -695,6 +717,11 @@ LVS.Population = (function () {
   }
   function jobText(R) {
     var k = R.job.kind;
+    if (k === "driver") {
+      var A = LVS.Autos && LVS.Autos.autos()[R.job.auto];
+      if (R.ride && A) return A.job ? (A.state === "carry" ? "driving a fare in auto " + A.plate : "driving auto " + A.plate + " to pick someone up") : "driving auto " + A.plate + ", looking for fares";
+      return "waiting at the auto stand for the auto";
+    }
     return k === "shopkeeper" ? "minding the " + (R.job.place.label || "shop").toLowerCase()
       : k === "doctor" ? "on duty at the hospital" : k === "teacher" ? "teaching at the school" : "on duty at the police station";
   }
@@ -760,7 +787,91 @@ LVS.Population = (function () {
   }
 
   /* start doing act (and walk there); teleport = put them straight there */
+  /* ---------------- trips by auto (js/04b-autos.js) ----------------
+     out: walk to the stand → wait → ride → there (pray at the temple, or
+     stroll about an island place); back: walk to the stop → wait → ride →
+     home again. The schedule can't pull someone off an auto or off an
+     island: a change of plan while they're out sends them back first. */
+  var OUTINGS = ["town", "desert", "lake", "forest", "harbour", "jetty", "peaks"];
+  var templeSlot = 0;
+  function gameNow() { return clock.day * 1440 + clock.min; }
+  function placeName(key) { var p = LVS.Islands && LVS.Islands.place(key); return p ? p.name : key; }
+  function standWait(R) { return { x: -10.6 + (R.rnd() - 0.5) * 0.8, z: -30 + (R.rnd() - 0.5) * 3 }; }
+  function toStand(R, end) {
+    var pts = exitPath(R), from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
+    if (from.x < -30) pts = pts.concat(streetPath(from.x, from.z, -33, -30), [{ x: -26, z: -30 }, { x: -15, z: -30 }]);
+    pts.push(end);
+    return pts;
+  }
+  function stopWait(key, r) {
+    if (key === "temple") return { x: -46 + (r() - 0.5) * 3, z: -261.2 };
+    var I = LVS.Islands, n = I.nodes()[I.stops()[key]];
+    for (var k = 0; k < 12; k++) { var a = r() * Math.PI * 2, x = n.x + Math.cos(a) * 3.5, z = n.z + Math.sin(a) * 3.5; if (I.stand(x, z)) return { x: x, z: z }; }
+    return { x: n.x, z: n.z };
+  }
+  function tripPoint(R) {
+    var I = LVS.Islands, n = I.nodes()[I.stops()[R.trip.key]], r = R.rnd;
+    for (var k = 0; k < 16; k++) { var x = n.x + (r() - 0.5) * 44, z = n.z + (r() - 0.5) * 44; if (I.stand(x, z) && Math.abs(I.islandY(x, z) - I.islandY(n.x, n.z)) < 5) return { x: x, z: z }; }
+    return { x: n.x + (r() - 0.5) * 4, z: n.z + (r() - 0.5) * 4 };
+  }
+  function tripThere(R) {
+    var T = R.trip; if (!T) return;
+    T.stage = "there"; R.tripReady = undefined;
+    if (wanted(R, hourNow()) !== T.act) { tripBack(R); return; }
+    if (T.key === "temple" && LVS.Temple && LVS.Temple.ready()) {
+      var sp = LVS.Temple.prayerSpot(templeSlot++);
+      go(R, LVS.Temple.wayIn().concat([{ x: sp.x, z: sp.z }]), "walk", "", { act: T.act, pose: "pray", face: sp.face });
+    } else go(R, [tripPoint(R)], "walk", "", { act: T.act, wander: true });
+    R.doing = doingText(R);
+  }
+  function tripBack(R) {
+    var T = R.trip; if (!T) return;
+    release(R);
+    T.stage = "back"; R.tripReady = false;
+    var pts = T.key === "temple" && LVS.Temple && LVS.Temple.inside(R.x, R.z) ? LVS.Temple.wayIn().slice().reverse() : [];
+    pts.push(stopWait(T.key, R.rnd));
+    go(R, pts, "walk", "", { act: T.act, tripBackWait: true });
+    R.doing = doingText(R);
+  }
+  function tripHome(R) {
+    R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day; R.state = "stay";
+    begin(R, wanted(R, hourNow()), false);
+  }
+  function tripRequest(R, from, to, back) {
+    var T = R.trip;
+    T.since = gameNow();
+    T.req = LVS.Autos.request(R, from, to, {
+      boarded: function () { if (R.trip) { R.trip.stage = back ? "backRide" : "ride"; R.doing = doingText(R); } },
+      arrived: function () { if (back) tripHome(R); else tripThere(R); },
+      gaveUp: function () { if (R.trip) tripRequest(R, from, to, back); }
+    });
+  }
+  // the schedule wants something else: what that means for someone out on a trip
+  function tripIntercept(R, act) {
+    var T = R.trip;
+    if (T.stage === "toStand" || T.stage === "wait") { if (T.req) LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; return false; }
+    if (T.stage === "there") { tripBack(R); return true; }
+    return true;          // riding, or on the way back: they carry on
+  }
+  // checked every so often: nobody waits for ever
+  function tripWatch(R) {
+    var T = R.trip; if (!T || !T.req) return;
+    var waited = gameNow() - (T.since || gameNow());
+    if (T.stage === "wait" && T.req.status === "wait" && waited > 30) {
+      LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day;
+      begin(R, wanted(R, hourNow()), false);
+    } else if (T.stage === "backWait" && T.req.status === "wait" && waited > 45) {
+      // no auto to be had: a neighbour's car brings them home (out of your sight)
+      var p = st.player, far = Math.hypot(p.x - R.x, p.z - R.z) > 90 && Math.hypot(p.x + 11, p.z + 30) > 60;
+      if (far) { LVS.Autos.cancel(T.req); R.x = -10.6; R.z = -30; tripHome(R); }
+    }
+  }
+
   function begin(R, act, teleport) {
+    if (R.ride && R.ride.driver) { if (act !== "work" && LVS.Autos) LVS.Autos.endShift(R); return; }   // finishing the shift first
+    if (R.ride) return;                                                                   // in the back of an auto: it carries on
+    if (R.trip && tripIntercept(R, act)) return;
+    if ((act === "temple" || act === "outing") && (teleport || !LVS.Autos || R.role === "kid")) act = "idle";
     release(R);
     var r = R.rnd, P = LVS.City.places(), home = R.family.home.building, then = { act: act }, pts = null, end = null;
     if ((act === "bath" || act === "wash") && home.bathBy && home.bathBy !== R) act = "idle";   // bathroom busy: wait
@@ -773,6 +884,16 @@ LVS.Population = (function () {
       then = { act: act, at: home, spot: sp, key: key, face: yawIn(home, sp.y) };
       end = W(home, sp.p[0] + (loose ? (r() - 0.5) * 0.8 : 0), sp.p[1] + (loose ? (r() - 0.5) * 0.8 : 0));
       if (!teleport) { pts = homeRoute(R, home, key); pts[pts.length - 1] = end; }
+    } else if (act === "work" && R.job.kind === "driver") {
+      end = (LVS.Autos && LVS.Autos.driverSpot(R)) || standWait(R);
+      then = { act: act, drive: true };
+      if (!teleport) pts = toStand(R, end);
+    } else if (act === "temple" || act === "outing") {
+      var key = act === "temple" ? "temple" : OUTINGS[(R.seed + clock.day) % OUTINGS.length];
+      R.trip = { act: act, key: key, stage: "toStand" }; R.tripReady = false;
+      end = standWait(R);
+      then = { act: act, tripWait: true };
+      pts = toStand(R, end);
     } else if (act === "work") {
       var b = R.job.place.building, ib = intoBuilding(b, R.job.sd);
       then = { act: act, at: b, exit: ib.exit, face: ib.face, pose: R.job.kind === "teacher" ? "teach" : "counter" };
@@ -810,6 +931,9 @@ LVS.Population = (function () {
     var t = R.then || {};
     R.state = "stay"; R.path = [];
     if (t.exit) { R.exitPts = t.exit; R.exitIn = t.at; }
+    if (t.tripWait && R.trip) { R.trip.stage = "wait"; R.tripReady = true; tripRequest(R, "stand", R.trip.key, false); }
+    if (t.tripBackWait && R.trip) { R.trip.stage = "backWait"; R.tripReady = true; tripRequest(R, R.trip.key, "stand", true); }
+    if (t.drive && LVS.Autos) LVS.Autos.boardDriver(R);
     R.face = t.face === undefined ? null : t.face;
     R.timer = t.stay || 0;
     R.wander = !!t.wander;
@@ -826,6 +950,13 @@ LVS.Population = (function () {
   }
   function doingText(R) {
     var a = R.act, walking = R.state === "walk";
+    if (R.ride && R.ride.driver) return jobText(R);
+    if (R.trip) {
+      var nm = placeName(R.trip.key);
+      return { toStand: "walking to the auto stand, to go to " + nm, wait: "waiting at the auto stand for an auto to " + nm, ride: "riding in an auto-rickshaw to " + nm,
+        there: R.trip.key === "temple" ? (walking ? "walking into the temple" : "praying before Lord Jagannath at Shri Jagannath Mandir") : "out at " + nm + " on the islands",
+        back: "heading back to the auto stop at " + nm, backWait: "waiting for an auto home from " + nm, backRide: "riding home in an auto-rickshaw from " + nm }[R.trip.stage] || "out at " + nm;
+    }
     if (R.bareSince && R.goHome) return LVS.City.buildingAt(R.x, R.z) === R.family.home.building ? "getting dressed" : "hurrying home to get dressed";
     if (a === "work") return walking ? "going to work" : jobText(R);
     var d = DOING[a] || "at home";
@@ -939,13 +1070,16 @@ LVS.Population = (function () {
         R.vx = R.vz = 0;
         if (!R.seatH && !R.lie) R.face = Math.atan2(px - R.x, pz - R.z);
       }
+      if (think && R.trip) tripWatch(R);
+      if (think && R.act === "work" && R.job && R.job.kind === "driver" && !R.ride && R.state === "stay" && LVS.Autos) LVS.Autos.boardDriver(R);
       if (R.state === "stay" && !R.talk && !R.ctl && !R.gest) {
         R.vx = R.vz = 0;
         if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
         if (R.timer > 0) {
           R.timer -= gdt;
           if (R.timer <= 0) {
-            if (R.wander) {              // stroll or play: another spot in the park
+            if (R.wander && R.trip) go(R, [tripPoint(R)], "walk", "", { act: R.act, wander: true });   // strolling about an island place
+            else if (R.wander) {              // stroll or play: another spot in the park
               park = park || LVS.City.places().filter(function (pp) { return pp.kind === "park"; })[0];
               go(R, [parkPoint(park, R.rnd)], "walk", "", { act: R.act, wander: true });
             } else if (R.act === "errand") begin(R, "errand", false);
@@ -988,7 +1122,7 @@ LVS.Population = (function () {
         vis = ex * ex + ez * ez < 16;
       }
       var lying = !!(R.lie && R.state === "stay"), kl = R.ctl ? (R.ctlLie || 0) : 0;   // kl: knocked down
-      R.y = PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0.12 * kl);
+      R.y = R.ride ? (R.rideY || 0) : PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0.12 * kl);
       if (vis) { sph.center.set(R.x, R.y + 0.9, R.z); vis = frustum.intersectsSphere(sph); }
       var bare = !!((R.bathing || (R.undressed && !R.body)) && R.bare), draw = bare ? R.bare : R.rig;
       R.root.visible = vis && !bare;
@@ -1007,7 +1141,7 @@ LVS.Population = (function () {
         var clips = null, at = R.animT;
         if (R.ctl) { clips = R.ctlClip || null; if (clips) at = R.ctlT; }
         else if (GF && GF.clip) { clips = GF.clip; at = GF.t; }
-        else if (!moving && R.state === "stay" && R.pose && !(R.talk && !R.seatH)) {
+        else if (!moving && (R.state === "stay" || R.state === "ride") && R.pose && !(R.talk && !R.seatH)) {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
         }
@@ -1168,6 +1302,10 @@ LVS.Population = (function () {
     // talk, fights and faces never pick the resident you are playing
     residents: function () { return residents.filter(function (R) { return !R.played; }); }, all: function () { return residents; },
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
+    // back to the day's schedule (a driver whose auto is parked for the night)
+    resume: function (R) { R.ride = null; R.state = "stay"; begin(R, wanted(R, hourNow()), false); },
+    // a seated pose for any rig (you, riding in the back of an auto)
+    rideClip: function (rig, s, name, seat) { return poseClip(rig._rideClips || (rig._rideClips = {}), rig, s, name, seat); },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,

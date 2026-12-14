@@ -528,10 +528,11 @@ LVS.Main = (function () {
     if (mag > 0.08) {
       var moveYaw = Math.atan2(ix, iz) + st.camYaw;
       p.yaw = moveYaw;
+      var ox0 = p.x, oz0 = p.z;
       p.x += Math.sin(moveYaw) * spd * dt;
       p.z += Math.cos(moveYaw) * spd * dt;
-      p.x = Math.max(-150.4, Math.min(54, p.x));
-      p.z = Math.max(-195, Math.min(195, p.z));
+      if (LVS.Islands) { var stp = LVS.Islands.step(ox0, oz0, p.x, p.z, p.y); p.x = stp.x; p.z = stp.z; }   // the wider world (js/03d-islands.js)
+      else { p.x = Math.max(-150.4, Math.min(54, p.x)); p.z = Math.max(-195, Math.min(195, p.z)); }
       // solid world: slide along buildings, walls, stalls, trees, vehicles
       var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35);
       p.x = rc.x; p.z = rc.z;
@@ -597,7 +598,7 @@ LVS.Main = (function () {
     if (st.camHook && st.camHook(st.camera)) return;   // a conversation close-up (js/06e-talk.js)
     var tx = p.inVehicle ? p.inVehicle.mesh.position.x : p.x;
     var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
-    var ty = (p.inVehicle ? 1.4 : p.y + 1.45);
+    var ty = (p.inVehicle ? p.inVehicle.mesh.position.y + 1.4 : p.y + 1.45);
     if (st.focus) { tx = st.focus.x; tz = st.focus.z; ty = st.focus.y + 1.45; }   // 👁 watching a resident (js/06c-cast.js)
     var dist = st.camMode === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6);
     var ang = st.camMode === 2 ? p.yaw : (st.camYaw + Math.PI);
@@ -606,6 +607,7 @@ LVS.Main = (function () {
     var inT = (LVS.City && LVS.City.indoor() && (!p.inVehicle || st.focus)) ? 1 : 0;
     st.camIndoor = (st.camIndoor || 0) + (inT - (st.camIndoor || 0)) * 0.08;
     dist += (2.6 - dist) * st.camIndoor; up += (5.2 - up) * st.camIndoor;
+    if (LVS.Temple && LVS.Temple.camera(st.camera, tx, ty, tz, ang)) return;    // inside the temple's passages and hall
     st.camera.position.set(tx - Math.sin(ang) * dist, ty + up, tz - Math.cos(ang) * dist);
     // a face close-up after tapping a person (js/06g-face.js)
     var now = performance.now(), cdt = Math.min(0.1, (now - (st._camT || now)) / 1000); st._camT = now;
@@ -650,12 +652,16 @@ LVS.Main = (function () {
     st.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
     st.scene = new THREE.Scene();
-    st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 400);
+    st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3200);
 
     loadingPill();
     LVS.World.build(st.scene, st);
+    if (LVS.Islands) LVS.Islands.build(st.scene, st);      // the islands, the sea link, the outskirts
+    if (LVS.Temple) LVS.Temple.build(st.scene, st);        // Shri Jagannath Mandir
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
+    if (LVS.Autos) LVS.Autos.build(st.scene, st);          // auto-rickshaws with drivers and passengers
+    if (LVS.WorldMap) LVS.WorldMap.init(st);               // tap the minimap: the whole world, routes, tracking
     LVS.Pedestrians.build(st.scene, st);
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
 
@@ -744,11 +750,14 @@ LVS.Main = (function () {
         if (st.appMode === "game") {
           updatePlayer(dt);
           LVS.Vehicles.update(dt, st);
+          if (LVS.Autos) LVS.Autos.update(dt);
+          if (LVS.WorldMap) LVS.WorldMap.update(dt);
           LVS.Pedestrians.update(dt, st);
           if (LVS.Population) LVS.Population.update(dt);
           if (LVS.Minds) LVS.Minds.update(dt);
           if (LVS.Cast) LVS.Cast.update(dt);
           LVS.World.update(dt, st);
+          if (LVS.Temple) LVS.Temple.update(dt);
           updateCamera();
           LVS.Controls.renderMinimap();
         } else {
