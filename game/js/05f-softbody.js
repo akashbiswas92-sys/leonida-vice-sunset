@@ -10,8 +10,8 @@
    - a part can change shape during an event: breathing, walking, running,
      jumping, a hit or a fight (swell or tighten by up to -40% / +60%)
    - it runs on the GPU: every skinned mesh of the character (the body and
-     the clothes fitted to it) gets a per-vertex weight for each region and
-     the shader moves the skin after skinning, so clothes move with it
+     the clothes fitted to it) weighs each vertex by its rest position in the
+     shader (no extra vertex attributes) and moves the skin after skinning, so clothes move with it
    - adult women (the hero, the cast and grown-up resident women) get a soft,
      bouncy chest and bottom by default. CHILDREN NEVER DO: a child's body
      (a resident child, or anyone played as one) gets no soft parts at all,
@@ -115,24 +115,6 @@ LVS.SoftBody = (function () {
     return { c: [x, y, z * M.fwd], r: r, side: R.side, fwd: M.fwd };
   }
   function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
-  // per-vertex weights of every region, three vec3 attributes (9 slots)
-  function weigh(mesh, regs) {
-    tmp();
-    var P = mesh.geometry.attributes.position, n = P.count, A = [new Float32Array(n * 3), new Float32Array(n * 3), new Float32Array(n * 3)], B = mesh.bindMatrix;
-    for (var i = 0; i < n; i++) {
-      v3.fromBufferAttribute(P, i).applyMatrix4(B);
-      for (var s = 0; s < NS; s++) {
-        var g = regs[s]; if (!g) continue;
-        var dx = v3.x - g.c[0], dy = v3.y - g.c[1], dz = v3.z - g.c[2], d = Math.sqrt(dx * dx / 0.8 + dy * dy + dz * dz / 1.15) / g.r;
-        if (d >= 1) continue;
-        var w = smooth(1 - d);
-        if (g.side) w *= smooth((dz * g.fwd * g.side / g.r + 0.35) / 0.6);       // only the flesh on its own side
-        A[(s / 3) | 0][i * 3 + (s % 3)] = w;
-      }
-    }
-    var geo = mesh.geometry;
-    geo.setAttribute("softA", new THREE.BufferAttribute(A[0], 3)); geo.setAttribute("softB", new THREE.BufferAttribute(A[1], 3)); geo.setAttribute("softC", new THREE.BufferAttribute(A[2], 3));
-  }
   // the shader: after skinning, each region's offset and swell
   function patch(mesh, U) {
     var mats = Array.isArray(mesh.material) ? mesh.material : [mesh.material], out = [];
@@ -151,9 +133,16 @@ LVS.SoftBody = (function () {
           if (prev) prev.call(this, sh, r);
           if (!this.userData.softU) return;            // a copy made elsewhere, on a mesh that isn't soft
           sh.uniforms.uSoftO = this.userData.softU.uSoftO; sh.uniforms.uSoftC = this.userData.softU.uSoftC;
-          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nattribute vec3 softA;\nattribute vec3 softB;\nattribute vec3 softC;\nuniform vec3 uSoftO[9];\nuniform vec4 uSoftC[9];\nvec3 softAt(float w, int i, vec3 p) { return w * (uSoftO[i] + (p - uSoftC[i].xyz) * uSoftC[i].w); }")
-            .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n{ vec3 p0 = transformed;\n" +
-              "transformed += softAt(softA.x, 0, p0) + softAt(softA.y, 1, p0) + softAt(softA.z, 2, p0) + softAt(softB.x, 3, p0) + softAt(softB.y, 4, p0) + softAt(softB.z, 5, p0) + softAt(softC.x, 6, p0) + softAt(softC.y, 7, p0) + softAt(softC.z, 8, p0); }");
+          // no extra vertex attributes (bodies with morph targets have no slots to spare): each
+          // vertex's weight comes from its rest position in the skeleton's bind space
+          sh.uniforms.uSoftB = this.userData.softU.uSoftB; sh.uniforms.uSoftS = this.userData.softU.uSoftS;
+          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uSoftO[9];\nuniform vec4 uSoftC[9];\nuniform vec4 uSoftB[9];\nuniform float uSoftS[9];")
+            .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n#ifdef USE_SKINNING\n{ vec3 p0 = transformed; vec3 bp = (bindMatrix * vec4(position, 1.0)).xyz; vec3 add = vec3(0.0);\n" +
+              "for (int i = 0; i < 9; i++) { float r = uSoftB[i].w; if (r <= 0.0) continue; vec3 d = bp - uSoftB[i].xyz;\n" +
+              "  float e = sqrt(d.x * d.x / 0.8 + d.y * d.y + d.z * d.z / 1.15) / r; if (e >= 1.0) continue;\n" +
+              "  float w = smoothstep(0.0, 1.0, 1.0 - e); if (uSoftS[i] != 0.0) w *= smoothstep(0.0, 1.0, (d.z * uSoftS[i] / r + 0.35) / 0.6);\n" +
+              "  add += w * (uSoftO[i] + (p0 - uSoftC[i].xyz) * uSoftC[i].w); }\n" +
+              "transformed += add; }\n#endif");
         };
         m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + (this.userData.softU ? "|soft" : ""); };
         m.needsUpdate = true;
@@ -166,7 +155,8 @@ LVS.SoftBody = (function () {
   }
   function uniforms() {
     var o = [], c = []; for (var i = 0; i < NS; i++) { o.push(new THREE.Vector3()); c.push(new THREE.Vector4()); }
-    return { uSoftO: { value: o }, uSoftC: { value: c } };
+    var b = [], sd = []; for (i = 0; i < NS; i++) { b.push(new THREE.Vector4()); sd.push(0); }
+    return { uSoftO: { value: o }, uSoftC: { value: c }, uSoftB: { value: b }, uSoftS: { value: sd } };
   }
 
   /* ---------------- a soft body ---------------- */
@@ -208,23 +198,41 @@ LVS.SoftBody = (function () {
       return best;
     });
     sb.spr = sb.regs.map(function () { return { p: new THREE.Vector3(), v: new THREE.Vector3(), w: null, wv: new THREE.Vector3(), scale: 0 }; });
+    sb.regs.forEach(function (g, i) {
+      if (g) sb.U.uSoftB.value[i].set(g.c[0], g.c[1], g.c[2], g.r); else sb.U.uSoftB.value[i].set(0, 0, 0, 0);
+      sb.U.uSoftS.value[i] = g ? g.side * g.fwd : 0;
+    });
     sb.meshes = [];
     rescan(sb, true);
   }
   function rescan(sb, force) {
     skinned(sb.rig.root, sb.rig.skeleton).forEach(function (m) {
-      var key = sb.sig + "|" + m.geometry.uuid;
-      if (force || m.geometry.userData.softSig !== key) { weigh(m, sb.regs); m.geometry.userData.softSig = key; }
       var mats = Array.isArray(m.material) ? m.material : [m.material];
       if (m.userData.softDone !== sb.U || mats.some(function (q) { return q && q.userData.softU !== sb.U; })) patch(m, sb.U);
       if (sb.meshes.indexOf(m) < 0) sb.meshes.push(m);
     });
     sb.meshes = sb.meshes.filter(function (m) { return m.parent; });
   }
+  // a shader this device can't build: take the soft body back off, so the body is drawn as before
+  var broken = false;
+  function healthy(sb) {
+    var R = st.renderer; if (!R || !R.properties) return true;
+    var bad = false;
+    sb.meshes.forEach(function (m) { (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (q) {
+      if (!q || !q.userData.softU) return;
+      var pr = R.properties.get(q), prog = pr && (pr.program || pr.currentProgram);
+      if (prog && prog.diagnostics && prog.diagnostics.runnable === false) bad = true;
+    }); });
+    return !bad;
+  }
+  function strip(sb) {
+    sb.meshes.forEach(function (m) { (Array.isArray(m.material) ? m.material : [m.material]).forEach(function (q) { if (q && q.userData.softU) { q.userData.softU = null; q.userData.softOwner = null; q.needsUpdate = true; } }); m.userData.softDone = null; });
+  }
   function detach(sb) {
     bodies = bodies.filter(function (b) { return b !== sb; });
     if (sb.U) { sb.U.uSoftO.value.forEach(function (v) { v.set(0, 0, 0); }); sb.U.uSoftC.value.forEach(function (v) { v.set(0, 0, 0, 0); }); }
     if (sb.rig && sb.rig.softBody === sb) sb.rig.softBody = null;
+    if (!sb.rig.root.parent || broken) strip(sb);
   }
 
   /* ---------------- the springs ---------------- */
@@ -306,10 +314,16 @@ LVS.SoftBody = (function () {
       W.forEach(function (o) {
         var sb = o.rig.softBody;
         if (sb && sb.who.key !== o.who.key) { detach(sb); sb = null; }
+        if (broken) return;
         if (!sb) { try { sb = attach(o.rig, o.who); } catch (e) { if (window.console) console.warn("SoftBody:", e); sb = null; } }
         if (sb) { keep.push(sb); try { rescan(sb, false); } catch (e) {} }
       });
       bodies.slice().forEach(function (sb) { if (keep.indexOf(sb) < 0) detach(sb); });
+      bodies.slice().forEach(function (sb) {
+        if (healthy(sb)) return;
+        broken = true; strip(sb); detach(sb);
+        if (window.console) console.warn("SoftBody: this device can't build the soft-body shader; turned off");
+      });
     }
     var d = Math.min(dt, 0.1);
     bodies.forEach(function (sb) { try { step(sb, d); } catch (e) { if (window.console) console.warn("SoftBody step:", e); detach(sb); } });
