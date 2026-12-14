@@ -418,8 +418,7 @@ Pick how each part of the character you're playing moves:
   landing, or a hit or a fight: the part swells (+) or tightens (−) by up
   to 60% / 40%. Hits in a fight also throw the flesh. **🔔 Shake test**
   gives three little hops so you can see it; on a phone the panel sits at the
-  top of the screen so your character stays in view. It
-  bounces it on the spot.
+  top of the screen so your character stays in view.
 - It runs on the GPU with no extra vertex data (bodies with morph targets have
   no attribute slots to spare): every skinned mesh of the character (the body and the
   clothes fitted to it) gets a weight per region, and a spring per region
