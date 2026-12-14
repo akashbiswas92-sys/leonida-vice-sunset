@@ -26,8 +26,8 @@ LVS.SoftBody = (function () {
   // regions: height from the feet and sideways offset as fractions of the body's height;
   // side: which surface the soft flesh sits under (front, back, or the middle of the limb)
   var REG = {
-    chestL: { y: 0.722, x: 0.054, side: 1, r: 0.047 }, chestR: { y: 0.722, x: -0.054, side: 1, r: 0.047 },
-    buttL: { y: 0.488, x: 0.047, side: -1, r: 0.058 }, buttR: { y: 0.488, x: -0.047, side: -1, r: 0.058 },
+    chestL: { y: 0.722, x: 0.054, side: 1, r: 0.056 }, chestR: { y: 0.722, x: -0.054, side: 1, r: 0.056 },
+    buttL: { y: 0.49, x: 0.048, side: -1, r: 0.066 }, buttR: { y: 0.49, x: -0.048, side: -1, r: 0.066 },
     belly: { y: 0.6, x: 0, side: 1, r: 0.068 },
     thighL: { y: 0.4, x: 0.055, side: 0, r: 0.06 }, thighR: { y: 0.4, x: -0.055, side: 0, r: 0.06 },
     spotL: null, spotR: null
@@ -43,11 +43,11 @@ LVS.SoftBody = (function () {
   // k: spring stiffness, c: damping, m: how much the movement throws it, max: furthest it goes (x height)
   var FEEL = {
     off: null,
-    soft: { k: 55, c: 4.6, m: 0.5, max: 0.02, label: "Soft" },
-    bouncy: { k: 80, c: 2.1, m: 0.6, max: 0.024, label: "Bouncy" },
+    soft: { k: 55, c: 4.0, m: 0.55, max: 0.026, label: "Soft" },
+    bouncy: { k: 75, c: 1.6, m: 0.65, max: 0.032, label: "Bouncy" },
     firm: { k: 170, c: 9, m: 0.3, max: 0.01, label: "Firm" },
     stiff: { k: 650, c: 48, m: 0.08, max: 0.0035, label: "Stiff" },
-    curvable: { k: 28, c: 3.4, m: 0.85, max: 0.038, label: "Curvable" }
+    curvable: { k: 28, c: 3.0, m: 0.9, max: 0.046, label: "Curvable" }
   };
   var EVENTS = { none: "No change", breath: "Breathing", walk: "Walking", run: "Running", jump: "Jumping / landing", hit: "A hit or a fight" };
   function defaults(woman) {
@@ -111,7 +111,7 @@ LVS.SoftBody = (function () {
     }
     var z;
     if (R.side === 0) { if (!cnt) return null; z = sum / cnt; }
-    else { if (best === null) return null; z = best - R.side * r * 0.62; }
+    else { if (best === null) return null; z = best - R.side * r * 0.38; }      // just under the skin, so the surface gets the full movement
     return { c: [x, y, z * M.fwd], r: r, side: R.side, fwd: M.fwd };
   }
   function smooth(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
@@ -140,7 +140,7 @@ LVS.SoftBody = (function () {
             .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n#ifdef USE_SKINNING\n{ vec3 p0 = transformed; vec3 bp = (bindMatrix * vec4(position, 1.0)).xyz; vec3 add = vec3(0.0);\n" +
               "for (int i = 0; i < 9; i++) { float r = uSoftB[i].w; if (r <= 0.0) continue; vec3 d = bp - uSoftB[i].xyz;\n" +
               "  float e = sqrt(d.x * d.x / 0.8 + d.y * d.y + d.z * d.z / 1.15) / r; if (e >= 1.0) continue;\n" +
-              "  float w = smoothstep(0.0, 1.0, 1.0 - e); if (uSoftS[i] != 0.0) w *= smoothstep(0.0, 1.0, (d.z * uSoftS[i] / r + 0.35) / 0.6);\n" +
+              "  float w = smoothstep(0.0, 1.0, (1.0 - e) / 0.55); if (uSoftS[i] != 0.0) w *= smoothstep(0.0, 1.0, (d.z * uSoftS[i] / r + 0.35) / 0.6);\n" +
               "  add += w * (uSoftO[i] + (p0 - uSoftC[i].xyz) * uSoftC[i].w); }\n" +
               "transformed += add; }\n#endif");
         };
@@ -269,7 +269,7 @@ LVS.SoftBody = (function () {
       if (dt > 0.2 || !isFinite(ax)) { S.p.set(0, 0, 0); S.v.set(0, 0, 0); continue; }       // a teleport or a hitch: settle
       var lim = 60; ax = Math.max(-lim, Math.min(lim, ax)); ay = Math.max(-lim, Math.min(lim, ay)); az = Math.max(-lim, Math.min(lim, az));
       var m = F.m * pt.amt, k = F.k, c = F.c;
-      if (sb.kick) { S.v.y += sb.kick * (s % 2 ? 0.9 : 1.1) * m; S.v.x += sb.kick * 0.2 * (s % 2 ? -1 : 1) * m; }
+      if (sb.kick) { S.v.y -= sb.kick * (s % 2 ? 0.95 : 1.05) * m * 1.6; S.v.x += sb.kick * 0.25 * (s % 2 ? -1 : 1) * m; }
       for (var it = 0; it < n; it++) {
         S.v.x += (-k * S.p.x - c * S.v.x - ax * m) * h; S.v.y += (-k * S.p.y - c * S.v.y - ay * m) * h; S.v.z += (-k * S.p.z - c * S.v.z - az * m) * h;
         S.p.x += S.v.x * h; S.p.y += S.v.y * h; S.p.z += S.v.z * h;
@@ -337,7 +337,11 @@ LVS.SoftBody = (function () {
   /* ---------------- the panel ---------------- */
   var panel = null, open = false;
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
-  var CSS = "position:fixed;right:8px;top:8px;bottom:8px;width:min(330px,88vw);z-index:4005;overflow:auto;padding:10px 12px 14px;border-radius:16px;" +
+  function css() {
+    var narrow = window.innerWidth < 700;
+    return (narrow ? "position:fixed;left:6px;right:6px;top:6px;max-height:38vh;" : "position:fixed;right:8px;top:8px;bottom:8px;width:330px;") + CSS;
+  }
+  var CSS = "z-index:4005;overflow:auto;padding:10px 12px 14px;border-radius:16px;" +
     "background:rgba(18,16,28,0.95);border:1px solid rgba(255,255,255,0.18);color:#fff;font:13px system-ui;box-shadow:0 8px 24px rgba(0,0,0,0.5);-webkit-overflow-scrolling:touch;";
   var BTN = "margin:2px;padding:5px 8px;border-radius:10px;border:1px solid rgba(255,255,255,0.2);background:rgba(60,56,84,0.9);color:#fff;font:600 12px system-ui;cursor:pointer;";
   function render() {
@@ -377,7 +381,12 @@ LVS.SoftBody = (function () {
     var a = t.dataset.a, g = t.dataset.g;
     if (a === "close") { toggle(false); return; }
     if (a === "onoff") { edit(function (c) { c.on = !c.on; }); render(); return; }
-    if (a === "kick") { var p = st.player; if (p.rig) poke(p.rig, 1.4); return; }
+    if (a === "kick") {
+      var p = st.player; if (!p.rig) return;
+      if (!p.rig.softBody) { if (window.showToast) window.showToast("Soft body is off for this character — pick a feel for a part first"); return; }
+      [0, 380, 760].forEach(function (ms) { setTimeout(function () { poke(p.rig, 1.6); }, ms); });          // three little hops
+      return;
+    }
     if (t.dataset.feel) { edit(function (c) { c.parts[g].feel = t.dataset.feel; }); render(); return; }
     if (t.dataset.side !== undefined && g) { edit(function (c) { c.parts[g].side = +t.dataset.side; }); render(); return; }
     if (a === "mirror") { edit(function (c) { c.parts.spot.mirror = !c.parts.spot.mirror; }); render(); return; }
@@ -391,12 +400,12 @@ LVS.SoftBody = (function () {
   function toggle(on) {
     open = on === undefined ? !open : !!on;
     if (open && !panel) {
-      panel = document.createElement("div"); panel.id = "soft-studio"; panel.style.cssText = CSS;
+      panel = document.createElement("div"); panel.id = "soft-studio";
       panel.addEventListener("click", onClick); panel.addEventListener("input", onInput); panel.addEventListener("change", onInput);
       ["pointerdown", "touchstart", "keydown", "wheel"].forEach(function (ev) { panel.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
       document.body.appendChild(panel);
     }
-    if (panel) panel.style.display = open ? "block" : "none";
+    if (panel) { panel.style.cssText = css(); panel.style.display = open ? "block" : "none"; }
     if (open) render();
   }
   function init(state) { st = state; }
