@@ -610,5 +610,16 @@ LVS.Pedestrians = (function () {
     }
   }
 
-  return { build: build, update: update, cloneHuman: cloneHuman, cloneHero: cloneHero, groundFeet: groundFeet };
+  /* One realistic adult from the crowd's pool (for the islands' townsfolk,
+     js/03h-settlements.js): resolves with { root, mixer, actions } or null. */
+  function clonePerson(i, female, tint) {
+    return loadPool().then(function (pool) {
+      LVS._pool = pool;
+      var adults = pool.filter(function (e) { return !e.kid && !e.police && (female === undefined || (e.g === "f") === !!female); });
+      if (!adults.length) adults = pool;
+      var e = adults[Math.abs(i) % adults.length];
+      return e ? cloneFromEntry(e, tint || 0, 0.96 + (Math.abs(i * 37) % 9) / 100, 0) : null;
+    }).catch(function () { return null; });
+  }
+  return { build: build, update: update, cloneHuman: cloneHuman, cloneHero: cloneHero, groundFeet: groundFeet, clonePerson: clonePerson };
 })();

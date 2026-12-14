@@ -662,6 +662,7 @@ LVS.Main = (function () {
     if (LVS.Temple) LVS.Temple.build(st.scene, st);        // Shri Jagannath Mandir
     if (LVS.Water) LVS.Water.init(st.scene, st);           // the sea, lakes and rivers (js/03f-water.js)
     if (LVS.IslandLife) LVS.IslandLife.init(st.scene, st); // the islands' trees, towns and villages (js/03g-islandlife.js)
+    if (LVS.Settlements) LVS.Settlements.init(st.scene, st); // their buildings and people (js/03h-settlements.js)
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
     if (LVS.Autos) LVS.Autos.build(st.scene, st);          // auto-rickshaws with drivers and passengers
@@ -764,6 +765,7 @@ LVS.Main = (function () {
           if (LVS.Temple) LVS.Temple.update(dt);
           if (LVS.Water) LVS.Water.update(dt);
           if (LVS.IslandLife) LVS.IslandLife.update(dt);
+          if (LVS.Settlements) LVS.Settlements.update(dt);
           updateCamera();
           LVS.Controls.renderMinimap();
         } else {

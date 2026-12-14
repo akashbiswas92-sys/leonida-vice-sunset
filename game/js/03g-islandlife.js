@@ -364,7 +364,7 @@ LVS.IslandLife = (function () {
         if (!c3 || c3 === 5 || Math.hypot(wv.x - LAND.x, wv.z - LAND.z) < 60 || (!tw && (c3 === 1 || c3 === 3 || SNOW[kk]))) continue;
         var base = tw ? Ot[kk] : Of[kk], yM = (P.getY(v) - G.SEA) * G.S - G.DROP;
         if (!(yM > base + 3)) continue;
-        if (tw && yM - base > 14) SPIRES.push({ x: CX0 - lx * G.S, z: CZ0 - lz * G.S, y: base, h: yM - base, town: tw.key });
+        if ((tw || c3 === 4) && yM - base > 10) SPIRES.push({ x: CX0 - lx * G.S, z: CZ0 - lz * G.S, y: base, h: yM - base, town: tw ? tw.key : null });   // the grey spires are the town's modern towers and tech parks
         t = base;
       }
       var ym = (t + G.DROP) / G.S + G.SEA;              // back to the model's units
@@ -372,7 +372,7 @@ LVS.IslandLife = (function () {
     }
     // a spire is several points: one tower each
     var T3 = [];
-    SPIRES.sort(function (a, b) { return b.h - a.h; }).forEach(function (sp) { if (!T3.some(function (q) { return Math.hypot(q.x - sp.x, q.z - sp.z) < 14; })) T3.push(sp); });
+    SPIRES.sort(function (a, b) { return b.h - a.h; }).forEach(function (sp) { if (!T3.some(function (q) { return Math.hypot(q.x - sp.x, q.z - sp.z) < 22; })) T3.push(sp); });
     SPIRES = T3;
     I.reraster();
     G = I.grid();

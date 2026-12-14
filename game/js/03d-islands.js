@@ -98,6 +98,7 @@ LVS.Islands = (function () {
       if (LVS.Temple && LVS.Temple.ground) { var ty = LVS.Temple.ground(x, z); if (ty !== null) return ty; }
       return 0;
     }
+    if (LVS.Settlements && LVS.Settlements.ground) { var sy = LVS.Settlements.ground(x, z); if (sy !== null) return sy; }   // floors of the islands' buildings
     var h = islandY(x, z);
     return h === null ? null : h;
   }
@@ -245,6 +246,10 @@ LVS.Islands = (function () {
     if (x <= 56 && z >= -470) return LVS.Temple && LVS.Temple.inside && LVS.Temple.inside(x, z) ? "Shri Jagannath Mandir" : "the north outskirts";
     var h = islandY(x, z);
     if (h === null || h < COAST) return "the bay";
+    var rm = LVS.Settlements && LVS.Settlements.roomAt ? LVS.Settlements.roomAt(x, z) : null;
+    if (rm) return rm.name;
+    var vg = LVS.Settlements && LVS.Settlements.groups ? LVS.Settlements.groups().filter(function (g) { return Math.hypot(g.x - x, g.z - z) < Math.min(g.r, 110); })[0] : null;
+    if (vg) return vg.name;
     var best = null, bd = 1e18;
     places.forEach(function (p) { if (p.area !== "Navadweep Islands") return; var d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } });
     return best ? (bd < 120 ? best.name : "Navadweep Islands, near " + best.name) : "Navadweep Islands";
