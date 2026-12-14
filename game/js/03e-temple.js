@@ -69,7 +69,9 @@ LVS.Temple = (function () {
     for (var j2 = 0; j2 < GNZ; j2++) for (var i2 = 0; i2 < GNX; i2++) {
       var x2 = GX0 + (i2 + 0.5) * GC, z2 = GZ0 + (j2 + 0.5) * GC;
       if (inRect(ROOM, x2, z2, -0.35) || inRect(DOOR, x2, z2, -0.3) || inRect(GATE, x2, z2, -0.3) ||
-          (Math.abs(x2 - CXW) < 1.6 && z2 > DOOR.z1 - 0.5 && z2 < GATE.z0 + 0.5)) G[j2 * GNX + i2] = 0.02;
+          (Math.abs(x2 - CXW) < 1.6 && z2 > DOOR.z1 - 0.5 && z2 < GATE.z0 + 0.5) ||
+          // the gate's threshold and steps, out to the forecourt: you walk straight in
+          (x2 > GATE.x0 + 0.3 && x2 < GATE.x1 - 0.3 && z2 > GATE.z1 - 0.5 && z2 < GATE.z1 + 3)) G[j2 * GNX + i2] = 0.02;
     }
     // the throne: you can't climb onto it
     for (var j3 = 0; j3 < GNZ; j3++) for (var i3 = 0; i3 < GNX; i3++) {
