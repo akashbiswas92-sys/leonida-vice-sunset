@@ -875,7 +875,44 @@ LVS.GlbCloth = (function () {
   }
 
   /* ---------- the cloth at run time ---------- */
+  /* A piece with no free points (lingerie, anything snug) moves only with her
+     skin: drawn as a skinned mesh on her own skeleton, the graphics card does
+     the work, and nothing runs per frame in script. */
+  function skinnedCloth(rig, body, src, fit) {
+    var n = fit.bind.length / 3, geo = new THREE.BufferGeometry();
+    geo.setAttribute("position", new THREE.BufferAttribute(fit.bind, 3));       // the same array: the studio's shaping edits it
+    Object.keys(src.geo.attributes).forEach(function (k) { if (!/^(position|normal|skinIndex|skinWeight)$/.test(k)) geo.setAttribute(k, src.geo.attributes[k].clone()); });
+    var SI = new Uint16Array(n * 4); for (var i = 0; i < n * 4; i++) SI[i] = fit.SI[i];
+    geo.setAttribute("skinIndex", new THREE.BufferAttribute(SI, 4));
+    geo.setAttribute("skinWeight", new THREE.BufferAttribute(new Float32Array(fit.SW), 4));
+    geo.setIndex(src.geo.index.clone());
+    smoothNormals(geo, fit);
+    var mat = src.keep ? src.mat : src.mat.clone(); mat.side = THREE.DoubleSide; mat.skinning = true; mat.needsUpdate = true;
+    if (!src.keep) { if (mat.map) mat.map.anisotropy = 4; mat.roughness = 0.62; mat.metalness = 0.05; }
+    var mesh = new THREE.SkinnedMesh(geo, mat);
+    mesh.frustumCulled = false; mesh.castShadow = true;
+    mesh.userData.isCloth = true; mesh.userData.glbCloth = true; mesh.userData.fit = fit; mesh.userData.gpu = true;
+    mesh.position.copy(body.position); mesh.quaternion.copy(body.quaternion); mesh.scale.copy(body.scale);
+    body.parent.add(mesh);
+    mesh.bind(body.skeleton, body.bindMatrix);
+    return mesh;
+  }
+  // normals smooth across the texture seams (welded points share one)
+  function smoothNormals(geo, fit) {
+    var P = geo.attributes.position.array, n = P.length / 3, idx = geo.index.array, wid = fit.W.wid, F = new Float32Array(fit.W.n * 3), N = new Float32Array(n * 3);
+    for (var t = 0; t < idx.length; t += 3) {
+      var a = idx[t], b = idx[t + 1], c = idx[t + 2];
+      var ux = P[b * 3] - P[a * 3], uy = P[b * 3 + 1] - P[a * 3 + 1], uz = P[b * 3 + 2] - P[a * 3 + 2], vx = P[c * 3] - P[a * 3], vy = P[c * 3 + 1] - P[a * 3 + 1], vz = P[c * 3 + 2] - P[a * 3 + 2];
+      var nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
+      [a, b, c].forEach(function (v) { var w = wid[v] * 3; F[w] += nx; F[w + 1] += ny; F[w + 2] += nz; });
+    }
+    for (var i = 0; i < n; i++) { var w = wid[i] * 3, l = Math.hypot(F[w], F[w + 1], F[w + 2]) || 1; N[i * 3] = F[w] / l; N[i * 3 + 1] = F[w + 1] / l; N[i * 3 + 2] = F[w + 2] / l; }
+    if (geo.attributes.normal) { geo.attributes.normal.array.set(N); geo.attributes.normal.needsUpdate = true; }
+    else geo.setAttribute("normal", new THREE.BufferAttribute(N, 3));
+  }
   function makeCloth(rig, body, src, fit) {
+    var anyFree = false; for (var fi = 0; fi < fit.free.length && !anyFree; fi++) if (fit.free[fi] > 0) anyFree = true;
+    if (!anyFree && body.isSkinnedMesh && fit.SI && fit.SW) return skinnedCloth(rig, body, src, fit);
     var n = fit.bind.length / 3, geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
     geo.setAttribute("normal", new THREE.BufferAttribute(new Float32Array(n * 3), 3));
@@ -1436,6 +1473,7 @@ LVS.GlbCloth = (function () {
         var ms = [].concat(mesh);
         ms.forEach(function (m) { sequinize(m.material, pc); (rig._cloth || (rig._cloth = [])).push(m); m.userData.piece = pc._pi; m.userData.item = pc._item; m.userData.phys = physOf(pc); });
         if (LVS.Wardrobe.shapePiece) LVS.Wardrobe.shapePiece(body, ms, pc, j);     // the Fashion Studio's width / length / tilt...
+        ms.forEach(function (m) { if (m.userData.gpu) { m.geometry.attributes.position.needsUpdate = true; smoothNormals(m.geometry, m.userData.fit); } });
       }
       var ah = body.geometry.attributes.aHide; if (ah) ah.needsUpdate = true;
       if (done) done();

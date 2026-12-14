@@ -31,7 +31,7 @@ LVS.Islands = (function () {
   var NORTH = -212;                    // the old city strip ends here; the outskirts go on to -470
   var H = null, HN = 400, HX0 = -0.95, HX1 = 0.95, HZ0 = -0.97, HZ1 = 0.97;
   var deckY = 8, BX1 = 420, ready = false, island = null;
-  var nodes = [], places = [], roadsDrawn = false;
+  var nodes = [], places = [], roadsDrawn = false, meshGeo = null;
 
   function smooth01(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
   function toW(lx, lz) { return { x: CX - lx * S, z: CZ - lz * S }; }
@@ -439,6 +439,7 @@ LVS.Islands = (function () {
     }).then(function (gl) {
       var mesh = null; gl.scene.traverse(function (o) { if (o.isMesh && !mesh) mesh = o; });
       if (!mesh) throw new Error("no mesh");
+      meshGeo = mesh.geometry;
       raster(mesh.geometry);
       var m = mesh.material; m.side = THREE.FrontSide; m.metalness = 0; m.roughness = 1; m.envMapIntensity = 0.6;
       island = gl.scene;
@@ -476,6 +477,11 @@ LVS.Islands = (function () {
     ready: function () { return ready; }, tracks: function () { return tracksW; }, object: function () { return island; },
     // the island's footprint on the map (world rect, turned half a revolution)
     mapRect: { x0: CX - 0.95 * S, x1: CX + 0.95 * S, z0: CZ - 0.97 * S, z1: CZ + 0.97 * S },
-    BZ: BZ, BW: BW, COAST: COAST, bridgeX1: function () { return BX1; }
+    BZ: BZ, BW: BW, COAST: COAST, bridgeX1: function () { return BX1; },
+    // for the island's life (js/03g-islandlife.js): the model's own mesh, its height grid, and a fresh grid after edits
+    geometry: function () { return meshGeo; },
+    grid: function () { return { H: H, N: HN, x0: HX0, x1: HX1, z0: HZ0, z1: HZ1, S: S, SEA: SEA, DROP: DROP, CX: CX, CZ: CZ }; },
+    reraster: function () { if (meshGeo) { raster(meshGeo); meshGeo.computeVertexNormals(); meshGeo.attributes.position.needsUpdate = true; meshGeo.computeBoundingSphere(); } },
+    toW: toW, toL: toL
   };
 })();
