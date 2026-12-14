@@ -316,16 +316,16 @@ LVS.GlbCloth = (function () {
     var apply = function () { for (var q = 0; q < Wn * 3; q++) X[q] += D[q]; };
     normals();
     // 1) loose parts come in towards her (the change spread wide, so folds and seams stay)
-    if (o.pull > 0) for (var pi = 0; pi < 2; pi++) {
+    if (o.pull > 0) for (var pi = 0; pi < (o.passes || 2); pi++) {
       D.fill(0);
       for (var w1 = 0; w1 < Wn; w1++) {
         var x = X[w1 * 3], y = X[w1 * 3 + 1], z = X[w1 * 3 + 2], rd = o.radial && o.radial(x, y, z);
         if (rd) { D[w1 * 3] = rd.dx * rd.need * o.pull; D[w1 * 3 + 2] = rd.dz * rd.need * o.pull; continue; }
-        var bi = near(x, y, z, 2); if (bi < 0) continue;
+        var bi = near(x, y, z, o.reach || 2); if (bi < 0) continue;
         var nbx = NB[bi * 3], nby = NB[bi * 3 + 1], nbz = NB[bi * 3 + 2];
-        var sd = (x - Pb[bi * 3]) * nbx + (y - Pb[bi * 3 + 1]) * nby + (z - Pb[bi * 3 + 2]) * nbz;
-        if (sd <= o.off + o.ease || (o.keep && o.keep(y, nby))) continue;
-        var m = -(sd - o.off - o.ease) * o.pull; D[w1 * 3] = nbx * m; D[w1 * 3 + 1] = nby * m; D[w1 * 3 + 2] = nbz * m;
+        var sd = (x - Pb[bi * 3]) * nbx + (y - Pb[bi * 3 + 1]) * nby + (z - Pb[bi * 3 + 2]) * nbz, of1 = o.offAt ? o.offAt(x, y, z) : o.off;
+        if (sd <= of1 + o.ease || (o.keep && o.keep(y, nby))) continue;
+        var m = -(sd - of1 - o.ease) * o.pull; D[w1 * 3] = nbx * m; D[w1 * 3 + 1] = nby * m; D[w1 * 3 + 2] = nbz * m;
       }
       smooth(3, false); apply(); normals();
     }
@@ -337,8 +337,8 @@ LVS.GlbCloth = (function () {
         if (rd2) { if (rd2.need > 0) { D[w2 * 3] = rd2.dx * rd2.need; D[w2 * 3 + 2] = rd2.dz * rd2.need; any++; } continue; }
         var b2 = near(x2, y2, z2, 1); if (b2 < 0) continue;
         var nx = NB[b2 * 3], ny = NB[b2 * 3 + 1], nz = NB[b2 * 3 + 2];
-        var sd2 = (x2 - Pb[b2 * 3]) * nx + (y2 - Pb[b2 * 3 + 1]) * ny + (z2 - Pb[b2 * 3 + 2]) * nz;
-        if (sd2 >= o.off) continue;
+        var sd2 = (x2 - Pb[b2 * 3]) * nx + (y2 - Pb[b2 * 3 + 1]) * ny + (z2 - Pb[b2 * 3 + 2]) * nz, of2 = o.offAt ? o.offAt(x2, y2, z2) : o.off;
+        if (sd2 >= of2) continue;
         var vx = N[w2 * 3], vy = N[w2 * 3 + 1], vz = N[w2 * 3 + 2], dn = vx * nx + vy * ny + vz * nz, amt;
         if (o.outward) {
           // out from the middle of the limb, in steps: inside a thin part (toes) the nearest skin
@@ -347,15 +347,26 @@ LVS.GlbCloth = (function () {
           if (dd < 0) { vx = -vx; vy = -vy; vz = -vz; dd = -dd; }
           if (dd < 0.3) { vx = od[0]; vy = od[1]; vz = od[2]; }
           dn = vx * nx + vy * ny + vz * nz;
-          amt = dn >= 0.35 ? Math.min(0.006, (o.off - sd2) / dn) : 0.003;
+          amt = dn >= 0.35 ? Math.min(0.006, (of2 - sd2) / dn) : 0.003;
         } else {
-          if (dn < 0.35) { vx = nx; vy = ny; vz = nz; dn = 1; }
-          amt = Math.min(0.03, (o.off - sd2) / dn);
+          if (dn < 0.35 || o.skinPush) { vx = nx; vy = ny; vz = nz; dn = 1; }      // (lingerie: always straight off the skin)
+          amt = Math.min(0.03, (of2 - sd2) / dn);
         }
         D[w2 * 3] = vx * amt; D[w2 * 3 + 1] = vy * amt; D[w2 * 3 + 2] = vz * amt; any++;
       }
       if (!any) break;
       D0.set(D); smooth(2, true); apply();
+      // spikes (a point dragged far from its neighbours, e.g. into a crease): back among them
+      if (o.despike && it < (o.iters || 8) - 2) {
+        var A1 = new Float32Array(Wn * 3), C1 = new Float32Array(Wn);
+        for (var e1 = 0; e1 < E.length; e1 += 2) { var a1 = E[e1], b1 = E[e1 + 1]; for (var c1 = 0; c1 < 3; c1++) { A1[a1 * 3 + c1] += X[b1 * 3 + c1]; A1[b1 * 3 + c1] += X[a1 * 3 + c1]; } C1[a1]++; C1[b1]++; }
+        for (var w3 = 0; w3 < Wn; w3++) {
+          if (!C1[w3]) continue;
+          var mx = A1[w3 * 3] / C1[w3], my = A1[w3 * 3 + 1] / C1[w3], mz = A1[w3 * 3 + 2] / C1[w3];
+          if (Math.hypot(X[w3 * 3] - mx, X[w3 * 3 + 1] - my, X[w3 * 3 + 2] - mz) > o.despike) { X[w3 * 3] = mx; X[w3 * 3 + 1] = my; X[w3 * 3 + 2] = mz; }
+        }
+        normals();
+      }
     }
     return near;
   }
@@ -455,8 +466,12 @@ LVS.GlbCloth = (function () {
       role = piece.role; src = piece;
       gp = src.geo.attributes.position; n = gp.count; G = new Float32Array(gp.array);
       W = weld(G, n, 1e5); E = edgesOf(src.geo.index.array, W.wid);
-      isTop = new Uint8Array(n).fill(role === "top" ? 1 : 0);
+      isTop = new Uint8Array(n).fill(role === "top" || role === "bra" ? 1 : 0);
     }
+    // lingerie (a bra, a brief): fitted by its own landmarks, snug, not as part of an outfit
+    var LING = role === "bra" || role === "brief", gLo = 1e9, gHi = -1e9;
+    if (LING) for (var gl0 = 0; gl0 < n; gl0++) { gLo = Math.min(gLo, G[gl0 * 3 + 1]); gHi = Math.max(gHi, G[gl0 * 3 + 1]); }
+    var gH2 = gHi - gLo, crotchP = (mp.crotchY !== undefined ? mp.crotchY : j.hips[1] - 0.08) + (hips.y - j.hips[1]);
     // Length works on this piece only: a top's hem goes down (or up) from the bust, its straps and
     // bust staying put; a skirt or dress is lengthened below the hips (as before)
     var mapP = mapY;
@@ -474,10 +489,35 @@ LVS.GlbCloth = (function () {
       }
       return { cx: 0, cz: 0, W: 1, D: 1 };
     };
+    if (role === "bra") hemY = bust.y - 0.16; else if (role === "brief") hemY = crotchP - 0.03;
     var HB = hullTable(Pb, B.n, trunk, hemY - 0.05, shY + 0.06, 0.005, 96);
+    var lingAnchors = null, lingScale = 0;
+    if (role === "bra") {
+      // the cups' deepest point → her bust; the cups keep their proportions (scaled to her chest's
+      // width), and the straps above them reach up to the top of her shoulders
+      var gB = gLo + 0.4 * gH2, gbz2 = -1e9, gCup = -1e9;
+      for (var b0 = 0; b0 < n; b0++) { var yb0 = G[b0 * 3 + 1]; if (yb0 < gLo + 0.6 * gH2 && G[b0 * 3 + 2] > gbz2) { gbz2 = G[b0 * 3 + 2]; gB = yb0; } }
+      for (var b1 = 0; b1 < n; b1++) if (G[b1 * 3 + 2] > 0.35 * gbz2 && Math.abs(G[b1 * 3]) > 0.04 * gH2) gCup = Math.max(gCup, G[b1 * 3 + 1]);
+      if (gCup <= gB) gCup = gB + 0.3 * gH2;
+      var sB = HB.W[HB.row(bust.y)] / statW(gB).W, cupB = bust.y + (gCup - gB) * sB, strapTop = Math.max(cupB + 0.02, shY + 0.004);
+      mapP = function (v) { return (v <= gCup ? bust.y + (v - gB) * sB : cupB + (v - gCup) / Math.max(1e-4, gHi - gCup) * (strapTop - cupB)) + DY; };
+      lingAnchors = [gLo + 0.06 * gH2, gB];
+      hemY = mapP(gLo);
+    } else if (role === "brief") {
+      // a brief is cut to real proportions: one scale for all of it, set so its waistband goes round
+      // her as far as her body does at that height (ellipse perimeters), the gusset just under her crotch
+      var ell = function (w, d) { var a = w / 2, c = d / 2; return Math.PI * (3 * (a + c) - Math.sqrt((3 * a + c) * (a + 3 * c))); };
+      var gRing = gHi - 0.05 * gH2, sg = statW(gRing), gPer = ell(sg.W, sg.D), sP = 0.4;
+      for (var it0 = 0; it0 < 3; it0++) { var yr = crotchP - 0.012 + (gRing - gLo) * sP, rr = HB.row(yr); sP = ell(HB.W[rr], HB.D[rr]) / gPer; }
+      sP *= LEN;
+      mapP = function (v) { return crotchP - 0.012 + (v - gLo) * sP + DY; };
+      lingAnchors = [gRing, gHi - 0.4 * gH2]; lingScale = sP;
+      hemY = mapP(gLo);
+    }
     var pLo = 1e9, pHi = -1e9; for (var i0 = 0; i0 < n; i0++) { pLo = Math.min(pLo, G[i0 * 3 + 1]); pHi = Math.max(pHi, G[i0 * 3 + 1]); }
     var pH = pHi - pLo, anchors;
-    if (role === "top") anchors = [pLo + 0.08 * pH, gBust];
+    if (lingAnchors) anchors = lingAnchors;
+    else if (role === "top") anchors = [pLo + 0.08 * pH, gBust];
     else if (role === "bottom") anchors = [gHip, pHi - 0.06 * pH];
     else anchors = [gHip, gWaist, gBust];
     var KN = anchors.map(function (g) {
@@ -485,6 +525,10 @@ LVS.GlbCloth = (function () {
       return { g: g, sx: HB.W[r] / s.W, sz: HB.D[r] / s.D, gx: s.cx, gz: s.cz, bx: HB.cx[r], bz: HB.cz[r] };
     });
     KN.sort(function (a, b) { return a.g - b.g; });
+    // a brief: the front keeps its own cut at one scale; the back follows her width at each height
+    // (a fuller seat than the pattern's), blended across the sides
+    var KNB = null;
+    if (lingScale) { KNB = KN; KN = KN.map(function (k) { return Object.assign({}, k, { sx: lingScale, sz: lingScale }); }); }
     var frame = function (v) {
       if (v <= KN[0].g) return KN[0];
       if (v >= KN[KN.length - 1].g) return KN[KN.length - 1];
@@ -496,10 +540,15 @@ LVS.GlbCloth = (function () {
       return KN[KN.length - 1];
     };
     var F = new Float32Array(n * 3);
+    var frameF = frame, frameB = KNB ? function (v) { var K0 = KN; KN = KNB; var o = frameF(v); KN = K0; return o; } : null;
     for (var v0 = 0; v0 < n; v0++) {
       var gy0 = G[v0 * 3 + 1], fr = frame(gy0);
+      if (frameB) {
+        var fb = frameB(gy0), tb = smoothstep(0.02, -0.1, G[v0 * 3 + 2] - fr.gz), fm = {};
+        ["sx", "sz", "gx", "gz", "bx", "bz"].forEach(function (f) { fm[f] = fr[f] + (fb[f] - fr[f]) * tb; }); fr = fm;
+      }
       F[v0 * 3] = fr.bx + (G[v0 * 3] - fr.gx) * fr.sx;
-      F[v0 * 3 + 1] = mapP(gy0) + DY;   // (a two-piece keeps its own little gap at the waist)
+      F[v0 * 3 + 1] = mapP(gy0) + (LING ? 0 : DY);   // (a two-piece keeps its own little gap at the waist)
       F[v0 * 3 + 2] = fr.bz + (G[v0 * 3 + 2] - fr.gz) * fr.sz;
     }
     // …then laid over her like a mask, a few millimetres off the skin, keeping its folds. Where
@@ -514,15 +563,37 @@ LVS.GlbCloth = (function () {
       var r = HB.row(yv), fa = ((ang / (Math.PI * 2)) % 1 + 1) % 1 * HB.A, a0 = Math.floor(fa) % HB.A, a1 = (a0 + 1) % HB.A, t = fa - Math.floor(fa);
       return RD[r * HB.A + a0] * (1 - t) + RD[r * HB.A + a1] * t;
     };
-    var OFF = PC.ease !== undefined ? Math.max(0.001, PC.ease / 1000) : 0.005, crotchY0 = hips.y - 0.04 * tH;
+    var OFF = PC.ease !== undefined ? Math.max(0.001, PC.ease / 1000) : LING ? 0.003 : 0.005, crotchY0 = hips.y - 0.04 * tH;
     var rep = new Int32Array(W.n).fill(-1); for (var q0 = 0; q0 < n; q0++) if (rep[W.wid[q0]] < 0) rep[W.wid[q0]] = q0;
     var X = new Float32Array(W.n * 3); for (var w5 = 0; w5 < W.n; w5++) { var r5 = rep[w5]; X[w5 * 3] = F[r5 * 3]; X[w5 * 3 + 1] = F[r5 * 3 + 1]; X[w5 * 3 + 2] = F[r5 * 3 + 2]; }
     var Tw = []; var six = src.geo.index.array; for (var t0 = 0; t0 < six.length; t0 += 3) { var ta = W.wid[six[t0]], tb = W.wid[six[t0 + 1]], tc = W.wid[six[t0 + 2]]; if (ta !== tb && tb !== tc && ta !== tc) Tw.push(ta, tb, tc); }
     var NB0 = bodyNormals(Pb, B.n, body.geometry.index ? body.geometry.index.array : null);
+    var offAt = null, tipSkin = null;
+    if (role === "bra") {
+      var ap = [{ z: -1e9 }, { z: -1e9 }];
+      for (var a0 = 0; a0 < B.n; a0++) {
+        if (reg[a0] !== 0) continue;
+        var ya = y(a0); if (ya < bust.y - 0.08 || ya > bust.y + 0.08) continue;
+        var dxa = Pb[a0 * 3] - T.cx[T.row(ya)]; if (Math.abs(dxa) < 0.03) continue;
+        var sa = ap[dxa > 0 ? 0 : 1]; if (Pb[a0 * 3 + 2] > sa.z) { sa.x = Pb[a0 * 3]; sa.y = ya; sa.z = Pb[a0 * 3 + 2]; }
+      }
+      offAt = function (x, yv, z) {
+        var best = 1e9; ap.forEach(function (a) { if (a.z > -1e8) best = Math.min(best, Math.hypot(x - a.x, yv - a.y, z - a.z)); });
+        return OFF + 0.005 * smoothstep(0.085, 0.02, best);          // a moulded cup: a smooth dome clear of the tip
+      };
+      // like the wardrobe's pieces: the skin right under the tip of each cup is hidden (no poke-through),
+      // unless the piece is reshaped or simulated
+      tipSkin = new Uint8Array(B.n);
+      for (var h0 = 0; h0 < B.n; h0++) {
+        if (reg[h0] !== 0) continue;
+        for (var h1 = 0; h1 < 2; h1++) { var A0 = ap[h1]; if (A0.z > -1e8 && Math.hypot(Pb[h0 * 3] - A0.x, y(h0) - A0.y, Pb[h0 * 3 + 2] - A0.z) < 0.028 && Pb[h0 * 3 + 2] > A0.z - 0.035) tipSkin[h0] = 1; }
+      }
+      if (hideArr && !(PC.phys && PC.phys.sim)) for (var h2 = 0; h2 < B.n; h2++) if (tipSkin[h2]) hideArr[h2] = 1;
+    }
     wrapOnto(X, W.n, E, Tw, Pb, NB0, B.n, {
-      use: trunk, off: OFF, ease: 0.003, pull: 0.85 * (1 - Math.max(0, Math.min(1, PC.loose || 0))),
-      keep: function (yv, nby) { return nby < -0.35; },                      // undersides: the cloth hangs
-      radial: role === "top" ? null : function (x, yv, z) {
+      use: tipSkin ? function (i) { return trunk(i) && !tipSkin[i]; } : trunk, off: OFF, offAt: offAt, iters: LING ? 14 : 8, skinPush: LING, despike: role === "brief" ? 0.005 : 0, reach: LING ? 4 : 2, passes: LING ? 4 : 2, ease: 0.003, pull: 0.85 * (1 - Math.max(0, Math.min(1, PC.loose || 0))),
+      keep: function (yv, nby) { return nby < -0.35 && !(role === "brief" && yv < crotchP + 0.02); },   // undersides: the cloth hangs (a brief's gusset: snug)
+      radial: LING ? null : function (x, yv, z) {
         if (yv > crotchY0) return null;
         var r = HB.row(yv), dx = x - HB.cx[r], dz = z - HB.cz[r], d = Math.sqrt(dx * dx + dz * dz) || 1e-6;
         return { dx: dx / d, dz: dz / d, need: rAt(yv, Math.atan2(dz, dx)) + OFF + 0.002 - d };
@@ -595,7 +666,8 @@ LVS.GlbCloth = (function () {
     var topHemY = topHemB, Free = new Float32Array(W.n);
     for (var q4 = 0; q4 < n; q4++) {
       var yq = F[q4 * 3 + 1], f;
-      if (isTop[q4]) f = 0.35 * smoothstep(topHemY + 0.05 * tH, topHemY, yq);    // the top: only its hem
+      if (LING) f = 0;                                                            // lingerie: snug, moves with her skin
+      else if (isTop[q4]) f = 0.35 * smoothstep(topHemY + 0.05 * tH, topHemY, yq);    // the top: only its hem
       else f = 0.08 + 0.92 * Math.pow(smoothstep(hipY, hemY, yq), 1.2);                             // a skirt: more and more free down to the hem
       if (yq > hipY + 0.02 * tH && !isTop[q4]) f = 0;
       Free[W.wid[q4]] = Math.max(Free[W.wid[q4]], f);
@@ -1355,7 +1427,7 @@ LVS.GlbCloth = (function () {
       var mesh = null;
       try {
         if (pc.part === "shoes") mesh = fitShoes(rig, body, j, mp, src, hideArr, pc);
-        else { var shared = { pc: pc }; mesh = splitGarment(src).filter(function (pz) { return !pc.only || pz.role === pc.only || pz.role === "dress"; }).map(function (pz) {
+        else { var shared = { pc: pc }; mesh = (pc.fit === "bra" || pc.fit === "brief" ? [{ role: pc.fit, geo: subdivide(src.geo), mat: src.mat }] : splitGarment(src)).filter(function (pz) { return !pc.only || pz.role === pc.only || pz.role === "dress" || pz.role === pc.fit; }).map(function (pz) {
           var m = makeCloth(rig, body, pz, fitGarment(rig, body, j, mp, src, hideArr, pz, shared));
           m.name = "cloth-" + pz.role; m.userData.role = pz.role; return m;
         }); }

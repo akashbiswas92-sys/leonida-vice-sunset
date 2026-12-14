@@ -324,6 +324,14 @@ a slow turntable.
 - **👗 Clothes**: every piece of every outfit is a separate item (her own
   wardrobe first, then all the others), plus the 3D clothes (wine sequin
   top and skirt, pointed pumps, red lace-ups) and any `.glb` you upload.
+  **Bra (black)** and **Panty (black)** are lingerie pieces (`assets/clothes/black_bra.glb`,
+  `black_panty.glb`, the user's low-poly uploads). They are fitted whole
+  (never split into top / bottom) and sit snug 3 mm off the skin: the bra's
+  cups are scaled to her bust and moulded clear of the tips, its straps run
+  over her shoulders; the panty's waistband ring is matched to her hips'
+  outline, its front keeps its cut at one scale while the back follows her
+  width at each height, and stray points dragged into a crease are pulled
+  back among their neighbours. Lingerie moves with her skin (no cloth sim).
   **Wear** / **Take off** each piece, or **Wear the whole outfit**. Clothes
   layer; new shoes replace the shoes she has on.
   **Fit ▾** on a worn piece:
@@ -1022,6 +1030,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | District residents (`assets/people/base/`) | MakeHuman base mesh and targets | CC0 |
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
+| Black bra and panty (`assets/clothes/black_bra.glb`, `black_panty.glb`) | The user's own uploads, textures re-packed to 1024 px JPEG | the user's |
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.
