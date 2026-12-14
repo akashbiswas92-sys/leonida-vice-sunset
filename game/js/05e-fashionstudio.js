@@ -118,6 +118,7 @@ LVS.FashionStudio = (function () {
     if (isGlb(it)) {
       var q = Object.assign({}, it.p || {}, p);
       pc = it.piece ? clone(it.piece) : { kind: "glb", src: it.src, part: it.kind === "shoes" ? "shoes" : "garment" };
+      if (!pc.name && it.name) pc.name = it.name;          // what it is, in words: the people who see it are told (js/06k-brain.js)
       ["only", "fit", "lenK", "toeBox", "climb", "size", "ease", "loose", "sequins"].forEach(function (k) { if (q[k] !== undefined && q[k] !== "") pc[k] = q[k]; });
       if (pc.only === "whole") delete pc.only;
       if (q.tint) pc.tint = parseInt(String(q.tint).replace("#", ""), 16);

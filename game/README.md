@@ -328,6 +328,12 @@ a slow turntable.
   moves from the bust down (its straps stay put), a skirt or dress grows
   below the hips. It used to stretch only below the hips, so on a top it
   did nothing and on a whole outfit it changed the skirt.
+- **People see what you have on.** Each 3D item is described to the AI
+  brains by its name ("Bra (black)" → "black bra"; an upload by its file
+  name, "my_red_dress.glb" → "my red dress"), in the slot it covers, so a
+  bra and panty read as "only underwear: black bra, black panty". Before,
+  3D items had no words at all: the look was only "✨ Studio look", and
+  any 3D item counted as covering top and bottom.
 - **👗 Clothes**: every piece of every outfit is a separate item (her own
   wardrobe first, then all the others), plus the 3D clothes (wine sequin
   top and skirt, pointed pumps, red lace-ups) and any `.glb` you upload.

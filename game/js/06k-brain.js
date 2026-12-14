@@ -255,21 +255,39 @@ LVS.Brain = (function () {
     else if (pc.kind === "skirt") w = pc.hem < -0.8 ? "long skirt" : "skirt";
     else if (pc.kind === "sash") w = "drape over the shoulder";
     else if (pc.kind === "shoes") w = { sandal: "sandals", sneaker: "sneakers", loafer: "loafers", boot: "boots" }[pc.style] || "shoes";
-    else if (pc.kind === "glb") w = pc.name || null;
+    else if (pc.kind === "glb") { w = glbWords(pc); c = ""; }
     return w ? (c ? c + " " : "") + w : null;
   }
+  // clothes from a file (Fashion Studio, js/05e-fashionstudio.js): their name, read as words —
+  // "Bra (black)" → "black bra", "my_red_dress.glb" → "my red dress"; a tint renames the colour
+  function glbWords(pc) {
+    var n = String(pc.name || "").replace(/\.(glb|gltf)$/i, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim(), col = "";
+    var m = n.match(/^(.*?)\s*\((.*)\)$/); if (m) { n = m[1]; col = m[2]; }
+    if (!col && typeof pc.tint === "number") col = colorName(pc.tint);
+    n = n.toLowerCase();
+    if (!n) n = pc.part === "shoes" ? "shoes" : glbSlot(pc) === "top" ? (pc.fit === "bra" ? "bra" : "top") : glbSlot(pc) === "bottom" ? (pc.fit === "brief" ? "underwear briefs" : "bottoms") : "outfit";
+    if (pc.fit === "brief" && !/pant|brief|knicker|thong|underwear|bikini|lingerie/.test(n)) n += " (underwear)";
+    if (pc.sequins && !/sequin/.test(n)) n = "sequinned " + n;
+    return (col ? col.toLowerCase() + " " : "") + n;
+  }
+  function glbSlot(pc) { return pc.part === "shoes" ? "shoes" : pc.fit === "bra" || pc.only === "top" ? "top" : pc.fit === "brief" || pc.only === "bottom" ? "bottom" : "both"; }
   var NAKED = "nothing at all (completely naked)";
-  function underwear(pc) { return pc.style === "bra" || pc.style === "brief"; }
+  function underwear(pc) { return pc.style === "bra" || pc.style === "brief" || (pc.kind === "glb" && (pc.fit === "bra" || pc.fit === "brief")); }
   function outfitWords(o) {
     if (!o) return "";
-    var all = o.pieces || [], worn = all.filter(function (pc) { return pc.kind !== "shoes"; });
+    var all = o.pieces || [], worn = all.filter(function (pc) { return pc.kind !== "shoes" && !(pc.kind === "glb" && pc.part === "shoes"); });
     if (all.length && !worn.length) return "only " + all.map(pieceWords).filter(Boolean).join(", ") + " (otherwise naked)";
     var ps = all.map(pieceWords).filter(Boolean).slice(0, 4);
     if (worn.length && worn.every(underwear)) return "only underwear: " + ps.join(", ");
-    function has(kinds, under) { return worn.some(function (pc) { return pc.kind === "glb" || kinds.indexOf(pc.kind) >= 0 && underwear(pc) === under; }); }
+    function has(kinds, under) {
+      return worn.some(function (pc) {
+        if (pc.kind === "glb") { var s = glbSlot(pc); return (s === "both" || kinds.indexOf(s) >= 0) && underwear(pc) === under; }
+        return kinds.indexOf(pc.kind) >= 0 && underwear(pc) === under;
+      });
+    }
     var top = has(["top"], false), topU = has(["top"], true), bottom = has(["bottom", "skirt"], false), botU = has(["bottom", "skirt"], true);
     var bare = (top ? "" : topU ? ", only a bra on top" : ", nothing on top") + (bottom ? "" : botU ? ", only underwear below" : ", nothing below the waist");
-    return ps.length ? ps.join(", ") + bare + (o.name ? " (" + o.name + ")" : "") : o.name || "";
+    return ps.length ? ps.join(", ") + bare + (o.name && !o.studio ? " (" + o.name + ")" : "") : (o.studio ? "" : o.name || "");
   }
   function castName(id) { var r = LVS.Cast && LVS.Cast.recs && LVS.Cast.recs[id]; return r ? r.name : null; }
   // what a resident has on right now
