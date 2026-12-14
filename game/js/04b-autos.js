@@ -283,6 +283,10 @@ LVS.Autos = (function () {
       v = Math.min(cruise, 1.5 + rem * 0.5) * Math.max(0.25, 1 - Math.abs(err) / 1.6);
       if (Math.abs(err) > 2.3) v = 1.6;                              // turning round
       var look = 3.5 + Math.abs(c.speed) * 0.9, bl = blockedAhead(a, look);
+      // something that won't move (a parked car, a crowd, an auto waiting at the same stop): after a while, edge past it
+      if (bl && bl !== "player") { a.blockT = (a.blockT || 0) + dt; if (a.blockT > 4) { a.nudgeT = 2.5; a.blockT = 0; } }
+      else if (!bl) a.blockT = 0;
+      if (a.nudgeT > 0) { a.nudgeT -= dt; if (bl !== "player") { v = Math.min(v, 1.4); bl = false; } }
       if (bl) {
         v = 0; a.horn += dt;
         if (bl === "player" && a.horn > 1.6) { a.horn = 0; if (Math.hypot(st.player.x - m.x, st.player.z - m.z) < 30) LVS.Audio.horn ? LVS.Audio.horn() : LVS.Audio.ring(); }

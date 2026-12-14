@@ -817,7 +817,7 @@ LVS.Population = (function () {
   function tripThere(R) {
     var T = R.trip; if (!T) return;
     T.stage = "there"; R.tripReady = undefined;
-    if (wanted(R, hourNow()) !== T.act) { tripBack(R); return; }
+    T.backAt = gameNow() + (T.key === "temple" ? 40 : 60) + Math.floor(R.rnd() * 40);    // a while there, whatever the clock says
     if (T.key === "temple" && LVS.Temple && LVS.Temple.ready()) {
       var sp = LVS.Temple.prayerSpot(templeSlot++);
       go(R, LVS.Temple.wayIn().concat([{ x: sp.x, z: sp.z }]), "walk", "", { act: T.act, pose: "pray", face: sp.face });
@@ -849,13 +849,26 @@ LVS.Population = (function () {
   // the schedule wants something else: what that means for someone out on a trip
   function tripIntercept(R, act) {
     var T = R.trip;
-    if (T.stage === "toStand" || T.stage === "wait") { if (T.req) LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; return false; }
-    if (T.stage === "there") { tripBack(R); return true; }
-    return true;          // riding, or on the way back: they carry on
+    if (act === "sleep" || ((T.stage === "toStand" || T.stage === "wait") && gameNow() - T.t0 > 200)) {
+      if (T.stage === "toStand" || T.stage === "wait") { if (T.req) LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day; return false; }
+    }
+    if (T.stage === "there" && gameNow() >= (T.backAt || 0)) { tripBack(R); return true; }
+    return true;          // set out, riding, there for a while, or on the way back: they carry on
   }
   // checked every so often: nobody waits for ever
   function tripWatch(R) {
-    var T = R.trip; if (!T || !T.req) return;
+    var T = R.trip; if (!T) return;
+    if (T.stage === "there" && gameNow() >= (T.backAt || 0) + 30 && !R.talk) { tripBack(R); return; }
+    if (!T.req) return;
+    // their auto has pulled up: walk over to it (it may have stopped in the far lane)
+    var Q = T.req, A = Q.auto;
+    if (Q.status === "coming" && A && !A.path.length && R.state === "stay" && !R.talk && (T.stage === "wait" || T.stage === "backWait")) {
+      var am = A.car.mesh.position, dA = Math.hypot(am.x - R.x, am.z - R.z);
+      if (dA > 3) {
+        var sx = Math.cos(A.car.yaw), sz = -Math.sin(A.car.yaw), side = (R.x - am.x) * sx + (R.z - am.z) * sz < 0 ? -1 : 1;
+        go(R, [{ x: am.x + sx * side * 1.4, z: am.z + sz * side * 1.4 }], "walk", "", { act: R.act });
+      }
+    }
     var waited = gameNow() - (T.since || gameNow());
     if (T.stage === "wait" && T.req.status === "wait" && waited > 30) {
       LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day;
@@ -890,7 +903,7 @@ LVS.Population = (function () {
       if (!teleport) pts = toStand(R, end);
     } else if (act === "temple" || act === "outing") {
       var key = act === "temple" ? "temple" : OUTINGS[(R.seed + clock.day) % OUTINGS.length];
-      R.trip = { act: act, key: key, stage: "toStand" }; R.tripReady = false;
+      R.trip = { act: act, key: key, stage: "toStand", t0: gameNow() }; R.tripReady = false;
       end = standWait(R);
       then = { act: act, tripWait: true };
       pts = toStand(R, end);
