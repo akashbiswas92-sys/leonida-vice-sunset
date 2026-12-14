@@ -192,6 +192,7 @@ LVS.Autos = (function () {
       var p = st.player;
       p.inVehicle = a.car; a.car.isPlayer = false; p.riding = { auto: a, seat: seat };
       var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚪 GET OFF";
+      setTimeout(renderUI, 0);                                  // the panel: ✖ Cancel → 🚪 Get off here
       if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into " + (a.driver ? a.driver.first + "'s" : "an") + " auto-rickshaw", a.car.mesh.position.x, a.car.mesh.position.z, { r: 14 });
     } else {
       who.ride = { auto: a, seat: seat, driver: false }; who.state = "ride"; who.path = []; who.vx = who.vz = 0;
