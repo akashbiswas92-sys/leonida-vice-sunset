@@ -245,9 +245,33 @@ LVS.React = (function () {
     return null;
   }
   function asleep(R) { return (R.act === "sleep" || R.act === "nap") && R.state !== "walk"; }
+  /* 🧺 undressed by choice (js/06k-brain.js comfort): at night an adult at ease may undress at home,
+     and covers up when someone they're not at ease with (or any child) can see them, when they
+     go out, or after a while in the day. */
+  var COVER = ["Arre! Wait, wait — let me put something on!", "Don't look! One second!", "Knock first, na!", "Oh! Give me a minute to get dressed!"];
+  function clockMin() { var c = P().clock; return c.day * 1440 + c.min; }
+  function comfort(R, t) {
+    var B = LVS.Brain, pp = P(); if (!B || !B.mayUndress || !pp.undress) return false;
+    var h = pp.clock.min / 60, night = h >= 21.5 || h < 5.5;
+    if (R.undressed) {
+      if (R.ctl || R.talk || R.gest) return true;
+      var stay = B.mayUndress(R) && (night || clockMin() - (R.undressedMin || 0) < 120);
+      if (stay) return true;
+      var others = bldg(R.x, R.z) === R.family.home.building && !B.mayUndress(R) && B.comfortOf(R) !== "bath";
+      pp.dress(R); R.bareSince = null;
+      if (others && t - lastShout > 1) { LVS.Talk.shout(R, pick(COVER)); lastShout = t; if (LVS.Gestures) LVS.Gestures.play(R, "cross_arms"); }
+      return true;
+    }
+    if (!night || R.played || R.ctl || R.talk || R.bathing || R.state === "walk" || B.comfortOf(R) === "bath") return false;
+    var day = pp.clock.day + (h < 5.5 ? -1 : 0);
+    if (R.bareDay !== day) { R.bareDay = day; R.bareWish = rngF(R.seed * 5.1 + day * 1.7) < 0.45; }     // tonight, do they feel like it?
+    if (R.bareWish && B.mayUndress(R) && pp.undress(R)) { R.undressedMin = clockMin(); R.bareWish = false; return true; }
+    return false;
+  }
   function selfAware(t) {
     var pp = P(), B = LVS.Brain;
     pp.residents().forEach(function (R) {
+      if (R.role !== "kid" && comfort(R, t)) return;
       var k = exposedOf(R);
       if (!k) { if (R.bareSince) { R.bareSince = null; R.goHome = false; } return; }
       if (!R.bareSince) R.bareSince = { t: t, key: k };

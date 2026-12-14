@@ -732,6 +732,11 @@ LVS.Talk = (function () {
     if (a === "fight") after = function () { if (LVS.Fight && LVS.Fight.provoke) LVS.Fight.provoke(R); };
     if (a === "run_away") after = function () { if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R); };
     if (a === "change_clothes") after = function () { LVS.Brain.dressFor(R, o && o.outfit); };
+    if (a === "undress" || a === "get_dressed") {   // 🧺 (js/06k-brain.js comfort; the code checks it, not the model)
+      if (a === "undress" && LVS.Brain.mayUndress && LVS.Brain.mayUndress(R) && P.undress && P.undress(R)) R.undressedMin = P.clock.day * 1440 + P.clock.min;
+      if (a === "get_dressed" && P.dress) P.dress(R);
+      return;
+    }
     if (a === "call_police") {                   // they phone the police, and can still give you a piece of their mind
       st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0;
       if (window.showToast) window.showToast("📞 " + R.first + " called the police on you!", 2400);

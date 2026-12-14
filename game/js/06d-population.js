@@ -838,8 +838,7 @@ LVS.Population = (function () {
 
   /* ---------------- bathing (adults only, in their own bathroom) ---------------- */
   var waterGeo = null, waterMat = null;
-  function startBath(R) {
-    if (R.role === "kid" || !R.root || R.body) return;          // children never undress; nor does a borrowed body
+  function makeBare(R) {
     if (!R.bare) {
       var K = kinds[R.kind], rig = cloneRig(K.rig, false);
       rig.ankOffL = null;
@@ -857,6 +856,10 @@ LVS.Population = (function () {
       st.scene.add(rig.root);
       R.bare = rig; R.bareClips = {};
     }
+  }
+  function startBath(R) {
+    if (R.role === "kid" || !R.root || R.body) return;          // children never undress; nor does a borrowed body
+    makeBare(R);
     if (!waterGeo) {
       waterGeo = new THREE.BufferGeometry(); waterGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(70 * 6), 3));
       waterMat = new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.55 });
@@ -986,7 +989,7 @@ LVS.Population = (function () {
       var lying = !!(R.lie && R.state === "stay"), kl = R.ctl ? (R.ctlLie || 0) : 0;   // kl: knocked down
       R.y = PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0.12 * kl);
       if (vis) { sph.center.set(R.x, R.y + 0.9, R.z); vis = frustum.intersectsSphere(sph); }
-      var bare = !!(R.bathing && R.bare), draw = bare ? R.bare : R.rig;
+      var bare = !!((R.bathing || (R.undressed && !R.body)) && R.bare), draw = bare ? R.bare : R.rig;
       R.root.visible = vis && !bare;
       if (R.bare) R.bare.root.visible = vis && bare;
       if (R.water) { R.water.visible = vis; if (vis) animateWater(R, st.elapsed + i * 0.37); }
@@ -1075,6 +1078,22 @@ LVS.Population = (function () {
     if (R.faceParts) { R.rig.bones[2].add(R.faceParts.g); R.faceParts.rig = R.rig; }
     return true;
   }
+  /* ---------------- undressed by choice (an adult, at home, js/06k-brain.js comfort) ---------------- */
+  function undress(R) {
+    if (!R || R.role === "kid" || R.played || !R.root || R.bathing || R.undressed) return false;     // children never undress
+    if (R.personal && R.personal.customSrc) {                    // their own body: take the outfit off
+      try { localStorage.setItem("lvs-outfit-name-res-" + R.id, ""); LVS.Wardrobe.removeCloth(R.personal.rig); } catch (e) { return false; }
+    } else if (R.body) return false;                             // a borrowed body: no
+    else makeBare(R);
+    R.undressed = true; R._look = null;
+    return true;
+  }
+  function dress(R) {
+    if (!R || !R.undressed) return false;
+    R.undressed = false; R._look = null;
+    if (R.personal && R.personal.customSrc) redress(R);
+    return true;
+  }
   // put their clothes back on (left undressed, e.g. after you played them): their outfit, or their body's default
   function redress(R) {
     if (!R || R.played || R.bathing || !kinds[R.kind]) return false;
@@ -1147,6 +1166,6 @@ LVS.Population = (function () {
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
-    wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress,
+    wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

@@ -1190,6 +1190,36 @@ and the code (not the model) decides when it's allowed:
   character's age isn't known, so nobody kisses a visitor.
 - A kiss can't be played alone or learned as a new move.
 
+### 🧺 At ease undressed (comfort)
+
+Every adult has a comfort level: where, and with whom, they're at ease with
+no clothes on.
+
+- **Only in the bath:** they always stay dressed otherwise.
+- **Alone at home**
+- **At home with my husband or wife**
+- **At home with the adults I live with**
+
+With an AI brain, the personality picks it; ✏️ Edit mind → 🧺 changes it,
+and the card shows it. Without one, each adult has a fixed level (half of
+them "only in the bath").
+
+- **At night** (after 21:30) an adult at ease may undress at home to relax
+  or for bed. In an AI talk they can also choose to (`undress`, and
+  `get_dressed`), but only when the code agrees.
+- **The code checks, not the model:** at home only; nobody awake within
+  12 m who isn't on their list; you count as the resident you're playing,
+  and a visiting character never does; **never with a child anywhere in
+  the house**.
+- **They cover up** the moment that stops being true: someone else comes
+  in (they say so: "Knock first, na!"), they head out, or it's daytime
+  again.
+- It changes nothing else: being undressed together doesn't affect
+  feelings or the kiss rules.
+- **Children never undress.** They wash at the basin instead of a bath.
+  While you play a child, the 👗 Outfit panel won't take their clothes off
+  (or put them in only underwear), and the Fashion Studio stays closed.
+
 ### 🤖 AI brains (`js/06k-brain.js`, optional)
 
 With your own Gemini API key (from Google AI Studio), residents get a mind

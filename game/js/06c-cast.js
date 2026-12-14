@@ -297,6 +297,7 @@ LVS.Cast = (function () {
     stopWatch();
     leaveCurrent();
     P.release(R);
+    R.undressed = false;                                  // (their own body stays as it is; a shared one is dressed)
     R.played = true; R.state = "stay"; R.path = []; R.talk = null; R.goalAct = null; R.goalDone = false;
     p.x = R.x; p.z = R.z; p.y = LVS.Physics.groundY(p.x, p.z); p.vy = 0; p.onGround = true; p.yaw = R.yaw;
     if (R.body) {

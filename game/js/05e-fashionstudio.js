@@ -548,6 +548,7 @@ LVS.FashionStudio = (function () {
     open = on === undefined ? !open : on;
     var r = rig();
     if (open && !r) { open = false; toast("Play as a character to use the Fashion Studio"); return; }
+    if (open && st().player.resident && st().player.resident.role === "kid") { open = false; toast("The Fashion Studio is for adults; children stay dressed"); return; }
     if (open) {
       if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false);
       var p = st().player;

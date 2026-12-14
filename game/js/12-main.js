@@ -310,6 +310,11 @@ LVS.Main = (function () {
   function wearOutfit(o) {
     var p = LVS.State.state.player;
     if (!p.rig || p.rig.isProcedural || !p.joints) return;
+    // a child always stays dressed
+    if (p.resident && p.resident.role === "kid" && (!o || (LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o)))) {
+      if (window.showToast) window.showToast("Children stay dressed", 1600);
+      return;
+    }
     localStorage.setItem(outfitKey(), o ? o.name : "");
     if (!o) removeCloth(p.rig); else dressHero(p.rig, p.joints, o);
     renderWardrobe();

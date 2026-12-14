@@ -37,7 +37,7 @@ LVS.Brain = (function () {
   var TTS_MODELS = ["gemini-3.8-flash-lite-tts", "gemini-3.8-flash-tts", "gemini-2.5-flash-preview-tts"];
   var FEM_VOICES = ["Kore", "Aoede", "Leda", "Zephyr", "Callirrhoe", "Autonoe", "Despina", "Erinome", "Laomedeia", "Achernar", "Gacrux", "Pulcherrima", "Vindemiatrix", "Sulafat"];
   var MAL_VOICES = ["Puck", "Charon", "Fenrir", "Orus", "Enceladus", "Iapetus", "Umbriel", "Algieba", "Algenib", "Rasalgethi", "Alnilam", "Schedar", "Achird", "Zubenelgenubi", "Sadachbia", "Sadaltager"];
-  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away", "call_police", "change_clothes"];
+  var ACTIONS = ["none", "leave", "go_home", "fight", "run_away", "call_police", "change_clothes", "undress", "get_dressed"];
   // Gemini's adjustable safety filters ("off" in the settings)
   var HARMS = ["HARM_CATEGORY_HARASSMENT", "HARM_CATEGORY_HATE_SPEECH", "HARM_CATEGORY_SEXUALLY_EXPLICIT", "HARM_CATEGORY_DANGEROUS_CONTENT", "HARM_CATEGORY_CIVIC_INTEGRITY"];
   var st = null, cfg = null, pending = {}, working = { text: null, tts: null }, actx = null, lastErr = "";
@@ -165,14 +165,15 @@ LVS.Brain = (function () {
       '{"personality": "2 sentences", "traits": ["3-5 single words"], "speech": "how they talk, 1 sentence (Indian English, which Hindi/Marathi words they use)", ' +
       '"likes": ["3 things"], "dislikes": ["2 things"], "dream": "1 sentence", "bravery": number 0-1, "chatty": number 0-1, ' +
       '"early": number of hours they get up earlier (-) or later (+) than usual, between -1 and 1, ' +
-      '"voice": one of ' + JSON.stringify(voices) + ', "voiceStyle": "a few words on tone, pace and accent for a voice actor"}';
+      '"voice": one of ' + JSON.stringify(voices) + ', "voiceStyle": "a few words on tone, pace and accent for a voice actor"' +
+      (adult(R) ? ', "comfort": where they are at ease being undressed, one of ' + JSON.stringify(COMFORT_KEYS) + ' (bath = only in the bath; alone = alone at home; spouse = at home with their husband or wife; family = at home with the adults they live with)' : '') + '}';
     pending[R.id] = askJSON(sys, prompt).then(function (o) {
       var b = R.brain = {
         v: 1, personality: String(o.personality || ""), traits: (o.traits || []).slice(0, 5).map(String), speech: String(o.speech || ""),
         likes: (o.likes || []).slice(0, 4).map(String), dislikes: (o.dislikes || []).slice(0, 3).map(String), dream: String(o.dream || ""),
         bravery: clamp(+o.bravery, 0, 1, 0.5), chatty: clamp(+o.chatty, 0, 1, 0.5), early: clamp(+o.early, -1, 1, 0),
         voice: voices.indexOf(o.voice) >= 0 ? o.voice : voices[R.seed % voices.length], voiceStyle: String(o.voiceStyle || ""),
-        plan: null, history: [], memory: [], goals: []
+        plan: null, history: [], memory: [], goals: [], comfort: adult(R) && COMFORT[o.comfort] ? o.comfort : undefined
       };
       if (R._keepMind) { for (var km in R._keepMind) if (R._keepMind[km]) b[km] = R._keepMind[km]; R._keepMind = null; }
       keep(R); delete pending[R.id];
@@ -274,10 +275,12 @@ LVS.Brain = (function () {
   // what a resident has on right now
   // a child undressed is never described to the model as naked or in underwear
   var UNDRESSED = /^nothing at all|^only |nothing on top|nothing below|only a bra|only underwear/;
+  function bareOutfit(o) { return !o || UNDRESSED.test(outfitWords(o)); }      // no outfit, or underwear only
   function kidSafe(look, who) { return who && who.role === "kid" && UNDRESSED.test(look) ? "not properly dressed (a child, should be wearing clothes)" : look; }
   function lookOf(O, raw) { var l = lookOf0(O); return raw ? l : kidSafe(l, O); }
   function lookOf0(O) {
     if (O.bodyOf) { var n = castName(O.bodyOf); return n ? "looks strangely different today, like " + n : ""; }
+    if (O.undressed && !O.bathing) return NAKED;
     var o = null;
     try {
       if (O.bathing) return "nothing (in the bath)";
@@ -453,6 +456,7 @@ LVS.Brain = (function () {
     if (mine === NAKED) out.push("You are naked right now: you have no clothes on at all, you know it, and so does anyone who sees you. React to that the way you really would (embarrassed, defiant, carefree, cold…), and keep it in mind.");
     else if (/^only |nothing on top|nothing below|only a bra|only underwear/.test(mine)) out.push("You are only half dressed right now and you know it; anyone can see it.");
     else if (/in the bath/.test(mine)) out.push("You are in the bath, naked.");
+    var cf = comfortText(R); if (cf) out.push(cf);
     var w = wardrobeNames(R);
     if (w.length > 1) out.push("Your clothes at home: " + w.join(", ") + ". You can go home and change whenever you like.");
     if (c && c.mode === "down") feel.push("dazed, lying on the ground");
@@ -487,7 +491,7 @@ LVS.Brain = (function () {
     var pp = P(); if (!pp || !pp.ready || !pp.ready() || !on() || !pp.changeOutfit) return;
     pp.all().forEach(function (R) {
       var b = R.brain;
-      if (!b || R.played || !R.root || R.ctl || R.bathing || R.talk || R.convo || R.state === "ctl" || sleeping(R)) return;   // (walking between rooms is fine)
+      if (!b || R.played || !R.root || R.ctl || R.bathing || R.undressed || R.talk || R.convo || R.state === "ctl" || sleeping(R)) return;   // (walking between rooms is fine)
       if (bldg(R.x, R.z) !== R.family.home.building) return;
       var name = wantWear(R); if (!name) return;
       var o = pp.wardrobeOf(R).filter(function (x) { return x.name === name; })[0];
@@ -512,6 +516,49 @@ LVS.Brain = (function () {
   function adult(X) { return !!X && (X.role === "adult" || X.role === "elder"); }
   function spouse(A, B) { var r = A && B && A.family === B.family ? relation(A, B) : null; return r === "husband" || r === "wife"; }
   function keyOfRes(O) { return "res:" + O.id; }
+
+  /* ---------------- 🧺 comfort: where, and with whom, an adult is at ease undressed ----------------
+     Each adult has a level (their AI personality picks it; ✏️ Edit mind changes it). The code checks
+     it: only at home, never with a child anywhere in the house, and only in front of people on
+     their list (you count as who you're playing; a visitor never). Children never undress. */
+  var COMFORT = { bath: "only in the bath", alone: "alone at home", spouse: "at home with my husband or wife", family: "at home with the adults I live with" };
+  var COMFORT_KEYS = Object.keys(COMFORT);
+  function comfortOf(R) {
+    if (!adult(R)) return "bath";
+    var c = R.brain && R.brain.comfort;
+    return COMFORT[c] ? c : R.comfort || (R.comfort = COMFORT_KEYS[R.seed % 4] === "family" ? "bath" : COMFORT_KEYS[R.seed % 4]);
+  }
+  function okWith(R, O) {
+    if (!O) return false;
+    if (O === "player") { var me = st.player.resident; if (!me) return false; O = me; }
+    if (O === R) return true;
+    if (!adult(O)) return false;
+    var c = comfortOf(R);
+    return c === "family" ? O.family === R.family : c === "spouse" ? spouse(R, O) : false;
+  }
+  // who can see R right now, inside their home (people awake within 12 m, you included)
+  function watchers(R) {
+    var home = R.family.home.building, out = [];
+    P().all().forEach(function (O) {
+      if (O === R || O.played || !O.root || bldg(O.x, O.z) !== home) return;
+      if (O.role === "kid") { out.push(O); return; }                       // a child anywhere in the house counts
+      if (!sleeping(O) && Math.hypot(O.x - R.x, O.z - R.z) < 12) out.push(O);
+    });
+    var p = st.player;
+    if (!p.inVehicle && bldg(p.x, p.z) === home && Math.hypot(p.x - R.x, p.z - R.z) < 12) out.push("player");
+    return out;
+  }
+  function mayUndress(R) {
+    if (!R || !adult(R) || R.played || !R.root || R.bathing || R.body && R.body !== R.personal) return false;
+    if (comfortOf(R) === "bath" || bldg(R.x, R.z) !== R.family.home.building) return false;
+    return watchers(R).every(function (O) { return O !== "player" && O.role !== "kid" && okWith(R, O) || O === "player" && okWith(R, "player"); });
+  }
+  function comfortText(R) {
+    if (!adult(R)) return "";
+    var c = comfortOf(R);
+    return "You're comfortable being undressed " + (c === "bath" ? "only in the bath; otherwise you always stay dressed" : COMFORT[c] + ", never in front of children or anyone else") + "." +
+      (R.undressed ? " You chose to be undressed at home right now; you'll cover up if anyone else comes in." : "");
+  }
   // may A ever feel attraction towards O ("player" = you)?
   function mayLove(A, O) {
     if (!adult(A)) return false;
@@ -616,7 +663,8 @@ LVS.Brain = (function () {
       "\nAnswer as JSON: {\"say\": \"your words\", \"mood\": \"one word\", \"action\": one of " + JSON.stringify(ACTIONS) +
       " (shocked, disgusted or angry doesn't mean you must go: you can stay and say what you think, ask, scold or argue; choose leave, go_home or run_away only when you really want this talk over. " +
       "leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them, " +
-      "change_clothes = you go home and change into \"outfit\"), \"outfit\": \"with change_clothes only: one of " + JSON.stringify(wardrobeNames(R)) + "\", " +
+      "change_clothes = you go home and change into \"outfit\"" +
+      (mayUndress(R) ? ", undress = you take your clothes off here, because you're at ease with them" : "") + (R.undressed ? ", get_dressed = you put your clothes back on" : "") + "), \"outfit\": \"with change_clothes only: one of " + JSON.stringify(wardrobeNames(R)) + "\", " +
       "\"thought\": \"what you privately think right now and don't say, 1 honest sentence\", " +
       (LVS.Gestures ? "\"move\": \"a body movement you make now, or empty: one of " + JSON.stringify(movesFor(R, "player").solo) + ", or with them: one of " + JSON.stringify(movesFor(R, "player").pairs) +
         ", or any other short move name you want to do (it will be learned)\", " : "") +
@@ -750,6 +798,8 @@ LVS.Brain = (function () {
       box("mind-traits", "Traits", lines(b.traits), 2, "(one per line)") +
       box("mind-goals", "🎯 Goals in life", lines(b.goals), 3, "(they work towards these every day)") +
       box("mind-dream", "💭 Dream", b.dream, 2) +
+      (adult(R) ? '<label style="display:block;margin-top:6px;font-size:11px;opacity:.85">🧺 At ease undressed <span style="opacity:.6">(never with children around)</span></label>' +
+        '<select id="mind-comfort" style="' + ta + '">' + COMFORT_KEYS.map(function (k) { return '<option value="' + k + '"' + (comfortOf(R) === k ? " selected" : "") + '>' + esc(COMFORT[k]) + '</option>'; }).join("") + '</select>' : '') +
       (pl ? box("mind-today", "Today's intention", pl.intention, 2) : "") +
       box("mind-mem", "🧠 Memories", lines(b.memory), 4) +
       box("mind-th", "💬 Thoughts", lines(b.thoughts, function (t) { return t.t; }), 3) +
@@ -767,6 +817,7 @@ LVS.Brain = (function () {
     if ((v = list("mind-traits", 6))) b.traits = v;
     if ((v = list("mind-goals", 8))) b.goals = v;
     if ((v = val("mind-dream")) !== null) b.dream = v.trim();
+    if ((v = val("mind-comfort")) !== null && COMFORT[v] && adult(R)) b.comfort = v;
     if ((v = val("mind-today")) !== null && b.plan) b.plan.intention = v.trim();
     if ((v = list("mind-mem", 20))) b.memory = v;
     var th = list("mind-th", 12);
@@ -794,6 +845,7 @@ LVS.Brain = (function () {
       noticedHtml(b) + feelsHtml(b) +
       '<br><span style="opacity:.7">💭 Dream: ' + esc(b.dream) + ' · 🎙 ' + esc(b.voice) + '</span>' +
       (b.goals && b.goals.length ? '<br>🎯 Goals: ' + esc(b.goals.join(" · ")) : '') +
+      (adult(R) ? '<br><span style="opacity:.75">🧺 At ease undressed: ' + esc(COMFORT[comfortOf(R)]) + (R.undressed ? ' (undressed now)' : '') + '</span>' : '') +
       (b.memory && b.memory.length ? '<br><span style="opacity:.8">🧠 ' + esc(b.memory.slice(-3).join(" · ")) + '</span>' : '') +
       '<br><button type="button" data-c="ai-mind" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">✏️ Edit mind</button>' +
       ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New personality</button></div>';
@@ -860,7 +912,7 @@ LVS.Brain = (function () {
       pp.all().forEach(attach);
     }, 2000);
   }
-  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, react: react, ask: askJSON, canKiss: canKiss, feelOf: feelOf, mayLove: mayLove, playerDoing: function () { return playerDoing(); }, editing: function () { return editing; }, relation: relation, playerTag: function () { return playerTag(); }, NAKED: NAKED, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
+  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, react: react, ask: askJSON, canKiss: canKiss, bareOutfit: bareOutfit, comfortOf: comfortOf, mayUndress: mayUndress, COMFORT: COMFORT, feelOf: feelOf, mayLove: mayLove, playerDoing: function () { return playerDoing(); }, editing: function () { return editing; }, relation: relation, playerTag: function () { return playerTag(); }, NAKED: NAKED, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
     leisure: leisure, wakeShift: wakeShift, bravery: bravery, dayPlan: dayPlan, settingsHtml: settingsHtml, residentHtml: residentHtml, onClick: onClick,
     lastError: function () { return lastErr; } };
 })();
