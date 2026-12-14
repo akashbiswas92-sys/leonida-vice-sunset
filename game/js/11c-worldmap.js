@@ -195,7 +195,7 @@ LVS.WorldMap = (function () {
     var fs = Math.round(12 * d);
     // city places, close up
     if (view.k > 1.1 && LVS.City) LVS.City.places().forEach(function (p) {
-      if (p.kind === "home" || !p.label) return;
+      if (!p.label || (isHome(p) && view.k < 3.2)) return;     // homes only close up
       label(p.label, toX(p.x), toY(p.z), "#2a2234", "rgba(255,248,230,0.85)", Math.round(10.5 * d));
     });
     // people and vehicles
@@ -234,6 +234,7 @@ LVS.WorldMap = (function () {
     ctx.font = Math.round(10 * d) + "px sans-serif"; ctx.textAlign = "left"; ctx.textBaseline = "alphabetic"; ctx.fillText(fmtDist(mPerBar), 18 * d, H - 20 * d);
     dirty = false;
   }
+  function isHome(p) { return /home|flat|house/i.test(p.kind || "") || /^(house|flat|home)\b/i.test(p.label || ""); }
   function label(t, x, y, col, bg, fs) {
     ctx.font = "600 " + fs + "px sans-serif"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     var w = ctx.measureText(t).width + fs * 0.8;
@@ -424,7 +425,7 @@ LVS.WorldMap = (function () {
     if (box) return;
     var css = document.createElement("style");
     css.textContent =
-      "#worldmap{display:none;position:fixed;inset:0;z-index:400;background:#0e0a1e;touch-action:none;font-family:system-ui,sans-serif;color:#fff}" +
+      "#worldmap{display:none;position:fixed;inset:0;z-index:2500;background:#0e0a1e;touch-action:none;font-family:system-ui,sans-serif;color:#fff}" +
       "#worldmap canvas{position:absolute;inset:0;width:100%;height:100%;cursor:grab}" +
       "#worldmap .wm-top{position:absolute;top:10px;left:10px;right:10px;display:flex;gap:6px;align-items:center;z-index:2}" +
       "#worldmap .wm-top input{flex:1;min-width:0;max-width:320px;padding:8px 10px;border-radius:18px;border:1px solid #4be8ff;background:rgba(14,10,30,.88);color:#fff;font-size:14px}" +
