@@ -818,7 +818,7 @@ LVS.Talk = (function () {
   }
   function open(R) {
     if (!R || convo) return;
-    R.talk = true; R.convo = null;
+    R.talk = true; R.convo = null; R.met = true;
     convo = { R: R, text: "", cam: null, t0: now() };
     lines = lines.filter(function (l) { return l.R !== R; });
     if (LVS.Brain && LVS.Brain.on()) { convo.ai = true; aiTurn(null); return; }      // 🤖 (js/06k-brain.js)
@@ -904,6 +904,8 @@ LVS.Talk = (function () {
   }
 
   function shout(R, text) { var d = say(R, text, false); bubble(R, text, d + 0.6); if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("say", R.name + ' shouted: "' + text + '"', R.x, R.z, { r: 22, by: R }); }
-  return { init: init, update: update, face: face, shout: shout, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
+  // a speech bubble only (the line is spoken elsewhere, e.g. by an AI voice)
+  function show(R, text, dur) { bubble(R, text, dur || Math.max(2, text.length * 0.065 + 1)); R.mouthUntil = now() + Math.max(1.4, text.length * 0.062 + 0.5); }
+  return { init: init, update: update, face: face, shout: shout, show: show, heard: heard, call: call, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
     _measure: measure, _convo: function () { return convo; }, _lines: function () { return lines; }, _groups: function () { return groups; } };
 })();

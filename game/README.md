@@ -1111,6 +1111,29 @@ button; the clock speed and 🔊 Voices are here too). Tap someone to open:
   as the resident, in that body) and ones living in another resident
   (they move over). The resident you're playing can be swapped too.
 
+### 👀 Street reactions (`js/06l-react.js`)
+
+People react to what they see you do, without being spoken to:
+
+- **What they notice:** you with no clothes on (a bare body with the
+  outfit taken off) or only underwear, lying knocked out, the police
+  chasing you, or tearing past in a car. Not at home when you play a
+  resident: undressed at home is fine.
+- **Residents** within sight shout a line (speech bubble; spoken if 🔊
+  Voices is set to everyone), stop their chat, and may act: timid ones
+  hurry off, a police officer stops you (you're wanted), some phone the
+  police. **Passers-by** get a line in their thought bubble, may back
+  off, and remember it; police on foot step in.
+- **People who know you say hello** as you pass: your family and
+  neighbours when you play a resident ("Papa!", "Arre Sunil bhai! Kaise
+  ho?"), and anyone you've talked to before ("Arre, you again!").
+- **With AI brains on**, brained residents make up their own reaction or
+  greeting (an open mind: greet, tease, ask, worry, gossip, scold, ignore),
+  spoken in their AI voice, and now and then react to whatever they notice
+  about you. To keep requests (billed to your key) down: one AI reaction
+  every 15 s at most, a glance every 45 s, each resident about once a
+  minute or two; everyone else uses the scripted lines.
+
 ### 🤖 AI brains (`js/06k-brain.js`, optional)
 
 With your own Gemini API key (from Google AI Studio), residents get a mind
@@ -1186,6 +1209,14 @@ game works as before (scripted talk, the browser's voices).
   you can name others; one that isn't available is skipped. 🧪 Test checks
   the key. Each conversation turn and each spoken line is a request
   billed to your key.
+- **✏️ Edit mind** (their Cast row): their personality, traits, 🎯 goals
+  in life (new: they work towards them every day; used in plans, talks and
+  reactions), dream, today's intention, 🧠 memories, 💬 thoughts, and what
+  they saw and heard (delete a line to make them forget it, add one to
+  make them "remember" it). 💾 Save keeps it for good (in this browser);
+  🧽 Forget talks clears your conversations. **↻ New personality** makes
+  a new profile but keeps their memories, thoughts, goals and what they
+  saw.
 - Kept per resident: `lvs-brain-<id>` (profile, today's plan, the last
   exchanges and a few things they remember about you).
 

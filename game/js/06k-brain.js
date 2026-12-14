@@ -172,8 +172,9 @@ LVS.Brain = (function () {
         likes: (o.likes || []).slice(0, 4).map(String), dislikes: (o.dislikes || []).slice(0, 3).map(String), dream: String(o.dream || ""),
         bravery: clamp(+o.bravery, 0, 1, 0.5), chatty: clamp(+o.chatty, 0, 1, 0.5), early: clamp(+o.early, -1, 1, 0),
         voice: voices.indexOf(o.voice) >= 0 ? o.voice : voices[R.seed % voices.length], voiceStyle: String(o.voiceStyle || ""),
-        plan: null, history: [], memory: []
+        plan: null, history: [], memory: [], goals: []
       };
+      if (R._keepMind) { for (var km in R._keepMind) if (R._keepMind[km]) b[km] = R._keepMind[km]; R._keepMind = null; }
       keep(R); delete pending[R.id];
       return b;
     }, function (e) { delete pending[R.id]; throw e; });
@@ -191,6 +192,7 @@ LVS.Brain = (function () {
     var sys = "You decide what a character in a life-simulation game wants to do today. Stay true to their personality. " + tone();
     var wear = wardrobeNames(R), uni = uniformOf(R);
     var prompt = "Character: " + facts(R) + "\nPersonality: " + b.personality + " Likes: " + b.likes.join(", ") + ". Dream: " + b.dream +
+      (b.goals && b.goals.length ? "\nTheir goals in life: " + b.goals.join("; ") : "") +
       (b.memory.length ? "\nThey remember: " + b.memory.join("; ") : "") +
       "\nIt is day " + day + ". Their job and meals are fixed; decide their free time and their clothes. " +
       (uni ? "At work they wear their " + uni.name + "; pick only what they change into at home in the evening. " : "") +
@@ -507,13 +509,33 @@ LVS.Brain = (function () {
     return "Time: " + pp.clockText() + " on day " + pp.clock.day + ". You are " + (R.doing || "at home") + "." +
       (fam.length ? " Your family: " + fam.join("; ") + "." : "") + (places.length ? " Places in the neighbourhood: " + places.join(", ") + "." : "");
   }
+  // something about you caught their eye in the street (js/06l-react.js): one line, out loud, and what they do
+  var REACTS = ["none", "walk_away", "run_away", "call_police", "stare"];
+  function react(R, what) {
+    var b = R.brain; if (!b || !on()) return Promise.reject(new Error("off"));
+    var sys = "You are " + R.name + " in a life-simulation game set in a Mumbai bayfront neighbourhood. " + facts(R) +
+      "\nPersonality: " + b.personality + " Traits: " + b.traits.join(", ") + ". How you speak: " + b.speech +
+      (b.goals && b.goals.length ? " Your goals: " + b.goals.join("; ") + "." : "") +
+      (b.memory.length ? " Your memories: " + b.memory.join("; ") + "." : "") +
+      "\nRules: " + selfRule() + " " + tone() + " Bravery " + b.bravery.toFixed(1) + "/1." +
+      "\nYou have an open mind: react to whatever you notice however you genuinely would — greet, tease, ask, worry, gossip, scold, flirt (adults), joke, ignore. One short line you say or call out loud (Indian English, a little Hindi is fine), or nothing if you'd just carry on." +
+      "\nAnswer as JSON: {\"say\": \"your words, or empty\", \"action\": one of " + JSON.stringify(REACTS) + ", \"thought\": \"what you privately think, 1 sentence\"}";
+    var prompt = situation(R) + "\n" + selfNow(R) + "\n" + senses(R) + "\nWhat you notice right now: " + what;
+    return askJSON(sys, prompt).then(function (o) {
+      var out = { say: String(o.say || "").slice(0, 160), action: REACTS.indexOf(o.action) >= 0 ? o.action : "none", thought: String(o.thought || "").slice(0, 200) };
+      if (out.thought) { (b.thoughts = b.thoughts || []).push({ at: absMin(), t: out.thought }); b.thoughts = b.thoughts.slice(-6); }
+      dirty[R.id] = R;
+      return out;
+    });
+  }
   function chat(R, said) {
     var b = R.brain;
     var sys = "You are " + R.name + " in a life-simulation game set in a Mumbai bayfront neighbourhood. " + facts(R) +
       "\nPersonality: " + b.personality + " Traits: " + b.traits.join(", ") + ". How you speak: " + b.speech +
       " Likes: " + b.likes.join(", ") + ". Dislikes: " + b.dislikes.join(", ") + ". Your dream: " + b.dream + "." +
       (b.plan ? " Today you intend to: " + b.plan.intention + " Mood: " + b.plan.mood + "." : "") +
-      (b.memory.length ? " You remember about the person talking to you: " + b.memory.join("; ") + "." : "") +
+      (b.goals && b.goals.length ? " Your goals in life: " + b.goals.join("; ") + "." : "") +
+      (b.memory.length ? " Your memories (many are about the person talking to you): " + b.memory.join("; ") + "." : "") +
       "\nRules: " + selfRule() + " You know yourself: your body, your clothes, how you feel, your memories and your own private thoughts (each message tells you about yourself right now). Speak naturally in 1-3 short sentences (Indian English, a little Hindi is fine). " +
       tone() + " If someone is rude or threatening, react the way your personality would (bravery " + b.bravery.toFixed(1) + "/1)." +
       " You notice the world around you (described in each message): the place, the light, the people near you and what they do, wear and say, what happened recently and how the person in front of you looks and behaves." +
@@ -617,11 +639,58 @@ LVS.Brain = (function () {
     var l = recent((b.seen || []).concat(b.heard || []).sort(function (x, y) { return x.at - y.at; }), 1440, 3);
     return l.length ? '<br><span style="opacity:.85">👁 Noticed: ' + l.map(function (e) { return esc(e.t) + ' <span style="opacity:.6">(' + ago(e.at) + ')</span>'; }).join(' · ') + '</span>' : '';
   }
+  /* ✏️ their mind, by hand: what you write is theirs for good (lvs-brain-<id>) */
+  var editing = null;
+  function lines(a, f) { return (a || []).map(f || function (x) { return x; }).join("\n"); }
+  function editorHtml(R, BTN) {
+    var b = R.brain, ta = "width:100%;box-sizing:border-box;padding:5px 7px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:11.5px system-ui;resize:vertical";
+    function box(id, label, val, rows, hint) {
+      return '<label style="display:block;margin-top:6px;font-size:11px;opacity:.85">' + label + (hint ? ' <span style="opacity:.6">' + hint + '</span>' : '') + '</label>' +
+        '<textarea id="' + id + '" rows="' + rows + '" style="' + ta + '">' + esc(val) + '</textarea>';
+    }
+    var pl = b.plan && P() && b.plan.day === P().clock.day ? b.plan : null;
+    return '<div style="margin-top:5px;padding:6px 8px;border-radius:8px;background:rgba(120,90,255,.14);font-size:11px">' +
+      '<b>✏️ ' + esc(R.first) + '\'s mind</b> <span style="opacity:.65">— one per line; kept for good</span>' +
+      box("mind-pers", "Personality", b.personality, 2) +
+      box("mind-traits", "Traits", lines(b.traits), 2, "(one per line)") +
+      box("mind-goals", "🎯 Goals in life", lines(b.goals), 3, "(they work towards these every day)") +
+      box("mind-dream", "💭 Dream", b.dream, 2) +
+      (pl ? box("mind-today", "Today's intention", pl.intention, 2) : "") +
+      box("mind-mem", "🧠 Memories", lines(b.memory), 4) +
+      box("mind-th", "💬 Thoughts", lines(b.thoughts, function (t) { return t.t; }), 3) +
+      box("mind-seen", "👁 What they saw and heard", lines((b.seen || []).concat(b.heard || []).sort(function (x, y) { return x.at - y.at; }), function (e) { return e.t; }), 3, "(delete lines to make them forget)") +
+      '<div style="display:flex;gap:5px;margin-top:6px"><button type="button" data-c="ai-mind-save" data-r="' + R.id + '" style="' + BTN + 'background:#5ce1ff;color:#111;font-weight:700">💾 Save</button>' +
+      '<button type="button" data-c="ai-mind-cancel" data-r="' + R.id + '" style="' + BTN + '">Cancel</button>' +
+      '<button type="button" data-c="ai-mind-wipe" data-r="' + R.id + '" style="' + BTN + '">🧽 Forget talks</button></div></div>';
+  }
+  function saveMind(R, panel) {
+    var b = R.brain; if (!b) return;
+    function val(id) { var el = panel.querySelector("#" + id); return el ? el.value : null; }
+    function list(id, max) { var v = val(id); return v === null ? null : v.split("\n").map(function (x) { return x.trim(); }).filter(Boolean).slice(0, max); }
+    var v;
+    if ((v = val("mind-pers")) !== null) b.personality = v.trim();
+    if ((v = list("mind-traits", 6))) b.traits = v;
+    if ((v = list("mind-goals", 8))) b.goals = v;
+    if ((v = val("mind-dream")) !== null) b.dream = v.trim();
+    if ((v = val("mind-today")) !== null && b.plan) b.plan.intention = v.trim();
+    if ((v = list("mind-mem", 20))) b.memory = v;
+    var th = list("mind-th", 12);
+    if (th) { var at = absMin(); b.thoughts = th.map(function (t) { var o = (b.thoughts || []).filter(function (e) { return e.t === t; })[0]; return o || { at: at, t: t }; }); }
+    var sn = list("mind-seen", 30);
+    if (sn) {
+      var keepE = function (e) { return sn.indexOf(e.t) >= 0; };
+      b.seen = (b.seen || []).filter(keepE); b.heard = (b.heard || []).filter(keepE);
+      var known = b.seen.concat(b.heard).map(function (e) { return e.t; });
+      sn.forEach(function (t) { if (known.indexOf(t) < 0) b.seen.push({ at: absMin(), t: t }); });   // a new line: something they now "saw"
+    }
+    keep(R);
+  }
   function residentHtml(R, BTN) {
     attach(R);
     if (!key()) return "";
     var b = R.brain;
     if (!b) return '<div style="margin-top:5px"><button type="button" data-c="ai-gen" data-r="' + R.id + '" style="' + BTN + '">' + (pending[R.id] ? "⏳ Thinking…" : "🤖 Give " + esc(R.first) + " a brain") + '</button></div>';
+    if (editing === R.id) return editorHtml(R, BTN);
     return '<div style="margin-top:5px;padding:5px 7px;border-radius:8px;background:rgba(120,90,255,.1);font-size:11px;line-height:1.4">' +
       '🤖 <b>' + esc(b.traits.join(" · ")) + '</b><br>' + esc(b.personality) +
       (b.plan && P() && b.plan.day === P().clock.day ? '<br>🎯 Today: ' + esc(b.plan.intention) + (b.plan.mood ? ' <span style="opacity:.7">(' + esc(b.plan.mood) + ')</span>' : '') : '') +
@@ -629,7 +698,10 @@ LVS.Brain = (function () {
       (b.thoughts && b.thoughts.length ? '<br><i style="opacity:.85">💭 ' + esc(b.thoughts[b.thoughts.length - 1].t) + '</i>' : '') +
       noticedHtml(b) +
       '<br><span style="opacity:.7">💭 Dream: ' + esc(b.dream) + ' · 🎙 ' + esc(b.voice) + '</span>' +
-      ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New</button></div>';
+      (b.goals && b.goals.length ? '<br>🎯 Goals: ' + esc(b.goals.join(" · ")) : '') +
+      (b.memory && b.memory.length ? '<br><span style="opacity:.8">🧠 ' + esc(b.memory.slice(-3).join(" · ")) + '</span>' : '') +
+      '<br><button type="button" data-c="ai-mind" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">✏️ Edit mind</button>' +
+      ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New personality</button></div>';
   }
   // the Cast panel's clicks for this card; returns true when handled
   function onClick(c, R, panel, done) {
@@ -648,6 +720,14 @@ LVS.Brain = (function () {
     if (c === "ai-voice") { load(); cfg.voice = !cfg.voice; saveCfg(); done(); return true; }
     if (c === "ai-filter") { load(); cfg.filter = cfg.filter === "off" ? "standard" : "off"; offLevel = "OFF"; saveCfg(); done(); return true; }
     if (c === "ai-meta") { load(); cfg.meta = !cfg.meta; saveCfg(); done(); return true; }
+    if (c === "ai-mind" && R) { editing = R.id; done(); return true; }
+    if (c === "ai-mind-cancel") { editing = null; done(); return true; }
+    if (c === "ai-mind-save" && R) {
+      saveMind(R, panel); editing = null; done();
+      if (window.showToast) window.showToast("🧠 " + R.first + " will remember", 1600);
+      return true;
+    }
+    if (c === "ai-mind-wipe" && R && R.brain) { R.brain.history = []; keep(R); if (window.showToast) window.showToast(R.first + " forgot your conversations", 1600); return true; }
     if (c === "ai-test") {
       lastErr = "";
       callAny("text", { contents: [{ parts: [{ text: "Reply with the single word: ready" }] }] })
@@ -656,7 +736,10 @@ LVS.Brain = (function () {
       return true;
     }
     if ((c === "ai-gen" || c === "ai-regen") && R) {
-      if (c === "ai-regen") { R.brain = null; try { localStorage.removeItem("lvs-brain-" + R.id); } catch (e) {} }
+      if (c === "ai-regen") {          // a new personality; their memories, thoughts and goals stay
+        var old = R.brain; R.brain = null; try { localStorage.removeItem("lvs-brain-" + R.id); } catch (e) {}
+        if (old) R._keepMind = { memory: old.memory, thoughts: old.thoughts, goals: old.goals, seen: old.seen, heard: old.heard, history: old.history };
+      }
       var pr = meet(R); done();
       pr.then(function () { if (!R.brain && window.showToast) window.showToast("⚠ " + (lastErr || "No answer"), 3000); done(); });
       return true;
@@ -681,7 +764,7 @@ LVS.Brain = (function () {
       pp.all().forEach(attach);
     }, 2000);
   }
-  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
+  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, react: react, playerDoing: function () { return playerDoing(); }, editing: function () { return editing; }, relation: relation, playerTag: function () { return playerTag(); }, NAKED: NAKED, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
     leisure: leisure, wakeShift: wakeShift, bravery: bravery, dayPlan: dayPlan, settingsHtml: settingsHtml, residentHtml: residentHtml, onClick: onClick,
     lastError: function () { return lastErr; } };
 })();

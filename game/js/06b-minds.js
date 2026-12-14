@@ -520,6 +520,7 @@ LVS.Minds = (function () {
   /* ---------- thought bubbles + minds panel ---------- */
   function goalText(m) {
     var g = m.goal;
+    if (m.react && st.elapsed < m.react.until) return m.react.text;      // something about you (js/06l-react.js)
     if (m.state === "flee") return "😨 Getting away from you";
     if (m.state === "pursue") return "🚔 Chasing the suspect";
     if (!g) return "🤔 Thinking…";
@@ -649,6 +650,14 @@ LVS.Minds = (function () {
   return {
     init: init, update: update, think: think, save: save,
     get ready() { return ready; },
+    // a passer-by reacts to something about you: a line in their bubble, maybe they back off (js/06l-react.js)
+    react: function (p, text, flee, memo) {
+      var m = p && p.mind; if (!m) return false;
+      m.react = { text: text, until: st.elapsed + 4 };
+      if (flee && (p.role || "adult") !== "police") { m.state = "flee"; m.fleeT = 3 + Math.random() * 2; }
+      if (memo) remember(m, memo);
+      return true;
+    },
     // exposed for tests / debugging
     _places: function () { return places; }, _route: route, _safe: safeToCross
   };

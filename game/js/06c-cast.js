@@ -764,7 +764,8 @@ LVS.Cast = (function () {
     panel.style.display = "block";
     if (!panelTimer) panelTimer = setInterval(function () {
       if (!panel || panel.style.display === "none") { clearInterval(panelTimer); panelTimer = 0; return; }
-      var typing = document.activeElement && panel.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName);
+      var typing = document.activeElement && panel.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) ||
+        (LVS.Brain && LVS.Brain.editing && LVS.Brain.editing());        // ✏️ a mind open for editing keeps what you typed
       if (!loadState && !animFor && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
     }, 1000);
   }
