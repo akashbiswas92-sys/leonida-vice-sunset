@@ -645,6 +645,7 @@ LVS.Population = (function () {
   var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19] };
   function wanted(R, h) {
     var j = R.jit || 0, cook = R.family.cook === R;
+    if (R.goHome) return "tv";                 // heading home to get dressed (js/06l-react.js, js/06k-brain.js)
     if (R.role !== "kid" && R.bathAt && within(h, R.bathAt, R.bathAt + 0.38)) return "bath";
     if (R.role === "kid") {
       if (h < 6.75 + j * 0.3 || h >= 21 + j) return "sleep";
@@ -920,7 +921,7 @@ LVS.Population = (function () {
       }
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
       // --- the schedule: change what they're doing when the clock says so
-      if (think && !R.talk && !R.ctl) {
+      if (think && !R.talk && !R.ctl && !R.gest) {
         var want = wanted(R, h);
         if (want !== R.act) {
           var busy = (want === "bath" || want === "wash") && R.family.home.building.bathBy && R.family.home.building.bathBy !== R;
@@ -929,11 +930,12 @@ LVS.Population = (function () {
         }
       }
       if (R.ctl) R.vx = R.vz = 0;          // in a fight (js/06f-fight.js) moves them itself
+      else if (R.gest && LVS.Gestures) LVS.Gestures.step(R, dt);   // a move (js/06m-gestures.js)
       else if (R.talk) {                      // talking with you: stop, and turn to you unless seated
         R.vx = R.vz = 0;
         if (!R.seatH && !R.lie) R.face = Math.atan2(px - R.x, pz - R.z);
       }
-      if (R.state === "stay" && !R.talk && !R.ctl) {
+      if (R.state === "stay" && !R.talk && !R.ctl && !R.gest) {
         R.vx = R.vz = 0;
         if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
         if (R.timer > 0) {
@@ -946,7 +948,7 @@ LVS.Population = (function () {
           }
         }
       }
-      if (R.state === "walk" && !R.talk && !R.ctl) {
+      if (R.state === "walk" && !R.talk && !R.ctl && !R.gest) {
         var tgt = R.path[0];
         if (!tgt) arrive(R);
         else {
@@ -992,13 +994,15 @@ LVS.Population = (function () {
       draw.root.rotation.order = "YXZ";
       draw.root.position.set(R.x, R.y, R.z);
       draw.root.rotation.set(lying ? -Math.PI / 2 : -Math.PI / 2 * kl, R.yaw, 0);
-      var moving = R.ctl ? !!R.ctlMove : (R.state === "walk" && (R.vx || R.vz));
-      var spd = moving ? (R.ctl ? R.ctlSpeed : (R.act === "play" ? R.speed * 1.6 : R.speed)) : 0;
+      var GF = !R.ctl && R.gest && LVS.Gestures ? LVS.Gestures.frame(R) : null;
+      var moving = R.ctl ? !!R.ctlMove : GF ? GF.moving : (R.state === "walk" && (R.vx || R.vz));
+      var spd = moving ? (R.ctl ? R.ctlSpeed : GF ? GF.speed : (R.act === "play" ? R.speed * 1.6 : R.speed)) : 0;
       R.animT += dt * (moving ? Math.max(0.6, Math.min(1.6, spd / 1.3)) : 1);
       var every = d2 < 625 ? 1 : (d2 < 2500 ? 2 : 4);
       if ((frame + i) % every === 0) {
         var clips = null, at = R.animT;
         if (R.ctl) { clips = R.ctlClip || null; if (clips) at = R.ctlT; }
+        else if (GF && GF.clip) { clips = GF.clip; at = GF.t; }
         else if (!moving && R.state === "stay" && R.pose && !(R.talk && !R.seatH)) {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
@@ -1071,6 +1075,22 @@ LVS.Population = (function () {
     if (R.faceParts) { R.rig.bones[2].add(R.faceParts.g); R.faceParts.rig = R.rig; }
     return true;
   }
+  // put their clothes back on (left undressed, e.g. after you played them): their outfit, or their body's default
+  function redress(R) {
+    if (!R || R.played || R.bathing || !kinds[R.kind]) return false;
+    var o = OUT[R.kind][R.outfit];
+    if (R.personal && R.personal.customSrc) {
+      var id = "res-" + R.id, key = "lvs-outfit-name-" + id, W = LVS.Wardrobe;
+      var mine = o && W.OUTFITS.filter(function (w) { return w.who === id && w.name === o.name; })[0];
+      if (!mine) { try { localStorage.removeItem(key); mine = LVS.Main.currentOutfit(R.personal.customSrc); } catch (e) { mine = null; } }
+      if (!mine) return false;
+      try { localStorage.setItem(key, mine.name); W.dress(R.personal.rig, R.personal.joints, mine); } catch (e) { if (window.console) console.warn("Redress:", e.message); return false; }
+      R._look = null;
+      return true;
+    }
+    R.outfitStale = true;
+    return changeOutfit(R, R.outfit);
+  }
   // the pose of what they're doing (sitting, cooking, asleep ...) on a rig
   function poseFor(R, rig) {
     if (!R || !R.pose) return null;
@@ -1127,6 +1147,6 @@ LVS.Population = (function () {
     families: function () { return families; }, kindRest: function (k) { return kinds[k] ? kinds[k].restPose : {}; }, kindOf: function (k) { return kinds[k]; },
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
-    wardrobeOf: wardrobeOf, changeOutfit: changeOutfit,
+    wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress,
     clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

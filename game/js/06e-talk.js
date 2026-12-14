@@ -508,6 +508,7 @@ LVS.Talk = (function () {
       if (G.i >= G.script.length) return end(key);
       var ln = G.script[G.i++], R = ln[0], text = ln[1];
       heard(R, text, G.members);
+      var gx = LVS.Gestures && LVS.Gestures.forLine(text); if (gx) LVS.Gestures.play(R, gx);     // 🎭 hands while talking
       var d = Math.hypot(R.x - st.player.x, R.z - st.player.z);
       var dur = d < 7 ? say(R, text, false) : (R.mouthUntil = now() + Math.max(1.4, text.length * 0.062 + 0.5)) - now();
       bubble(R, text, dur + 0.4);
@@ -690,7 +691,7 @@ LVS.Talk = (function () {
   function aiTurn(said) {
     var c = convo; if (!c) return;
     var R = c.R, B = LVS.Brain;
-    c.wait = true; c.you = said || ""; c.sugg = []; c.thought = ""; render();
+    c.wait = true; c.you = said || ""; c.sugg = []; c.thought = ""; c.leaving = null; render();
     B.audio();                                   // (unlocks sound on phones: this runs from a tap)
     B.meet(R).then(function () {
       if (!R.brain) throw new Error(B.lastError() || "no personality");
@@ -700,6 +701,7 @@ LVS.Talk = (function () {
       c.wait = false; c.text = o.say; c.sugg = o.replies; c.mood = o.mood; c.thought = o.thought;
       heard(R, o.say, [R, { first: "{you}" }]);
       aiVoice(R, o.say); render(); aiAction(c, o.action, o);
+      if (o.move && LVS.Gestures) LVS.Gestures.play(R, o.move, { with: "player" });         // 🎭 (js/06m-gestures.js)
     }).catch(function (e) {
       if (convo !== c) return;
       c.wait = false; c.ai = false; c.err = (e && e.message) || String(e);
@@ -730,13 +732,17 @@ LVS.Talk = (function () {
     if (a === "fight") after = function () { if (LVS.Fight && LVS.Fight.provoke) LVS.Fight.provoke(R); };
     if (a === "run_away") after = function () { if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R); };
     if (a === "change_clothes") after = function () { LVS.Brain.dressFor(R, o && o.outfit); };
-    if (a === "call_police") after = function () {
+    if (a === "call_police") {                   // they phone the police, and can still give you a piece of their mind
       st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0;
       if (window.showToast) window.showToast("📞 " + R.first + " called the police on you!", 2400);
-    };
+      return;
+    }
     if (!after) return;
-    c.after = after;
-    c.closing = now() + 0.8;                     // (and after their line is spoken: aiDone)
+    if (a === "fight") { c.after = after; c.closing = now() + 0.8; return; }   // (after their line is spoken: aiDone)
+    // walking off (shocked, disgusted, fed up …): the box stays open a few seconds after their line,
+    // so you can still answer; say something and they listen (and decide again)
+    c.leaving = { after: after, a: a, at: null };
+    render();
   }
   function aiSend(text) {
     text = String(text || "").trim().slice(0, 300);
@@ -795,7 +801,8 @@ LVS.Talk = (function () {
       (b && b.traits.length ? ' · ' + esc(b.traits.slice(0, 3).join(", ")) : '') + (c.mood ? ' · ' + esc(c.mood) : '') + '</span></div>' +
       (c.you ? '<div style="opacity:.6;font-size:12px;margin-top:4px">You: “' + esc(c.you) + '”</div>' : '') +
       '<div style="margin:6px 0 8px;font-size:14px">' + (c.wait ? '<span style="opacity:.7">' + (b ? "…" : "🤖 getting to know " + esc(R.first) + "…") + '</span>' : '“' + esc(c.text) + '”') + '</div>' +
-      (!c.wait && c.thought ? '<div style="margin:-4px 0 8px;font-size:12px;font-style:italic;opacity:.6">💭 ' + esc(c.thought) + '</div>' : '');
+      (!c.wait && c.thought ? '<div style="margin:-4px 0 8px;font-size:12px;font-style:italic;opacity:.6">💭 ' + esc(c.thought) + '</div>' : '') +
+      (c.leaving && !c.wait ? '<div style="margin:-2px 0 8px;font-size:12px;color:#ffcf7a">🚶 ' + esc(R.first) + ' is ' + ({ run_away: "about to run off", go_home: "about to head home", change_clothes: "about to go and change" }[c.leaving.a] || "about to walk off") + ' — say something to stop ' + (R.kind === "man" ? "him" : "her") + '.</div>' : '');
     if (!c.closing) {
       h += '<div style="display:flex;gap:6px;margin-bottom:6px"><input id="talk-in" maxlength="300" autocomplete="off" placeholder="Say something to ' + esc(R.first) + '…" value="' + esc(typed) + '" style="flex:1;min-width:0;padding:7px 9px;border-radius:12px;border:1px solid rgba(255,255,255,.25);background:#24202f;color:#fff;font:13px system-ui"' + (c.wait ? " disabled" : "") + '>' +
         ((window.SpeechRecognition || window.webkitSpeechRecognition) ? '<button type="button" data-ai="mic" style="' + bt + (recog ? ';background:#c0567a' : '') + '">🎤</button>' : '') +
@@ -872,6 +879,10 @@ LVS.Talk = (function () {
       var p = st.player, R2 = convo.R, d = Math.hypot(R2.x - p.x, R2.z - p.z);
       var moving = st.keys.KeyW || st.keys.KeyA || st.keys.KeyS || st.keys.KeyD || st.keys.ArrowUp || st.keys.ArrowDown || st.keys.ArrowLeft || st.keys.ArrowRight || Math.hypot(st.joyX || 0, st.joyY || 0) > 0.3;
       if (moving && now() - convo.t0 > 0.4) close();
+      else if (convo.leaving && !convo.closing && convo.ai && aiDone(convo)) {        // they said their piece: a few seconds for you to answer, then off they go
+        if (!convo.leaving.at) convo.leaving.at = now() + 7;
+        else if (now() > convo.leaving.at) { convo.after = convo.leaving.after; convo.leaving = null; convo.closing = now(); render(); }
+      }
       else if (d > 4 || p.inVehicle || (convo.closing && now() > convo.closing && (!convo.ai || aiDone(convo) || now() > (convo.closeBy || convo.closing + 30))) || (R2.lie && R2.state === "stay")) close();
     }
     // the talk button

@@ -84,7 +84,7 @@ LVS.React = (function () {
     var p = st.player, F = LVS.Fight && LVS.Fight._me, car = p.inVehicle;
     if (F && F.down) return "down";
     if (!car && LVS.Brain && LVS.Brain.playerLook) {
-      var look = LVS.Brain.playerLook(), home = p.resident && bldg(p.x, p.z) === p.resident.family.home.building;
+      var look = LVS.Brain.playerLook(true), home = p.resident && bldg(p.x, p.z) === p.resident.family.home.building;
       if (!home && look === LVS.Brain.NAKED) return "naked";
       if (!home && /^only /.test(look)) return "undies";
     }
@@ -105,6 +105,7 @@ LVS.React = (function () {
     }[key];
   }
 
+  var GEST = { naked: ["facepalm", "point", "shake_head", "laugh"], undies: ["point", "laugh", "shake_head"], down: ["facepalm", "beckon"], chase: ["point", "facepalm"], speed: ["shake_head", "point"] };
   function residentLine(R, L) {
     var police = R.job && R.job.kind === "police";
     if (police) return { text: pick(L.police), police: true };
@@ -129,6 +130,7 @@ LVS.React = (function () {
     var B = LVS.Brain, talk = LVS.Talk;
     B.react(R, describe(key)).then(function (o) {
       if (!R.root || R.played || R.ctl) return;
+      if (o.move && LVS.Gestures) LVS.Gestures.play(R, o.move, { with: o.with || undefined });
       if (o.say) {
         var c = talk._convo && talk._convo();
         talk.show(R, o.say);
@@ -169,7 +171,7 @@ LVS.React = (function () {
     if (t - lastGreet < 6 || st.player.inVehicle) return false;
     var p = st.player, inB = bldg(p.x, p.z), pp = P(), best = null;
     pp.residents().forEach(function (R) {
-      if (!R.root || R.root.visible === false || R.ctl || R.bathing || R.talk || R.convo || (R.lie && R.state === "stay")) return;
+      if (!R.root || R.ctl || R.bathing || R.talk || R.convo || (R.lie && R.state === "stay")) return;
       if ((R.act === "sleep" || R.act === "nap") && R.state !== "walk") return;
       if (R.greetT > t - 150 || bldg(R.x, R.z) !== inB) return;
       var d = Math.hypot(R.x - p.x, R.z - p.z);
@@ -186,14 +188,18 @@ LVS.React = (function () {
     }
     var h = P().hourNow(), g = h < 12 ? "Good morning" : h < 17 ? "Good afternoon" : "Good evening";
     var set = k.met ? HELLO.met : k.family ? HELLO.family : R.role === "kid" ? HELLO.kid : HELLO.near;
-    LVS.Talk.shout(R, pick(set).split("{n}").join(k.name || "").split("{g}").join(g).replace(/\s+([!?,])/g, "$1"));
+    var hello = pick(set).split("{n}").join(k.name || "").split("{g}").join(g).replace(/\s+([!?,])/g, "$1");
+    LVS.Talk.shout(R, hello);
+    if (LVS.Gestures) LVS.Gestures.play(R, /namaste/i.test(hello) ? "namaste" : "wave");
     return true;
   }
   // an AI brain's own line about you (anything at all), spoken in their voice
   function aiSay(R, what) {
     lastAI = now(); R.reactAI = now();
     LVS.Brain.react(R, what).then(function (o) {
-      if (!R.root || R.played || R.ctl || !o.say) return;
+      if (!R.root || R.played || R.ctl) return;
+      if (o.move && LVS.Gestures) LVS.Gestures.play(R, o.move, { with: o.with || undefined });   // 🎭 on their own, or with someone
+      if (!o.say) return;
       var talk = LVS.Talk, c = talk._convo && talk._convo();
       talk.show(R, o.say); if (talk.heard) talk.heard(R, o.say);
       if (!c) LVS.Brain.speak(R, o.say).catch(function () {});
@@ -214,31 +220,127 @@ LVS.React = (function () {
     if (!best) return;
     lastGlance = t;
     var B = LVS.Brain, doing = B.playerDoing ? B.playerDoing() : "";
-    aiSay(best.R, B.playerTag() + " is " + Math.round(best.d) + " m from you" + (doing ? ", " + doing : "") + ", wearing " + B.playerLook() + ". React however you genuinely like — or not at all.");
+    aiSay(best.R, B.playerTag() + " is " + Math.round(best.d) + " m from you" + (doing ? ", " + doing : "") + ", wearing " + B.playerLook() +
+      ". The people around you are listed above. Do whatever you genuinely feel like — talk to or about them, do something with someone near you, react to the person passing, or nothing at all.");
+  }
+
+  /* ---------------- a resident left undressed ----------------
+     After you play someone and take their clothes off, they're still bare
+     when you let them go. They notice it themselves (embarrassed, or not
+     bothered at all), head home and get dressed; everyone who sees them on
+     the way reacts, and brained ones remember it and gossip. */
+  var EMB = {
+    shy: ["Hai Ram! Where are my clothes?!", "Oh no, oh no! Don't look at me!", "Arre! How did I come out like this?!", "Nobody look! I'm going home!"],
+    bold: ["What? It's hot today.", "Arre, never seen a body before?", "Oops. Well, I'm going home anyway."],
+    kid: ["Mummy! My clothes!", "Hee hee, no clothes!"],
+    undies: ["Arre, I forgot to get dressed!", "Oh no, I'm in my underwear!", "Don't look, don't look!"]
+  };
+  var FAM = ["{n}! Where are your clothes?! Go home, now!", "Hai Ram, {n}! Get inside and get dressed!", "{n}, what are you doing?! Cover up!"];
+  function exposedOf(R) {
+    var B = LVS.Brain;
+    if (!B || !B.lookOf || R.played || R.bathing || !R.root || !R.personal) return null;     // only someone with their own body can be undressed
+    var look = B.lookOf(R, true);
+    if (look === B.NAKED) return "naked";
+    if (/^only |nothing on top|nothing below|only a bra|only underwear/.test(look)) return "undies";
+    return null;
+  }
+  function asleep(R) { return (R.act === "sleep" || R.act === "nap") && R.state !== "walk"; }
+  function selfAware(t) {
+    var pp = P(), B = LVS.Brain;
+    pp.residents().forEach(function (R) {
+      var k = exposedOf(R);
+      if (!k) { if (R.bareSince) { R.bareSince = null; R.goHome = false; } return; }
+      if (!R.bareSince) R.bareSince = { t: t, key: k };
+      var E = R.bareSince, home = bldg(R.x, R.z) === R.family.home.building;
+      if (R.talk) return;
+      var busyMe = R.ctl || R.convo || R.gest;
+      if (home) {
+        if (busyMe) return;                                      // home: get dressed
+        if (t - E.t < 3 && !E.said) return;
+        if (pp.redress && pp.redress(R)) {
+          if (B && B.note) B.note("dress", R.name + " got dressed at home", R.x, R.z, { r: 10, by: R });
+          R.bareSince = null; R.goHome = false;
+          if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
+        }
+        return;
+      }
+      if (asleep(R)) return;
+      if (!E.said && !busyMe) {                                   // out in the street: they notice
+        E.said = true; E.t = t;
+        var bold = bravery(R) > 0.85 && R.role !== "kid", line = pick(R.role === "kid" ? EMB.kid : k === "undies" ? EMB.undies : bold ? EMB.bold : EMB.shy);
+        R.goHome = true;
+        try { pp.begin(R, "tv", false); } catch (e) {}
+        if (B && B.on && B.on() && R.brain && R.role !== "kid" && t - lastAI > 15) {          // a child: scripted, never sent to the AI
+          lastAI = t; R.reactAI = t;
+          B.react(R, "You suddenly realise you're out here " + (k === "naked" ? "completely naked, without a stitch of clothing" : "in only your underwear") +
+            ", and people can see you. You're heading home to get dressed. Say or do whatever you really would.").then(function (o) {
+            if (!R.root || R.played) return;
+            if (o.move && LVS.Gestures) LVS.Gestures.play(R, o.move, { with: o.with || undefined });
+            if (o.say) { LVS.Talk.show(R, o.say); if (LVS.Talk.heard) LVS.Talk.heard(R, o.say); if (!(LVS.Talk._convo && LVS.Talk._convo())) B.speak(R, o.say).catch(function () {}); }
+            if (o.action === "run_away" && LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R);
+          }, function () { LVS.Talk.shout(R, line); });
+        } else LVS.Talk.shout(R, line);
+        if (LVS.Gestures) LVS.Gestures.play(R, bold ? "shrug" : "cross_arms");
+        if (B && B.note && R.role !== "kid") B.note("sight", R.name + " was out in the street " + (k === "naked" ? "with no clothes on" : "in only underwear"), R.x, R.z, { r: 18, by: R });
+      }
+      // everyone around them reacts (one at a time)
+      if (t - lastShout < 1.3) return;
+      var L = LINES[k], ob = pp.residents().filter(function (O) {
+        if (O === R || !O.root || O.played || O.ctl || O.bathing || O.talk || (O.lie && O.state === "stay") || asleep(O)) return false;
+        if (bldg(O.x, O.z) !== bldg(R.x, R.z)) return false;
+        var d = Math.hypot(O.x - R.x, O.z - R.z); O._rd = d;
+        return d < 13 && !(O.reactT && O.reactT["r" + R.id] > t - 60);
+      }).sort(function (a, b) { return a._rd - b._rd; })[0];
+      if (ob) {
+        (ob.reactT = ob.reactT || {})["r" + R.id] = t; lastShout = t;
+        if (ob.convo) ob.convo = null;
+        var rel = B && B.relation ? B.relation(ob, R) : null, nm = LVS.Talk.call ? LVS.Talk.call(ob, R) : R.first;
+        if (B && B.on && B.on() && ob.brain && R.role !== "kid" && t - lastAI > 15 && !(ob.reactAI > t - 60) && ob._rd < 11) {
+          lastAI = t; ob.reactAI = t;
+          B.react(ob, R.name + (rel ? ", your " + rel + "," : "") + " is " + Math.round(ob._rd) + " m from you, out in the street " +
+            (k === "naked" ? "completely naked, no clothes on at all" : "in nothing but underwear") + ", hurrying home.").then(function (o) {
+            if (!ob.root || ob.played) return;
+            if (o.move && LVS.Gestures) LVS.Gestures.play(ob, o.move, { with: o.with || undefined });
+            if (o.say) { LVS.Talk.show(ob, o.say); if (LVS.Talk.heard) LVS.Talk.heard(ob, o.say); if (!(LVS.Talk._convo && LVS.Talk._convo())) B.speak(ob, o.say).catch(function () {}); }
+          }, function () {});
+          return;
+        }
+        var text = rel ? pick(FAM).split("{n}").join(nm) : residentLine(ob, L).text;
+        LVS.Talk.shout(ob, text);
+        if (LVS.Gestures) LVS.Gestures.play(ob, pick(GEST[k]));
+      }
+      if (LVS.Minds && LVS.Minds.react) (st.peds || []).forEach(function (q) {
+        if (q.off || !q.mind || q.kind !== "walk" || Math.hypot(q.x - R.x, q.z - R.z) > 11 || (q.reactT && q.reactT["r" + R.id] > t - 40)) return;
+        (q.reactT = q.reactT || {})["r" + R.id] = t;
+        LVS.Minds.react(q, pick(L.ped), Math.random() < L.flee * 0.5, L.memo);
+      });
+    });
   }
 
   function tick() {
     if (!st || st.appMode !== "game") return;
     var pp = P(); if (!pp || !pp.ready || !pp.ready()) return;
+    selfAware(now());
     var aiOn0 = LVS.Brain && LVS.Brain.on && LVS.Brain.on();
     var key = spectacle();
     if (!key) { if (!greet(now(), aiOn0) && aiOn0) glance(now()); return; }
     var L = LINES[key], p = st.player, inB = bldg(p.x, p.z), t = now(), shouted = 0;
     // brained residents remember it, and pass it on (js/06k-brain.js)
-    if (LVS.Brain && LVS.Brain.note && !(lastNote[key] > t - 20)) {
+    var kidBare = p.resident && p.resident.role === "kid" && (key === "naked" || key === "undies");
+    if (LVS.Brain && LVS.Brain.note && !kidBare && !(lastNote[key] > t - 20)) {
       lastNote[key] = t;
       LVS.Brain.note("sight", L.news.replace("{car}", (p.inVehicle && p.inVehicle.desc) || "car"), p.x, p.z, { r: 18 });
     }
     // residents: the closest first
     var near = pp.residents().filter(function (R) {
-      if (!R.root || R.root.visible === false || R.ctl || R.bathing || R.talk || (R.lie && R.state === "stay")) return false;
+      if (!R.root || R.ctl || R.bathing || R.talk || (R.lie && R.state === "stay")) return false;
       if ((R.act === "sleep" || R.act === "nap") && R.state !== "walk") return false;
       var d = Math.hypot(R.x - p.x, R.z - p.z);
       if (d > (key === "speed" ? 9 : 13) || bldg(R.x, R.z) !== inB) return false;
       R._rd = d;
       return !(R.reactT && R.reactT[key] > t - 45);
     }).sort(function (a, b) { return a._rd - b._rd; });
-    var aiOn = LVS.Brain && LVS.Brain.on && LVS.Brain.on();
+    var aiOn = LVS.Brain && LVS.Brain.on && LVS.Brain.on() && !kidBare;   // a child undressed: scripted only, never sent to the AI
     near.slice(0, 3).forEach(function (R) {
       if (t - lastShout < 1.3 || shouted >= 1) return;
       (R.reactT = R.reactT || {})[key] = t;
@@ -246,6 +348,7 @@ LVS.React = (function () {
       if (aiOn && R.brain && t - lastAI > 15 && !(R.reactAI > t - 60) && R._rd < 11) { aiReact(R, key); shouted++; lastShout = t; return; }
       var w = residentLine(R, L);
       LVS.Talk.shout(R, w.text);
+      if (LVS.Gestures && !w.flee) LVS.Gestures.play(R, pick(GEST[key] || ["point"]));
       act(R, w, key);
       shouted++; lastShout = t;
     });
@@ -265,5 +368,5 @@ LVS.React = (function () {
     if (st) return; st = state;
     timer = setInterval(function () { try { tick(); } catch (e) { if (window.console) console.warn("React:", e.message); } }, 400);
   }
-  return { init: init, spectacle: spectacle, tick: tick, greet: greet, LINES: LINES, HELLO: HELLO };
+  return { init: init, spectacle: spectacle, tick: tick, exposedOf: exposedOf, selfAware: selfAware, greet: greet, LINES: LINES, HELLO: HELLO };
 })();

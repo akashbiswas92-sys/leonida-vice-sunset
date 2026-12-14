@@ -272,7 +272,11 @@ LVS.Brain = (function () {
   }
   function castName(id) { var r = LVS.Cast && LVS.Cast.recs && LVS.Cast.recs[id]; return r ? r.name : null; }
   // what a resident has on right now
-  function lookOf(O) {
+  // a child undressed is never described to the model as naked or in underwear
+  var UNDRESSED = /^nothing at all|^only |nothing on top|nothing below|only a bra|only underwear/;
+  function kidSafe(look, who) { return who && who.role === "kid" && UNDRESSED.test(look) ? "not properly dressed (a child, should be wearing clothes)" : look; }
+  function lookOf(O, raw) { var l = lookOf0(O); return raw ? l : kidSafe(l, O); }
+  function lookOf0(O) {
     if (O.bodyOf) { var n = castName(O.bodyOf); return n ? "looks strangely different today, like " + n : ""; }
     var o = null;
     try {
@@ -289,7 +293,8 @@ LVS.Brain = (function () {
     return outfitWords(o);
   }
   // you, as people see you
-  function playerLook() {
+  function playerLook(raw) { var l = playerLook0(); return raw ? l : kidSafe(l, st.player.resident); }
+  function playerLook0() {
     var p = st.player, src = p.customSrc, o = null;
     try { o = LVS.Main.currentOutfit ? LVS.Main.currentOutfit() : null; } catch (e) {}
     if (o) return outfitWords(o);
@@ -377,7 +382,7 @@ LVS.Brain = (function () {
   function surroundings(R) {
     var pp = P(), me = st.player.resident, inB = bldg(R.x, R.z), ppl = [];
     pp.all().forEach(function (O) {
-      if (O === R || O === me || !O.root || O.root.visible === false) return;
+      if (O === R || O === me || !O.root) return;          // (root.visible is only on-screen culling)
       var d = Math.hypot(O.x - R.x, O.z - R.z);
       if (d > (inB ? 12 : 20) || bldg(O.x, O.z) !== inB) return;
       ppl.push({ O: O, d: d });
@@ -433,6 +438,8 @@ LVS.Brain = (function () {
     if (doing) out += " Right now they are " + doing + ".";
     if (last && last.who === key && last.look && last.look !== look) out += " Last time you saw them (" + ago(last.at) + ") they wore " + last.look + ", so they have changed clothes.";
     b.lastLook = { who: key, look: look, at: absMin() };
+    var f = feelOf(R, key, st.player.resident || null);
+    if (f) out += " How you feel about them: " + feelText(f) + ".";
     return out;
   }
 
@@ -470,6 +477,7 @@ LVS.Brain = (function () {
     var pp = P(); if (!R || !R.brain || !pp || wardrobeNames(R).indexOf(name) < 0) return false;
     var home = bldg(R.x, R.z) === R.family.home.building;
     R.brain.wantNow = { name: name, until: absMin() + 240, back: !home };
+    if (!home) R.goHome = true;
     if (!home && !R.ctl) try { pp.begin(R, "tv", false); } catch (e) {}
     dirty[R.id] = R;
     return true;
@@ -490,10 +498,62 @@ LVS.Brain = (function () {
         b.wore = { name: name, at: absMin() }; dirty[R.id] = R;
       }
       if (b.wantNow && b.wantNow.back) {        // done: back to what they were doing
-        b.wantNow.back = false; dirty[R.id] = R;
+        b.wantNow.back = false; dirty[R.id] = R; if (!R.bareSince) R.goHome = false;
         try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
       }
     });
+  }
+
+  /* ---------------- feelings: who they like, and who they're drawn to ----------------
+     b.feel[key] = { n: name, a: affection -1..1, l: attraction 0..1 }. Talks and
+     reactions update it. Attraction only ever exists between two adults who
+     aren't family (a married couple starts in love); a kiss needs it on both
+     sides, or a couple. Code checks this, whatever the model says. */
+  function adult(X) { return !!X && (X.role === "adult" || X.role === "elder"); }
+  function spouse(A, B) { var r = A && B && A.family === B.family ? relation(A, B) : null; return r === "husband" || r === "wife"; }
+  function keyOfRes(O) { return "res:" + O.id; }
+  // may A ever feel attraction towards O ("player" = you)?
+  function mayLove(A, O) {
+    if (!adult(A)) return false;
+    // you: only while you play an adult resident (a visitor's age isn't known, so never)
+    if (O === "player") { var me = st.player.resident; return !!me && adult(me) && (me.family !== A.family || spouse(A, me)); }
+    return adult(O) && (O.family !== A.family || spouse(A, O));
+  }
+  function feelOf(R, key, O) {
+    var b = R.brain; if (!b) return null;
+    b.feel = b.feel || {};
+    if (!b.feel[key] && O && O !== "player") {
+      if (spouse(R, O)) b.feel[key] = { n: O.name, a: 0.8, l: 0.8 };
+      else if (O.family === R.family) b.feel[key] = { n: O.name, a: 0.65, l: 0 };
+    }
+    return b.feel[key] || null;
+  }
+  function setFeel(R, key, O, aff, att, name) {
+    var b = R.brain; if (!b) return;
+    var f = feelOf(R, key, O) || { n: name || (O && O.name) || "them", a: 0, l: 0 };
+    if (isFinite(+aff)) f.a = Math.max(-1, Math.min(1, f.a * 0.5 + (+aff) * 0.5));
+    f.l = mayLove(R, O) && isFinite(+att) ? Math.max(0, Math.min(1, f.l * 0.5 + (+att) * 0.5)) : 0;
+    if (name) f.n = name;
+    b.feel[key] = f; dirty[R.id] = R;
+  }
+  function canKiss(R, T) {
+    if (!R || !R.brain && !(T && T !== "player" && spouse(R, T))) return false;
+    if (!mayLove(R, T)) return false;
+    if (T === "player") { var me = st.player.resident, f = feelOf(R, talkerKey(), me || null); return me && spouse(R, me) || !!(f && f.l >= 0.6); }
+    if (spouse(R, T)) return true;
+    var a = feelOf(R, keyOfRes(T), T), c = T.brain ? feelOf(T, keyOfRes(R), R) : null;
+    return !!(a && a.l >= 0.6 && c && c.l >= 0.5 && mayLove(T, R));
+  }
+  function feelText(f) {
+    if (!f) return "";
+    var a = f.a, l = f.l;
+    return (a > 0.6 ? "you love them dearly" : a > 0.25 ? "you like them" : a > -0.25 ? "you feel neutral about them" : a > -0.6 ? "you dislike them" : "you can't stand them") +
+      (l > 0.7 ? ", and you're in love with them" : l > 0.4 ? ", and you're attracted to them" : l > 0.15 ? ", and you find them a little attractive" : "");
+  }
+  function movesFor(R, T) {
+    var G = LVS.Gestures; if (!G) return [];
+    var pairs = ["hug", "handshake", "high_five", "pat_back", "push"].concat(mayLove(R, T) ? ["kiss"] : []);
+    return { solo: G.names(), pairs: pairs };
   }
 
   /* ---------------- conversation ---------------- */
@@ -519,10 +579,23 @@ LVS.Brain = (function () {
       (b.memory.length ? " Your memories: " + b.memory.join("; ") + "." : "") +
       "\nRules: " + selfRule() + " " + tone() + " Bravery " + b.bravery.toFixed(1) + "/1." +
       "\nYou have an open mind: react to whatever you notice however you genuinely would — greet, tease, ask, worry, gossip, scold, flirt (adults), joke, ignore. One short line you say or call out loud (Indian English, a little Hindi is fine), or nothing if you'd just carry on." +
-      "\nAnswer as JSON: {\"say\": \"your words, or empty\", \"action\": one of " + JSON.stringify(REACTS) + ", \"thought\": \"what you privately think, 1 sentence\"}";
+      "\nAnswer as JSON: {\"say\": \"your words, or empty\", \"action\": one of " + JSON.stringify(REACTS) + ", \"thought\": \"what you privately think, 1 sentence\"" +
+      (LVS.Gestures ? ", \"move\": \"a body movement, or empty: one of " + JSON.stringify(LVS.Gestures.names()) + ", or with someone: hug, handshake, high_five, pat_back, push, kiss (only with an adult you're both in love with), or any other short move name (it will be learned)\", " +
+        "\"with\": \"the name of the person (from the people around you) for a move done with someone, 'them' for the person you noticed, or empty\"" : "") +
+      ", \"feel\": {\"who\": \"a name from the people around you, or 'them'\", \"affection\": -1 to 1, \"attraction\": 0 to 1 (only between adults who aren't family)} or null}";
     var prompt = situation(R) + "\n" + selfNow(R) + "\n" + senses(R) + "\nWhat you notice right now: " + what;
     return askJSON(sys, prompt).then(function (o) {
-      var out = { say: String(o.say || "").slice(0, 160), action: REACTS.indexOf(o.action) >= 0 ? o.action : "none", thought: String(o.thought || "").slice(0, 200) };
+      var out = { say: String(o.say || "").slice(0, 160), action: REACTS.indexOf(o.action) >= 0 ? o.action : "none", thought: String(o.thought || "").slice(0, 200),
+        move: LVS.Gestures && o.move ? LVS.Gestures.norm(o.move) : "", with: null };
+      var near = function (nm) {
+        nm = String(nm || "").toLowerCase().trim(); if (!nm) return null;
+        if (/^(them|you|the player)$/.test(nm)) return "player";
+        var me = st.player.resident; if (me && (me.name.toLowerCase() === nm || me.first.toLowerCase() === nm)) return "player";
+        return P().all().filter(function (O) { return O !== R && O.root && !O.played && (O.name.toLowerCase() === nm || O.first.toLowerCase() === nm) && Math.hypot(O.x - R.x, O.z - R.z) < 15; })[0] || null;
+      };
+      out.with = near(o.with);
+      if (out.move === "kiss" && !(out.with && canKiss(R, out.with))) out.move = "";
+      if (o.feel && o.feel.who) { var fw = near(o.feel.who); if (fw) setFeel(R, fw === "player" ? talkerKey() : keyOfRes(fw), fw === "player" ? (st.player.resident || "player") : fw, o.feel.affection, o.feel.attraction, fw === "player" ? playerTag() : fw.name); }
       if (out.thought) { (b.thoughts = b.thoughts || []).push({ at: absMin(), t: out.thought }); b.thoughts = b.thoughts.slice(-6); }
       dirty[R.id] = R;
       return out;
@@ -541,9 +614,13 @@ LVS.Brain = (function () {
       " You notice the world around you (described in each message): the place, the light, the people near you and what they do, wear and say, what happened recently and how the person in front of you looks and behaves." +
       " Like a real person, react to what stands out or matters to you (a fight you saw, new clothes, a speeding car, someone hurt), but don't list everything. What others told you may be wrong." +
       "\nAnswer as JSON: {\"say\": \"your words\", \"mood\": \"one word\", \"action\": one of " + JSON.stringify(ACTIONS) +
-      " (leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them, " +
+      " (shocked, disgusted or angry doesn't mean you must go: you can stay and say what you think, ask, scold or argue; choose leave, go_home or run_away only when you really want this talk over. " +
+      "leave = end the talk and walk off, go_home, fight = you start a fist fight, run_away, call_police = you phone the police about them, " +
       "change_clothes = you go home and change into \"outfit\"), \"outfit\": \"with change_clothes only: one of " + JSON.stringify(wardrobeNames(R)) + "\", " +
-      "\"thought\": \"what you privately think right now and don't say, 1 honest sentence\", \"remember\": \"one short fact worth remembering about them, or empty\", " +
+      "\"thought\": \"what you privately think right now and don't say, 1 honest sentence\", " +
+      (LVS.Gestures ? "\"move\": \"a body movement you make now, or empty: one of " + JSON.stringify(movesFor(R, "player").solo) + ", or with them: one of " + JSON.stringify(movesFor(R, "player").pairs) +
+        ", or any other short move name you want to do (it will be learned)\", " : "") +
+      "\"feelings\": {\"affection\": -1 to 1, \"attraction\": 0 to 1 (" + (mayLove(R, "player") ? "romantic or physical attraction to them" : "always 0: they are family, a child, or someone whose age you can't be sure of") + ")}, \"remember\": \"one short fact worth remembering about them, or empty\", " +
       "\"replies\": [\"3 short things the other person might say next\"]}";
     var now = situation(R) + "\n" + selfNow(R) + "\n" + senses(R) + "\nThe person talking to you: " + whoIsTalking(R) + ". " + talkerSeen(R) + "\n" +
       (said ? "They say: \"" + said + "\"" : "They have just walked up to you. Greet them in your own way.");
@@ -553,6 +630,9 @@ LVS.Brain = (function () {
         replies: (o.replies || []).slice(0, 3).map(function (x) { return String(x).slice(0, 80); }),
         thought: String(o.thought || "").slice(0, 240), outfit: wardrobeNames(R).indexOf(o.outfit) >= 0 ? o.outfit : null };
       if (out.action === "change_clothes" && !out.outfit) out.action = "none";
+      out.move = LVS.Gestures && o.move ? LVS.Gestures.norm(o.move) : "";
+      if (out.move === "kiss" && !canKiss(R, "player")) out.move = "";
+      if (o.feelings) setFeel(R, talkerKey(), st.player.resident || "player", o.feelings.affection, o.feelings.attraction, st.player.resident ? st.player.resident.name : LVS.Brain.playerTag());
       if (out.thought) { (b.thoughts = b.thoughts || []).push({ at: absMin(), t: out.thought }); b.thoughts = b.thoughts.slice(-6); }
       if (said) b.history.push({ r: "you", t: said });
       b.history.push({ r: "me", t: out.say });
@@ -631,9 +711,24 @@ LVS.Brain = (function () {
         '<label style="display:block;margin-top:4px">Text <input id="ai-tm" value="' + esc(cfg.textModel) + '" placeholder="' + TEXT_MODELS[0] + '" style="width:70%;padding:3px 5px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:11px system-ui"></label>' +
         '<label style="display:block;margin-top:4px">Voice <input id="ai-vm" value="' + esc(cfg.ttsModel) + '" placeholder="' + TTS_MODELS[0] + '" style="width:70%;padding:3px 5px;border-radius:6px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:11px system-ui"></label>' +
         '<div style="opacity:.65;margin-top:3px">Empty = the defaults; if a model isn\'t available the next one is tried. In use: ' + esc(working.text || "—") + ' · ' + esc(working.tts || "—") + '</div></details>' +
+        movesHtml(BTN) +
         (lastErr ? '<div style="color:#ff9a9a;font-size:11px;margin-top:4px">Last error: ' + esc(lastErr) + '</div>' : '');
     }
     return h + '</div>';
+  }
+  // 🎭 the moves residents have learned (js/06m-gestures.js); each can be deleted
+  function movesHtml(BTN) {
+    var G = LVS.Gestures, l = G ? G.learned() : [];
+    return '<div style="font-size:11px;margin-top:5px"><b>🎭 Moves they\'ve learned</b> <span style="opacity:.65">(' + (G ? G.BUILTIN.length - 2 : 0) + ' built in)</span><br>' +
+      (l.length ? l.map(function (m) { return '<span style="display:inline-block;margin:2px 4px 0 0;padding:1px 6px;border-radius:8px;background:rgba(255,255,255,.08)">' + esc(m.replace(/_/g, " ")) +
+        ' <a data-c="ai-move-del" data-m="' + esc(m) + '" style="cursor:pointer;opacity:.7">✕</a></span>'; }).join("") :
+        '<span style="opacity:.65">None yet — when a resident wants a move nobody knows, Gemini teaches it to everyone.</span>') + '</div>';
+  }
+  // 💞 how they feel about the people they know
+  function feelsHtml(b) {
+    var l = Object.keys(b.feel || {}).map(function (k) { return b.feel[k]; }).filter(function (f) { return f && (Math.abs(f.a) > 0.2 || f.l > 0.15); })
+      .sort(function (x, y) { return (y.l + Math.abs(y.a)) - (x.l + Math.abs(x.a)); }).slice(0, 4);
+    return l.length ? '<br><span style="opacity:.85">💞 ' + l.map(function (f) { return esc(f.n) + ': ' + (f.l > 0.7 ? "in love" : f.l > 0.4 ? "attracted" : f.a > 0.6 ? "loves dearly" : f.a > 0.25 ? "likes" : f.a < -0.6 ? "can't stand" : f.a < -0.25 ? "dislikes" : "a little attracted"); }).join(' · ') + '</span>' : '';
   }
   function noticedHtml(b) {
     var l = recent((b.seen || []).concat(b.heard || []).sort(function (x, y) { return x.at - y.at; }), 1440, 3);
@@ -696,7 +791,7 @@ LVS.Brain = (function () {
       (b.plan && P() && b.plan.day === P().clock.day ? '<br>🎯 Today: ' + esc(b.plan.intention) + (b.plan.mood ? ' <span style="opacity:.7">(' + esc(b.plan.mood) + ')</span>' : '') : '') +
       (b.plan && b.plan.day === (P() && P().clock.day) && (b.plan.outfit || b.plan.evening_outfit) ? '<br>👗 Today: ' + esc(b.plan.outfit || "—") + ' · evening: ' + esc(b.plan.evening_outfit || "—") : '') +
       (b.thoughts && b.thoughts.length ? '<br><i style="opacity:.85">💭 ' + esc(b.thoughts[b.thoughts.length - 1].t) + '</i>' : '') +
-      noticedHtml(b) +
+      noticedHtml(b) + feelsHtml(b) +
       '<br><span style="opacity:.7">💭 Dream: ' + esc(b.dream) + ' · 🎙 ' + esc(b.voice) + '</span>' +
       (b.goals && b.goals.length ? '<br>🎯 Goals: ' + esc(b.goals.join(" · ")) : '') +
       (b.memory && b.memory.length ? '<br><span style="opacity:.8">🧠 ' + esc(b.memory.slice(-3).join(" · ")) + '</span>' : '') +
@@ -704,7 +799,8 @@ LVS.Brain = (function () {
       ' <button type="button" data-c="ai-regen" data-r="' + R.id + '" style="' + BTN + 'padding:1px 6px;font-size:10px">↻ New personality</button></div>';
   }
   // the Cast panel's clicks for this card; returns true when handled
-  function onClick(c, R, panel, done) {
+  function onClick(c, R, panel, done, el) {
+    if (c === "ai-move-del" && el && LVS.Gestures) { LVS.Gestures.forget(el.dataset.m); done(); return true; }
     if (c === "ai-open") { open = !open; done(); return true; }
     if (c === "ai-save") {
       var ki = panel.querySelector("#ai-key"), tm = panel.querySelector("#ai-tm"), vm = panel.querySelector("#ai-vm");
@@ -764,7 +860,7 @@ LVS.Brain = (function () {
       pp.all().forEach(attach);
     }, 2000);
   }
-  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, react: react, playerDoing: function () { return playerDoing(); }, editing: function () { return editing; }, relation: relation, playerTag: function () { return playerTag(); }, NAKED: NAKED, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
+  return { init: init, on: on, ensure: ensure, meet: meet, chat: chat, note: note, react: react, ask: askJSON, canKiss: canKiss, feelOf: feelOf, mayLove: mayLove, playerDoing: function () { return playerDoing(); }, editing: function () { return editing; }, relation: relation, playerTag: function () { return playerTag(); }, NAKED: NAKED, senses: senses, selfNow: selfNow, dressFor: dressFor, wantWear: wantWear, talkerSeen: talkerSeen, lookOf: lookOf, playerLook: playerLook, speak: speak, stopVoice: stopVoice, audio: audio,
     leisure: leisure, wakeShift: wakeShift, bravery: bravery, dayPlan: dayPlan, settingsHtml: settingsHtml, residentHtml: residentHtml, onClick: onClick,
     lastError: function () { return lastErr; } };
 })();

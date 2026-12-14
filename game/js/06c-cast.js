@@ -799,7 +799,7 @@ LVS.Cast = (function () {
     if (c === "speed" && P) { P.clock.speed = +b.dataset.v; renderPanel(); return; }
     if (c === "voices" && LVS.Talk) { LVS.Talk.cycleVoices(); renderPanel(); return; }
     var R = b.dataset.r ? residentById(b.dataset.r) : null;
-    if (/^ai-/.test(c) && LVS.Brain && LVS.Brain.onClick(c, R, panel, function () { renderPanel(); })) return;   // 🤖 (js/06k-brain.js)
+    if (/^ai-/.test(c) && LVS.Brain && LVS.Brain.onClick(c, R, panel, function () { renderPanel(); }, b)) return;   // 🤖 (js/06k-brain.js)
     if (c === "res") {
       openRes = openRes === b.dataset.r ? null : b.dataset.r; swapPick = false; renderPanel();
       if (openRes && R && LVS.Brain && R.brain) LVS.Brain.meet(R).then(function () { renderPanel(); });   // today's plan

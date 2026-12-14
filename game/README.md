@@ -1124,6 +1124,15 @@ People react to what they see you do, without being spoken to:
   hurry off, a police officer stops you (you're wanted), some phone the
   police. **Passers-by** get a line in their thought bubble, may back
   off, and remember it; police on foot step in.
+- **A resident you leave undressed** (you played her and took her clothes
+  off, then switched to someone else) knows it: out in the street she
+  notices, says so (embarrassed, or not bothered at all; in her own words
+  with an AI brain), heads straight home and gets dressed in her own
+  clothes. Everyone she passes reacts to her as they would to you (her
+  family by name: "Hai Ram, Priya! Get inside and get dressed!"), and
+  brained neighbours remember and gossip about it. Left undressed at home,
+  she simply gets dressed. A child is never described to the AI as naked;
+  their reactions are scripted only.
 - **People who know you say hello** as you pass: your family and
   neighbours when you play a resident ("Papa!", "Arre Sunil bhai! Kaise
   ho?"), and anyone you've talked to before ("Arre, you again!").
@@ -1133,6 +1142,53 @@ People react to what they see you do, without being spoken to:
   about you. To keep requests (billed to your key) down: one AI reaction
   every 15 s at most, a glance every 45 s, each resident about once a
   minute or two; everyone else uses the scripted lines.
+
+### 🎭 Moves and gestures (`js/06m-gestures.js`)
+
+Residents use their bodies, not just their words:
+
+- **Built-in moves:** wave, namaste, point, clap, shrug, laugh, cry,
+  facepalm, cheer, dance, bow, cross arms, hands on hips, beckon, thumbs
+  up, stretch, think, nod, shake head, jump, sit on the ground.
+- **With someone:** hug, handshake, high five, pat on the back, push. The
+  one who starts walks up to the other and both play their half (a push
+  shoves the other back a step, and they complain). Children outside the
+  family only get a high five or a handshake.
+- **Without AI:** they gesture in their chats (a namaste for a greeting, a
+  laugh at a joke, a shrug at a question), wave when they greet you, and
+  point, laugh or facepalm at a street spectacle.
+- **With AI brains on:** in a talk and in a street reaction the model picks
+  a `move` (and who it's `with`: you, or a resident within 15 m by name).
+- **Learning new moves:** if a resident wants a move nobody has yet
+  ("salute", "bhangra", "air guitar"), Gemini is asked for its keyframes,
+  pose by pose, on the animator's joints. They're checked (known joints
+  only, each clamped to a safe range, 2–8 frames, 0.6–6 s) and kept in
+  this browser (`lvs-gestures-learned`), so every resident can use it from
+  then on. 🤖 AI brains → 🎭 lists the learned moves; ✕ deletes one.
+  Romantic or sexual moves can't be learned this way.
+
+### 💞 Feelings, love and kisses
+
+Every brained resident keeps how they feel about each person they know:
+**affection** (−1…1) and **attraction** (0…1). Talks and street
+reactions update it (the model says how the moment made them feel); the
+prompt tells them how they feel ("you like them, and you're attracted to
+them"), and 💞 on their card shows the strongest feelings.
+
+That's how a resident knows they've fallen for someone, and how they know
+whether the other feels the same. A **kiss** is a move done with someone,
+and the code (not the model) decides when it's allowed:
+
+- **Only between two adults who aren't related.** Attraction to a child or
+  to family is always 0, whatever the model answers; a married couple
+  starts in love and may kiss.
+- **Both must feel it:** a resident kisses another only if they're in love
+  (≥ 0.6) and the other is attracted back (≥ 0.5). One-sided feelings
+  never become a kiss.
+- **You:** only while you play an adult resident who isn't their family,
+  and only if they're in love with you (or you're their spouse). A visiting
+  character's age isn't known, so nobody kisses a visitor.
+- A kiss can't be played alone or learned as a new move.
 
 ### 🤖 AI brains (`js/06k-brain.js`, optional)
 
@@ -1195,7 +1251,12 @@ game works as before (scripted talk, the browser's voices).
   children. When Gemini refuses anyway, the talk falls back to the scripted
   lines and the reason shows as the last error.
 - **Ending a talk** (their action, or Goodbye) waits until their last line
-  has been spoken in full; then they walk off.
+  has been spoken in full. When *they* decide to walk off (shocked,
+  disgusted, fed up), the box stays open about 7 s more ("🚶 Priya is about
+  to walk off — say something to stop her"): answer and they listen and
+  decide again; say nothing and off they go. Calling the police doesn't end
+  the talk either, so they can keep telling you off. Being disgusted no
+  longer means leaving: the model is told it may stay, scold and argue.
 - **Undressed:** a resident with no clothes on (or half dressed) knows it
   and reacts in their own way; others see it too.
 - **Voice lines** are sent to the voice model as the bare words, with no
