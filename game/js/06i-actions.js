@@ -31,20 +31,35 @@ LVS.Actions = (function () {
       menu.style.cssText = "position:fixed;right:12px;bottom:calc(env(safe-area-inset-bottom,0px) + 230px);z-index:2003;width:min(230px,70vw);max-height:46vh;overflow:auto;" +
         "background:rgba(18,16,28,0.95);border:1px solid rgba(255,255,255,0.2);border-radius:14px;padding:6px;display:none;font:600 13px system-ui;color:#fff;";
       document.body.appendChild(menu);
+      // a tap anywhere else closes it (the 🎬 button toggles it itself)
+      document.addEventListener("pointerdown", function (e) {
+        if (menu.style.display === "none" || menu.contains(e.target) || (btn && btn.contains(e.target))) return;
+        menu.style.display = "none";
+      }, true);
       menu.addEventListener("click", function (e) {
+        if (e.target.closest("[data-x]")) { menu.style.display = "none"; return; }
         var b = e.target.closest("[data-a]"); if (!b) return;
         if (b.dataset.a === "") stop(); else play(b.dataset.a);
         menu.style.display = "none";
       });
     }
     if (menu.style.display !== "none") { menu.style.display = "none"; return; }
-    menu.innerHTML = '<div style="opacity:.7;font:11px system-ui;padding:2px 4px 6px">🎬 Actions</div>' + L.map(function (c) {
+    menu.innerHTML = '<div style="display:flex;align-items:center;justify-content:space-between;padding:2px 4px 6px"><span style="opacity:.7;font:11px system-ui">🎬 Actions</span>' +
+      '<button type="button" data-x="1" aria-label="Close" style="background:rgba(255,255,255,.1);border:1px solid rgba(255,255,255,.2);color:#fff;border-radius:12px;width:28px;height:28px;font-size:14px;cursor:pointer">✕</button></div>' + L.map(function (c) {
       var on = c.name === playing;
       return '<button type="button" data-a="' + esc(c.name) + '" style="display:block;width:100%;text-align:left;margin:0 0 4px;padding:8px 10px;border-radius:10px;cursor:pointer;color:#fff;font:600 13px system-ui;' +
         'border:1px solid ' + (on ? '#5ce1ff' : 'rgba(255,255,255,.15)') + ';background:' + (on ? 'rgba(34,180,220,.3)' : 'rgba(40,36,58,.9)') + '">' + (on ? "■ " : "▶ ") + esc(pretty(c.name)) +
         ' <span style="opacity:.55;font-weight:400;font-size:11px">' + c.duration.toFixed(1) + 's</span></button>';
     }).join("") + (playing ? '<button type="button" data-a="" style="display:block;width:100%;padding:7px;border-radius:10px;border:none;background:#444;color:#fff;font:600 12px system-ui;cursor:pointer">Stop</button>' : '');
+    place();
     menu.style.display = "block";
+  }
+  // above the fight pad (or the action buttons), never over the 🎬 button that opened it
+  function place() {
+    var pad = document.getElementById("fight-pad") || (btn && btn.parentNode), r = pad && pad.getBoundingClientRect && pad.getBoundingClientRect();
+    var bottom = r && r.height ? Math.max(12, window.innerHeight - r.top + 8) : 230;
+    menu.style.bottom = bottom + "px";
+    menu.style.maxHeight = Math.max(120, window.innerHeight - bottom - 90) + "px";
   }
   function sync() {
     if (!btn) return;
