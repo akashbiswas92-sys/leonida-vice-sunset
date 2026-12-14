@@ -171,17 +171,25 @@ LVS.Main = (function () {
   function closeSideStudios() {
     if (LVS.FashionStudio && LVS.FashionStudio.isOpen()) LVS.FashionStudio.toggle(false);
     if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false);
+    if (LVS.WorldStudio && LVS.WorldStudio.isOpen()) LVS.WorldStudio.toggle(false);
+    if (LVS.SoftBody && LVS.SoftBody.isOpen()) LVS.SoftBody.toggle(false);
   }
   var STUDIOS = [
     { id: "rerig", label: "🦴 Re-Rig", note: "fix bones & weights", need: "custom",
       go: function () { closeSideStudios(); var p = LVS.State.state.player; ensureRigStudio().open(p.customSrc, p, 1); } },
     { id: "rest", label: "🧍 Rest Pose", note: "standing posture", need: "custom",
       go: function () { closeSideStudios(); var p = LVS.State.state.player; ensureRigStudio().open(p.customSrc, p, 2); } },
+    { id: "soft", label: "🫧 Soft Body", note: "soft, bouncy, stiff, curvable parts", need: "rig",
+      go: function () { var on = LVS.SoftBody.isOpen(); closeSideStudios(); if (!on) LVS.SoftBody.toggle(true); },
+      on: function () { return LVS.SoftBody && LVS.SoftBody.isOpen(); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
       go: function () { closeSideStudios(); openMoCap("game"); } },
     { id: "fashion", label: "👠 Fashion Studio", note: "clothes, nails, makeup", need: "rig",
       go: function () { if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false); LVS.FashionStudio.toggle(); },
       on: function () { return LVS.FashionStudio && LVS.FashionStudio.isOpen(); } },
+    { id: "world", label: "🏗 World Studio", note: "build: trees, houses, towers, your own models",
+      go: function () { var on = LVS.WorldStudio.isOpen(); closeSideStudios(); if (!on) LVS.WorldStudio.toggle(true); },
+      on: function () { return LVS.WorldStudio && LVS.WorldStudio.isOpen(); } },
     { id: "face", label: "🎭 Face Studio", note: "eyes, mouth, expressions", need: "rig",
       go: function () { if (LVS.FashionStudio && LVS.FashionStudio.isOpen()) LVS.FashionStudio.toggle(false); LVS.FaceStudio.toggle(); },
       on: function () { return LVS.FaceStudio && LVS.FaceStudio.isOpen(); } }
@@ -199,6 +207,7 @@ LVS.Main = (function () {
     STUDIOS.forEach(function (s) {
       if (s.id === "fashion" && !LVS.FashionStudio) return;
       if (s.id === "face" && !LVS.FaceStudio) return;
+      if (s.id === "world" && !LVS.WorldStudio) return;
       var ok = studioOk(s), on = s.on && s.on(), p = LVS.State.state.player;
       var b = document.createElement("button");
       b.type = "button"; b.dataset.studio = s.id;
@@ -663,6 +672,8 @@ LVS.Main = (function () {
     if (LVS.Water) LVS.Water.init(st.scene, st);           // the sea, lakes and rivers (js/03f-water.js)
     if (LVS.IslandLife) LVS.IslandLife.init(st.scene, st); // the islands' trees, towns and villages (js/03g-islandlife.js)
     if (LVS.Settlements) LVS.Settlements.init(st.scene, st); // their buildings and people (js/03h-settlements.js)
+    if (LVS.WorldStudio) LVS.WorldStudio.init(st);
+    if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)          // what you build yourself (js/11d-worldstudio.js)
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
     if (LVS.Autos) LVS.Autos.build(st.scene, st);          // auto-rickshaws with drivers and passengers
@@ -766,6 +777,8 @@ LVS.Main = (function () {
           if (LVS.Water) LVS.Water.update(dt);
           if (LVS.IslandLife) LVS.IslandLife.update(dt);
           if (LVS.Settlements) LVS.Settlements.update(dt);
+          if (LVS.WorldStudio) LVS.WorldStudio.update(dt);
+          if (LVS.SoftBody) LVS.SoftBody.update(dt);
           updateCamera();
           LVS.Controls.renderMinimap();
         } else {

@@ -659,7 +659,9 @@ LVS.Brain = (function () {
         (LVS.Autos ? " Auto-rickshaws (green and yellow, " + LVS.Autos.count + " of them) wait at the auto stand on Seafront Road from 7 am to 9:30 pm; anyone can take one anywhere on the map (fare ₹25 plus about ₹18 a km)." : "");
     }
     var inRoom = LVS.Settlements && LVS.Settlements.roomAt ? LVS.Settlements.roomAt(R.x, R.z) : null;
-    return gazCache + (LVS.Settlements && LVS.Settlements.describe ? LVS.Settlements.describe() : "") + (I.areaAt ? " Right now you are " + (inRoom ? "inside " + inRoom.name + ", " : "") + "at " + I.areaAt(R.x, R.z) + "." : "");
+    var built = LVS.WorldStudio && LVS.WorldStudio.at ? LVS.WorldStudio.at(R.x, R.z) : null;
+    if (built) inRoom = { name: built.name + (built.role ? " (" + built.role + ")" : "") };
+    return gazCache + (LVS.Settlements && LVS.Settlements.describe ? LVS.Settlements.describe() : "") + (LVS.WorldStudio && LVS.WorldStudio.describe ? LVS.WorldStudio.describe() : "") + (I.areaAt ? " Right now you are " + (inRoom ? "inside " + inRoom.name + ", " : "") + "at " + I.areaAt(R.x, R.z) + "." : "");
   }
   // something about you caught their eye in the street (js/06l-react.js): one line, out loud, and what they do
   var REACTS = ["none", "walk_away", "run_away", "call_police", "stare"];

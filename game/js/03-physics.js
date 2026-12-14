@@ -124,6 +124,17 @@ LVS.Physics = (function () {
     return { x: bx + (dx / d) * rr, z: bz + (dz / d) * rr, depth: rr - d };
   }
 
-  return { clear: clear, addBox: addBox, addRect: addRect, addCircle: addCircle, addFloor: addFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
+  /* Take a collider or floor away again (the World Studio moves and deletes what it placed). */
+  function unlink(g, it, minX, maxX, minZ, maxZ) {
+    var x0 = Math.floor(minX / CELL), x1 = Math.floor(maxX / CELL), z0 = Math.floor(minZ / CELL), z1 = Math.floor(maxZ / CELL);
+    for (var ix = x0; ix <= x1; ix++) for (var iz = z0; iz <= z1; iz++) { var l = g.get(key(ix, iz)); if (!l) continue; var i = l.indexOf(it); if (i >= 0) l.splice(i, 1); }
+  }
+  function remove(it) {
+    if (!it) return;
+    if (it.r !== undefined) { unlink(cgrid, it, it.x - it.r, it.x + it.r, it.z - it.r, it.z + it.r); var a = circles.indexOf(it); if (a >= 0) circles.splice(a, 1); return; }
+    if (it.y !== undefined) { unlink(fgrid, it, it.minX, it.maxX, it.minZ, it.maxZ); var b = floors.indexOf(it); if (b >= 0) floors.splice(b, 1); return; }
+    unlink(grid, it, it.minX, it.maxX, it.minZ, it.maxZ); var c = boxes.indexOf(it); if (c >= 0) boxes.splice(c, 1);
+  }
+  return { clear: clear, remove: remove, addBox: addBox, addRect: addRect, addCircle: addCircle, addFloor: addFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
     _counts: function () { return { boxes: boxes.length, circles: circles.length, floors: floors.length }; } };
 })();

@@ -548,6 +548,8 @@ LVS.IslandLife = (function () {
     LAND = { x: I.bridgeX1(), z: I.BZ };
     classify();
     var moved = flatten();
+    // the land you've reshaped in the World Studio (raise, lower, flatten...) before anything grows on it
+    if (LVS.WorldStudio && LVS.WorldStudio.landReplay && LVS.WorldStudio.landReplay()) G = I.grid();
     roads();
     if (LVS.Settlements && LVS.Settlements.reserve) RES = LVS.Settlements.reserve(api);
     makeTextures(); makeMaterials(); makeProtos();
@@ -574,13 +576,37 @@ LVS.IslandLife = (function () {
       }
     }
   }
+  // after the land under them moved: plants in reach stand on the new ground (or go, under the sea)
+  var m4r, pr4, qr4, sr4;
+  function reseat(x, z, r) {
+    var I = LVS.Islands, n = 0;
+    if (!m4r) { m4r = new THREE.Matrix4(); pr4 = new THREE.Vector3(); qr4 = new THREE.Quaternion(); sr4 = new THREE.Vector3(); }
+    chunks.forEach(function (c) {
+      if (Math.hypot(c.x - x, c.z - z) > r + CH) return;
+      c.sets.forEach(function (S) {
+        var im = S.im, ch = false;
+        for (var i = 0; i < im.count; i++) {
+          im.getMatrixAt(i, m4r); m4r.decompose(pr4, qr4, sr4);
+          if (Math.hypot(pr4.x - x, pr4.z - z) > r + 1) continue;
+          if (!im.userData.s0) im.userData.s0 = {};
+          var s0 = im.userData.s0[i] || (im.userData.s0[i] = sr4.clone());
+          var y = I.islandY(pr4.x, pr4.z);
+          if (y === null || y < 0.15) { pr4.y = -50; sr4.set(0.0001, 0.0001, 0.0001); }
+          else { pr4.y = y; sr4.copy(s0); }
+          m4r.compose(pr4, qr4, sr4); im.setMatrixAt(i, m4r); ch = true; n++;
+        }
+        if (ch) im.instanceMatrix.needsUpdate = true;
+      });
+    });
+    return n;
+  }
   function init(sc, state) {
     scene = sc; st = state;
     root = new THREE.Group(); root.name = "island-life"; root.userData.noEdit = true;
     scene.add(root);
   }
   var api = {
-    init: init, update: update,
+    init: init, update: update, reseat: reseat,
     cells: function () { return { CELL: CELL, LUMP: LUMP, ROAD: ROAD, G: G }; },
     cellOf: cellOf, cellW: cellW, towns: function () { return TOWNS; }, inTown: inTown, spires: function () { return SPIRES; },
     root: function () { return root; }, ready: function () { return built; }, materials: function () { return mats; }, protos: function () { return protos; }

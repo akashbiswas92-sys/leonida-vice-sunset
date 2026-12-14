@@ -478,6 +478,75 @@ The places, the roads, the bridge and the tracks make one road graph
 (`LVS.Islands.route`), used by the autos, the map's navigation and the
 fares.
 
+## Life on the islands (`js/03g-islandlife.js`)
+
+The island model's flat coloured hills now carry a living landscape:
+
+- **Ground**: the island's material blends real grass, sand and concrete
+  detail textures by the model's own colours, so close up it reads as turf,
+  beach and rock.
+- **Trees**: broadleaf trees (16 leaf cards each, swaying in the wind),
+  **coconut palms** on the sand and at the oasis, **pines** on the foothills,
+  bushes, grass tufts and rocks: about 60 000 plants in 128 m chunks of
+  instanced meshes, each with a near and a far version.
+- **Flat towns**: the model's grey spikes and lumps in the towns are pressed
+  down to level ground (a morphological opening of the height grid), and
+  the tall grey spires become the towns' **modern buildings and tech parks**.
+
+## Towns, villages and their people (`js/03h-settlements.js`)
+
+- **Navapur Bazaar and the harbour**: apartment blocks with a shop on the
+  ground floor (signboard, open shutter, counter, shelves, a shopkeeper at
+  work), glass office towers and tech-park blocks with lobbies and desks of
+  people working, and the user's **LIC headquarters** and **business tower**
+  models with walk-in lobbies.
+- **Empty plots**: about one block in five is left as fenced bare earth with
+  a "PLOT FOR SALE" board, ready for the World Studio.
+- **Five villages**: Jambul Gaon, Talav Wadi, Dakshin Koliwada, Sona Ret
+  Dhani and Himgiri Basti, nine houses each (tiled or flat roofs, a cot, a
+  trunk and pots inside) round a well.
+- **Navadweep Fuels**: the user's fuel-station model on the Jambul Forest road.
+- **People**: shopkeepers, office workers and villagers at their posts and
+  walking about, spawned as you come near. Every building can be walked
+  into, and "where am I" and the residents' minds know their names.
+
+The user's **city bus** and **Mumbai Police jeep** models (`js/04c-glbvehicles.js`)
+have see-through window glass with a driver and passengers (constables in the
+jeep) visible inside.
+
+## 🏗 World Studio (`js/11d-worldstudio.js`)
+
+🎛 Studios → 🏗 World Studio. Build your own world:
+
+- **⛰ Land**: reshape the islands' ground with a brush (6–64 m, shown by a
+  pink ring in front of you or under your feet): **Raise**, **Lower**
+  (0.25–8 m a tap; dig below the sea for a pond), **Flatten** (to the
+  ground at the ring's centre), **Level to my feet**, **Smooth**, and
+  **Plain** (a wide, gentle flattening). Trees and the things you placed on
+  the ground follow the new ground. Every stroke is saved
+  (`lvs-world-land`) and played back when the world loads; **Undo last** and
+  **Reset land** are there too.
+- **Library**: trees, palms, pines, bushes, rocks, the scanned rain tree;
+  apartment blocks with shops, glass towers, tech parks, village houses,
+  paving; the LIC tower, business tower, fuel station, bus, police jeep,
+  auto-rickshaw, bench and utility box.
+- **Your own models**: load a `.glb` / `.gltf` (building, house, vehicle,
+  street pavement, tree, prop), give it a name, category, role and size, and
+  choose whether it can be walked into. Files stay on this device
+  (IndexedDB `lvs-world`).
+- **Place and edit**: things appear in front of you; move them with the
+  arrows (1 m, 5 m or 25 cm steps), turn, resize, raise or lower them, put
+  them back on the ground, add or remove floors, or delete them.
+- **Tag for the AI**: a name, a role in the city (home, shop, office, tech
+  park, school, hospital, police station, temple, city bus, police car,
+  taxi, road, footpath…) and a description. The residents' AI minds are told
+  about every tagged thing, and the map and "where am I" use its name.
+- Placements are saved in `lvs-world-v1`.
+
+Placed vehicles are parked scenery (they don't drive), and the generated
+towns, villages and forests can't be removed one by one — build on the
+empty plots or reshape the land instead.
+
 ## Shri Jagannath Mandir (`js/03e-temple.js`)
 
 On the north outskirts, at the end of the temple road, stands the user's
@@ -1146,6 +1215,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 | Black bra and panty (`assets/clothes/black_bra.glb`, `black_panty.glb`) | The user's own uploads, textures re-packed to 1024 px JPEG | the user's |
 | Islands, temple, auto-rickshaw (`assets/world/island.glb`, `temple.glb`, `auto.glb`) | The user's own uploads (Meshy AI), textures re-packed to 256–2048 px JPEG | the user's |
+| City bus, Mumbai Police jeep, LIC headquarters, business tower, fuel station (`assets/world/bus.glb`, `police.glb`, `lic.glb`, `business.glb`, `fuel.glb`) | The user's own uploads | the user's |
 
 All Poly Haven files were downsized (textures to 512–1024 px, meshes
 simplified with gltf-transform) for mobile.

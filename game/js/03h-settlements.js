@@ -97,6 +97,7 @@ LVS.Settlements = (function () {
     else if (kind === "floor") m = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.6 });
     else if (kind === "shutter") m = new THREE.MeshStandardMaterial({ map: tex.shutter, roughness: 0.5, metalness: 0.4 });
     else if (kind === "glass") m = new THREE.MeshStandardMaterial({ map: tex.glass, roughness: 0.15, metalness: 0.3 });
+    else if (kind === "paving") { var pt = new THREE.TextureLoader().load((LVS.assetBase ? LVS.assetBase() : "") + "assets/world/pavers_diff.jpg"); pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.encoding = THREE.sRGBEncoding; m = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 }); }
     else if (kind === "curtain") m = new THREE.MeshStandardMaterial({ map: tex.curtain, roughness: 0.12, metalness: 0.45, envMapIntensity: 1.2 });
     else m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.75 });
     m.side = kind === "tiles" ? THREE.DoubleSide : THREE.FrontSide;
@@ -702,9 +703,46 @@ LVS.Settlements = (function () {
     return " On the islands: Navapur Bazaar is a busy little town of painted apartment blocks with shops on the ground floors (" + shops.join(", ") + "), the LIC Divisional Office and the Navadweep Trade Centre towers" +
       (plan.fuel ? ", and a petrol pump (Navadweep Fuels) on the road to Jambul Forest" : "") + (plan.plots.length ? "; " + plan.plots.length + " empty plots in town are fenced off and up for sale" : "") + ". Villages: " + plan.villages.map(function (v) { return v.name + " (" + v.desc + ")"; }).join("; ") + ".";
   }
+  /* One building on its own, for the World Studio: built at (x, z) on the ground there, its front to `face`.
+     Returns its meshes and what it registered (walls, floors), so it can be moved or taken away. */
+  function makeBuilding(kind, o) {
+    if (!tex.flat) makeTextures();
+    var PH = LVS.Physics, cap = { cols: [], floors: [], rooms: [] }, aR = PH.addRect, aC = PH.addCircle, nF = floors.length, nR = rooms.length;
+    PH.addRect = function () { var r = aR.apply(PH, arguments); cap.cols.push(r); return r; };
+    PH.addCircle = function () { var r = aC.apply(PH, arguments); cap.cols.push(r); return r; };
+    var B = new Batch(), R = rnd(o.seed || 5), y = o.y, hw = (o.w || 12) / 2, hd = (o.d || 12) / 2;
+    try {
+      if (kind === "apartment") {
+        var b = { x0: o.x - hw, x1: o.x + hw, z0: o.z - hd, z1: o.z + hd, y: y, floors: o.floors || 4, paint: o.paint || PAINT[(o.seed || 0) % PAINT.length], shop: [o.name || "Corner Shop", o.shopKind || "grocery", o.signColor || "#2e86c1"], face: o.face || "+z" };
+        apartment(B, b, R); cap.post = furnish(B, b, y + 0.15, b.shop[1], R);
+      } else if (kind === "house") {
+        var h = { x: o.x, z: o.z, w: o.w || 5.5, d: o.d || 6, y: y, face: o.face || "+z", paint: o.paint || HOUSE_PAINT[(o.seed || 0) % HOUSE_PAINT.length], tiled: !!o.tiled };
+        var r2 = house(B, h, R); cap.post = r2.inside;
+      } else if (kind === "glass" || kind === "park") {
+        var tw = { kind: kind, x: o.x, z: o.z, y: y, half: hw, floors: o.floors || (kind === "park" ? 5 : 12), name: o.name || "Office Tower" };
+        var saveFront = frontTo; frontTo = function () { return o.face || "+z"; };
+        try { var r3 = modern(B, tw, R); cap.post = r3.posts[0] && r3.posts[0].p; } finally { frontTo = saveFront; }
+      } else if (kind === "paving") {
+        B.box(mat("paving"), o.x - hw, o.x + hw, y - 0.3, y + 0.08, o.z - hd, o.z + hd, { tu: 1.2, tv: 1.2, faces: "+y+x-x+z-z" });
+        floors.push({ x0: o.x - hw, x1: o.x + hw, z0: o.z - hd, z1: o.z + hd, y: y + 0.08 });
+      }
+    } finally { PH.addRect = aR; PH.addCircle = aC; }
+    cap.floors = floors.slice(nF); cap.rooms = rooms.slice(nR);
+    if (o.name) cap.rooms.forEach(function (r) { r.name = o.name; });
+    floors.sort(function (a, b) { return a.x0 - b.x0; });
+    cap.meshes = B.meshes();
+    return cap;
+  }
+  function unmake(cap) {
+    if (!cap) return;
+    cap.cols.forEach(function (c) { LVS.Physics.remove(c); });
+    cap.floors.forEach(function (f) { var i = floors.indexOf(f); if (i >= 0) floors.splice(i, 1); });
+    cap.rooms.forEach(function (r) { var i = rooms.indexOf(r); if (i >= 0) rooms.splice(i, 1); });
+    (cap.meshes || []).forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
+  }
   function init(sc, state) { st = state; }
   return {
-    init: init, reserve: reserve, build: build, update: update, ground: ground, roomAt: roomAt, describe: describe,
+    init: init, reserve: reserve, build: build, makeBuilding: makeBuilding, unmake: unmake, PAINT: PAINT, HOUSE_PAINT: HOUSE_PAINT, update: update, ground: ground, roomAt: roomAt, describe: describe,
     plan: function () { return plan; }, groups: function () { return groups; }
   };
 })();

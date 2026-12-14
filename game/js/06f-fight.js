@@ -231,6 +231,7 @@ LVS.Fight = (function () {
   function hurtPlayer(dmg, from) {
     if (me.down) return;
     var p = st.player;
+    if (LVS.SoftBody && p.rig) LVS.SoftBody.poke(p.rig, Math.min(2, 0.5 + dmg / 15));
     if (st.blocking && from) {
       var a = Math.atan2(from.x - p.x, from.z - p.z) - p.yaw; a = Math.abs(Math.atan2(Math.sin(a), Math.cos(a)));
       if (a < 1.2) dmg *= 0.2;
@@ -298,6 +299,7 @@ LVS.Fight = (function () {
       rally(R);
     }
     var c = R.ctl;
+    if (LVS.SoftBody && R.rig) LVS.SoftBody.poke(R.rig, Math.min(2, 0.5 + dmg / 15));
     c.hp -= dmg; c.hitT = 0.4; c.move = null; c.calm = 0;
     R.x += px; R.z += pz;
     var rs = PH.resolveCircle(R.x, R.z, 0.25); R.x = rs.x; R.z = rs.z;

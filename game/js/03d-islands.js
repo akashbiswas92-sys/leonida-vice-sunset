@@ -246,6 +246,8 @@ LVS.Islands = (function () {
     if (x <= 56 && z >= -470) return LVS.Temple && LVS.Temple.inside && LVS.Temple.inside(x, z) ? "Shri Jagannath Mandir" : "the north outskirts";
     var h = islandY(x, z);
     if (h === null || h < COAST) return "the bay";
+    var ws = LVS.WorldStudio && LVS.WorldStudio.at ? LVS.WorldStudio.at(x, z) : null;
+    if (ws) return ws.name;
     var rm = LVS.Settlements && LVS.Settlements.roomAt ? LVS.Settlements.roomAt(x, z) : null;
     if (rm) return rm.name;
     var vg = LVS.Settlements && LVS.Settlements.groups ? LVS.Settlements.groups().filter(function (g) { return Math.hypot(g.x - x, g.z - z) < Math.min(g.r, 110); })[0] : null;
@@ -410,12 +412,15 @@ LVS.Islands = (function () {
   function buildTracks() {
     if (roadsDrawn || !H) return;
     roadsDrawn = true;
-    var mat = new THREE.MeshStandardMaterial({ color: 0x9c8a6c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
-    var tex = canvasTex(64, 256, function (ctx, w, h) {
-      ctx.fillStyle = "#a39070"; ctx.fillRect(0, 0, w, h); grain(ctx, w, h, 40);
-      ctx.fillStyle = "rgba(80,64,44,0.35)"; ctx.fillRect(w * 0.22, 0, w * 0.12, h); ctx.fillRect(w * 0.66, 0, w * 0.12, h);
-    });
-    mat.map = tex; mat.color.set(0xffffff);
+    var mat = trackMesh ? trackMesh.material : null;            // the same material when the land is reshaped (no new shader)
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ color: 0x9c8a6c, roughness: 1, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
+      mat.map = canvasTex(64, 256, function (ctx, w, h) {
+        ctx.fillStyle = "#a39070"; ctx.fillRect(0, 0, w, h); grain(ctx, w, h, 40);
+        ctx.fillStyle = "rgba(80,64,44,0.35)"; ctx.fillRect(w * 0.22, 0, w * 0.12, h); ctx.fillRect(w * 0.66, 0, w * 0.12, h);
+      });
+      mat.color.set(0xffffff);
+    }
     var pos = [], uv = [], idx = [], W = 2.8;
     Object.keys(tracksW).forEach(function (k) {
       var P = resample(tracksW[k], 3), base = pos.length / 3, along = 0;
@@ -477,6 +482,36 @@ LVS.Islands = (function () {
     });
   }
 
+  // split every triangle in four (shared edge midpoints, every attribute averaged): a finer
+  // surface for the World Studio's land brush. Once only.
+  var subdivided = false;
+  function subdivide() {
+    if (subdivided || !meshGeo) return false;
+    subdivided = true;
+    var g = meshGeo, I = g.index ? g.index.array : null, n0 = g.attributes.position.count, names = Object.keys(g.attributes);
+    if (!I) { I = new Uint32Array(n0); for (var q = 0; q < n0; q++) I[q] = q; }
+    var mid = new Map(), extra = [];
+    function m(a, b) { var k = a < b ? a * 4194304 + b : b * 4194304 + a, v = mid.get(k); if (v === undefined) { v = n0 + extra.length / 2; extra.push(a, b); mid.set(k, v); } return v; }
+    var NI = new Uint32Array(I.length * 4), o = 0;
+    for (var t = 0; t < I.length; t += 3) {
+      var a = I[t], b = I[t + 1], c = I[t + 2], ab = m(a, b), bc = m(b, c), ca = m(c, a);
+      NI.set([a, ab, ca, ab, b, bc, ca, bc, c, ab, bc, ca], o); o += 12;
+    }
+    var n1 = n0 + extra.length / 2;
+    names.forEach(function (nm) {
+      var A = g.attributes[nm], sz = A.itemSize, GET = ["getX", "getY", "getZ", "getW"], src;
+      if (A.isInterleavedBufferAttribute) { src = new Float32Array(n0 * sz); for (var v = 0; v < n0; v++) for (var kk = 0; kk < sz; kk++) src[v * sz + kk] = A[GET[kk]](v); }
+      else src = A.array;
+      var out = new (src.constructor)(n1 * sz);
+      out.set(src.subarray(0, n0 * sz));
+      for (var e = 0; e < extra.length; e += 2) { var i = n0 + e / 2, pa = extra[e] * sz, pb = extra[e + 1] * sz; for (var k = 0; k < sz; k++) out[i * sz + k] = (src[pa + k] + src[pb + k]) / 2; }
+      g.setAttribute(nm, new THREE.BufferAttribute(out, sz, A.normalized));
+    });
+    g.setIndex(new THREE.BufferAttribute(NI, 1));
+    if (g.groups && g.groups.length) g.groups.forEach(function (gr) { gr.start *= 4; gr.count *= 4; });
+    return true;
+  }
+
   return {
     build: build, ground: ground, stand: stand, step: step, islandY: islandY,
     nodes: function () { return nodes; }, stops: function () { return stops; }, places: function () { return places; }, place: place,
@@ -489,6 +524,6 @@ LVS.Islands = (function () {
     geometry: function () { return meshGeo; },
     grid: function () { return { H: H, N: HN, x0: HX0, x1: HX1, z0: HZ0, z1: HZ1, S: S, SEA: SEA, DROP: DROP, CX: CX, CZ: CZ }; },
     reraster: function () { if (meshGeo) { raster(meshGeo); meshGeo.computeVertexNormals(); meshGeo.attributes.position.needsUpdate = true; meshGeo.computeBoundingSphere(); roadsDrawn = false; buildTracks(); } },
-    toW: toW, toL: toL
+    toW: toW, toL: toL, subdivide: subdivide
   };
 })();
