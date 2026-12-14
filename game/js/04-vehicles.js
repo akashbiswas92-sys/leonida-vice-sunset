@@ -500,6 +500,7 @@ LVS.Vehicles = (function () {
       var lane = i % 2 === 0 ? (i % 4 === 0 ? -6.3 : -2.2) : (i % 4 === 1 ? 6.3 : 2.2);
       var m = fleet[i].mk();
       m.position.set(lane, 0, -100 + i * 28);
+      if (fleet[i].bus && LVS.GlbVehicles) LVS.GlbVehicles.dress(m, "bus");      // the user's bus model (js/04c-glbvehicles.js)
       m.rotation.y = lane < 0 ? 0 : Math.PI;
       scene.add(m);
       st.cars.push({
@@ -513,6 +514,7 @@ LVS.Vehicles = (function () {
     for (var p = 0; p < 2; p++) {
       var pm = makePoliceSUV();
       pm.position.set(p === 0 ? -6.3 : 6.3, 0, -140 + p * 260);
+      if (LVS.GlbVehicles) LVS.GlbVehicles.dress(pm, "police");                   // the Mumbai Police jeep model
       scene.add(pm);
       st.police.push({ mesh: pm, speed: 0, yaw: 0, isPolice: true, radius: 1.5, desc: "police jeep" });
     }
@@ -673,7 +675,7 @@ LVS.Vehicles = (function () {
       }
       // wheel spin
       var ws = c.mesh.userData.wheels;
-      if (ws) for (var wi = 0; wi < ws.length; wi++) ws[wi].rotation.x += c.speed * dt * 1.6;
+      if (ws) for (var wi = 0; wi < ws.length; wi++) ws[wi].rotation.x += c.speed * dt * (ws[wi].userData.k || 1.6);
     });
 
     // wanted level cools down when behaving
@@ -698,7 +700,7 @@ LVS.Vehicles = (function () {
         }
       }
       var pws = p.mesh.userData.wheels;
-      if (pws && st.wanted > 0) for (var wj = 0; wj < pws.length; wj++) pws[wj].rotation.x += (p.speed || 0) * dt * 1.6;
+      if (pws && st.wanted > 0) for (var wj = 0; wj < pws.length; wj++) pws[wj].rotation.x += (p.speed || 0) * dt * (pws[wj].userData.k || 1.6);
     });
     if (st.heli) {
       st.heli.mesh.visible = st.wanted >= 3;

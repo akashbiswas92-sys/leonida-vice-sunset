@@ -69,7 +69,7 @@ LVS.WorldMap = (function () {
     // the sea in the picture is flat: tint it to the map's sea so the island sits in it
     for (var y2 = 0; y2 < H; y2++) for (var x2 = 0; x2 < W; x2++) {
       var wx = r.x0 + (x2 + 0.5) / W * (r.x1 - r.x0), wz = r.z0 + (y2 + 0.5) / H * (r.z1 - r.z0), h = L.islandY(wx, wz), o = (y2 * W + x2) * 4;
-      if (h === null || h < 0.35) { var t = h === null ? 1 : Math.max(0, Math.min(1, (0.35 - h) / 0.6)); img.data[o] += (29 - img.data[o]) * t; img.data[o + 1] += (111 - img.data[o + 1]) * t; img.data[o + 2] += (143 - img.data[o + 2]) * t; }
+      var CO = L.COAST !== undefined ? L.COAST : 0.35; if (h === null || h < CO) { var t = h === null ? 1 : Math.max(0, Math.min(1, (CO - h) / 0.6)); img.data[o] += (29 - img.data[o]) * t; img.data[o + 1] += (111 - img.data[o + 1]) * t; img.data[o + 2] += (143 - img.data[o + 2]) * t; }
       img.data[o + 3] = 255;
     }
     cx2.putImageData(img, 0, 0);
@@ -509,6 +509,7 @@ LVS.WorldMap = (function () {
   return {
     build: build, update: update, open: openMap, close: closeMap, isOpen: function () { return open; },
     drawMini: drawMini, drawMiniMarks: drawMiniMarks,
+    islandImage: function () { return island(); },
     waypoint: function () { return waypoint; }, setWaypoint: setWaypoint,
     track: function (R, name) { tracking = R ? { kind: R.car ? "auto" : "res", ref: R, name: name || R.first || R.plate } : null; },
     tracking: function () { return tracking; },

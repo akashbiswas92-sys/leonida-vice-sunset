@@ -188,7 +188,7 @@ LVS.WorldAssets = (function () {
     img.src = BASE + "plaster_diff.jpg";
 
     // sea: glassy, reflects the sky, ripples scroll in LVS.World.update
-    if (refs.ocean) {
+    if (refs.ocean && !refs.ocean.userData.water) {      // (js/03f-water.js has its own)
       var old = refs.ocean.material;
       refs.ocean.material = new THREE.MeshStandardMaterial({
         vertexColors: true, color: 0xffffff, roughness: 0.07, metalness: 0.05,

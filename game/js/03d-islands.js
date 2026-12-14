@@ -24,6 +24,9 @@ LVS.Islands = (function () {
   var st = null, scene = null;
   // the island: model units → metres, turned half a revolution, its sea level at y = 0
   var S = 700, SEA = -0.112, CX = 950, CZ = -352;
+  // the model sits 0.6 m lower than its own sea line, so the real sea covers all its painted water;
+  // COAST: below this a point is sea (the shore, in the model's terms, as before)
+  var DROP = 0.6, COAST = 0.35 - DROP;
   var BZ = -235, BW = 12;              // the sea link runs east along z = BZ from the seafront road
   var NORTH = -212;                    // the old city strip ends here; the outskirts go on to -470
   var H = null, HN = 400, HX0 = -0.95, HX1 = 0.95, HZ0 = -0.97, HZ1 = 0.97;
@@ -68,10 +71,10 @@ LVS.Islands = (function () {
     var h00 = H[k], h10 = H[k + 1], h01 = H[k + HN], h11 = H[k + HN + 1];
     if (h00 < -1 || h10 < -1 || h01 < -1 || h11 < -1) {
       var nearest = (u < 0.5 ? (v < 0.5 ? h00 : h01) : (v < 0.5 ? h10 : h11));
-      return nearest < -1 ? null : (nearest - SEA) * S;
+      return nearest < -1 ? null : (nearest - SEA) * S - DROP;
     }
     var h = (h00 * (1 - u) + h10 * u) * (1 - v) + (h01 * (1 - u) + h11 * u) * v;
-    return (h - SEA) * S;
+    return (h - SEA) * S - DROP;
   }
 
   /* ---------------- the sea link's deck ---------------- */
@@ -105,7 +108,7 @@ LVS.Islands = (function () {
       return !(LVS.Temple && LVS.Temple.blocked && LVS.Temple.blocked(x, z));
     }
     var h = islandY(x, z);
-    if (h === null || h < 0.35) return false;                                    // the sea
+    if (h === null || h < COAST) return false;                                    // the sea
     if (y !== undefined && h - y > (climb || 1.1)) return false;               // a cliff face
     return true;
   }
@@ -241,7 +244,7 @@ LVS.Islands = (function () {
     if (onBridge(x, z)) return "Sagar Setu sea link";
     if (x <= 56 && z >= -470) return LVS.Temple && LVS.Temple.inside && LVS.Temple.inside(x, z) ? "Shri Jagannath Mandir" : "the north outskirts";
     var h = islandY(x, z);
-    if (h === null || h < 0.35) return "the bay";
+    if (h === null || h < COAST) return "the bay";
     var best = null, bd = 1e18;
     places.forEach(function (p) { if (p.area !== "Navadweep Islands") return; var d = Math.hypot(p.x - x, p.z - z); if (d < bd) { bd = d; best = p; } });
     return best ? (bd < 120 ? best.name : "Navadweep Islands, near " + best.name) : "Navadweep Islands";
@@ -439,7 +442,7 @@ LVS.Islands = (function () {
       raster(mesh.geometry);
       var m = mesh.material; m.side = THREE.FrontSide; m.metalness = 0; m.roughness = 1; m.envMapIntensity = 0.6;
       island = gl.scene;
-      island.scale.set(S, S, S); island.rotation.y = Math.PI; island.position.set(CX, -SEA * S, CZ);
+      island.scale.set(S, S, S); island.rotation.y = Math.PI; island.position.set(CX, -SEA * S - DROP, CZ);
       island.traverse(function (o) { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } });
       scene.add(island);
       // the deck meets the island at the harbour's own height
@@ -473,6 +476,6 @@ LVS.Islands = (function () {
     ready: function () { return ready; }, tracks: function () { return tracksW; }, object: function () { return island; },
     // the island's footprint on the map (world rect, turned half a revolution)
     mapRect: { x0: CX - 0.95 * S, x1: CX + 0.95 * S, z0: CZ - 0.97 * S, z1: CZ + 0.97 * S },
-    BZ: BZ, BW: BW, bridgeX1: function () { return BX1; }
+    BZ: BZ, BW: BW, COAST: COAST, bridgeX1: function () { return BX1; }
   };
 })();
