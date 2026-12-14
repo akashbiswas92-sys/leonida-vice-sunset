@@ -279,7 +279,13 @@ LVS.Brain = (function () {
   function kidSafe(look, who) { return who && who.role === "kid" && UNDRESSED.test(look) ? "not properly dressed (a child, should be wearing clothes)" : look; }
   function lookOf(O, raw) { var l = lookOf0(O); return raw ? l : kidSafe(l, O); }
   function lookOf0(O) {
-    if (O.bodyOf) { var n = castName(O.bodyOf); return n ? "looks strangely different today, like " + n : ""; }
+    if (O.bodyOf) {                                   // living in a 3D character's body (a swap): what that body has on
+      var n = castName(O.bodyOf), src = O.body && O.body.customSrc, ob = null;
+      try { ob = src && LVS.Main.currentOutfit ? LVS.Main.currentOutfit(src) : null; } catch (e) {}
+      if (ob) return outfitWords(ob) + (n ? " (they look strangely different today, like " + n + ")" : "");
+      if (src && src.userData && src.userData.baseBody) return NAKED;
+      return n ? "looks strangely different today, like " + n : "";
+    }
     if (O.undressed && !O.bathing) return NAKED;
     var o = null;
     try {

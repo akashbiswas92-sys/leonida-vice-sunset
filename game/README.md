@@ -1130,7 +1130,10 @@ People react to what they see you do, without being spoken to:
   with an AI brain), heads straight home and gets dressed in her own
   clothes. Everyone she passes reacts to her as they would to you (her
   family by name: "Hai Ram, Priya! Get inside and get dressed!"), and
-  brained neighbours remember and gossip about it. Left undressed at home,
+  brained neighbours remember and gossip about it. Getting dressed becomes her
+  first goal ("hurrying home to get dressed" on her card) until she's done;
+  clothes only go on at home. This works in a swapped body too (a resident
+  living in Anya's body puts Anya's outfit back on). Left undressed at home,
   she simply gets dressed. A child is never described to the AI as naked;
   their reactions are scripted only.
 - **People who know you say hello** as you pass: your family and

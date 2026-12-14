@@ -238,12 +238,14 @@ LVS.React = (function () {
   var FAM = ["{n}! Where are your clothes?! Go home, now!", "Hai Ram, {n}! Get inside and get dressed!", "{n}, what are you doing?! Cover up!"];
   function exposedOf(R) {
     var B = LVS.Brain;
-    if (!B || !B.lookOf || R.played || R.bathing || !R.root || !R.personal) return null;     // only someone with their own body can be undressed
+    if (!B || !B.lookOf || R.played || R.bathing || !R.root || !(R.personal || R.bodyOf)) return null;   // only an own or a borrowed body can be undressed
     var look = B.lookOf(R, true);
     if (look === B.NAKED) return "naked";
     if (/^only |nothing on top|nothing below|only a bra|only underwear/.test(look)) return "undies";
     return null;
   }
+  var DRESS_GOAL = "Get home and put some clothes on — right now";
+  function dropGoal(R) { var g = R.brain && R.brain.goals; if (g && g.indexOf(DRESS_GOAL) >= 0) g.splice(g.indexOf(DRESS_GOAL), 1); }
   function asleep(R) { return (R.act === "sleep" || R.act === "nap") && R.state !== "walk"; }
   /* 🧺 undressed by choice (js/06k-brain.js comfort): at night an adult at ease may undress at home,
      and covers up when someone they're not at ease with (or any child) can see them, when they
@@ -273,7 +275,7 @@ LVS.React = (function () {
     pp.residents().forEach(function (R) {
       if (R.role !== "kid" && comfort(R, t)) return;
       var k = exposedOf(R);
-      if (!k) { if (R.bareSince) { R.bareSince = null; R.goHome = false; } return; }
+      if (!k) { if (R.bareSince) { R.bareSince = null; R.goHome = false; } dropGoal(R); return; }
       if (!R.bareSince) R.bareSince = { t: t, key: k };
       var E = R.bareSince, home = bldg(R.x, R.z) === R.family.home.building;
       if (R.talk) return;
@@ -283,7 +285,7 @@ LVS.React = (function () {
         if (t - E.t < 3 && !E.said) return;
         if (pp.redress && pp.redress(R)) {
           if (B && B.note) B.note("dress", R.name + " got dressed at home", R.x, R.z, { r: 10, by: R });
-          R.bareSince = null; R.goHome = false;
+          R.bareSince = null; R.goHome = false; dropGoal(R);
           if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
         }
         return;
@@ -293,6 +295,10 @@ LVS.React = (function () {
         E.said = true; E.t = t;
         var bold = bravery(R) > 0.85 && R.role !== "kid", line = pick(R.role === "kid" ? EMB.kid : k === "undies" ? EMB.undies : bold ? EMB.bold : EMB.shy);
         R.goHome = true;
+        if (R.brain && R.role !== "kid") {                // their first goal now
+          var g = R.brain.goals = R.brain.goals || [];
+          if (g[0] !== DRESS_GOAL) g.unshift(DRESS_GOAL);
+        }
         try { pp.begin(R, "tv", false); } catch (e) {}
         if (B && B.on && B.on() && R.brain && R.role !== "kid" && t - lastAI > 15) {          // a child: scripted, never sent to the AI
           lastAI = t; R.reactAI = t;

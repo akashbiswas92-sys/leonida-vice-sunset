@@ -826,6 +826,7 @@ LVS.Population = (function () {
   }
   function doingText(R) {
     var a = R.act, walking = R.state === "walk";
+    if (R.bareSince && R.goHome) return LVS.City.buildingAt(R.x, R.z) === R.family.home.building ? "getting dressed" : "hurrying home to get dressed";
     if (a === "work") return walking ? "going to work" : jobText(R);
     var d = DOING[a] || "at home";
     if (a === "visit" && R.then && R.then.friend) d = "visiting the " + R.then.friend.surname + " family";
@@ -1106,6 +1107,9 @@ LVS.Population = (function () {
       try { localStorage.setItem(key, mine.name); W.dress(R.personal.rig, R.personal.joints, mine); } catch (e) { if (window.console) console.warn("Redress:", e.message); return false; }
       R._look = null;
       return true;
+    }
+    if (R.body && R.body !== R.personal) {             // living in a 3D character's body (a swap)
+      var ok = !!(LVS.Main.redressBody && LVS.Main.redressBody(R.body)); R._look = null; return ok;
     }
     R.outfitStale = true;
     return changeOutfit(R, R.outfit);

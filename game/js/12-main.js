@@ -307,6 +307,16 @@ LVS.Main = (function () {
   function removeCloth(rig) { LVS.Wardrobe.removeCloth(rig); }
   function dressHero(rig, j, outfit) { LVS.Wardrobe.dress(rig, j, outfit); }
 
+  // a body someone else is living in (a swap) gets its clothes back: what it had on, or its default
+  function redressBody(snap) {
+    var src = snap && snap.customSrc; if (!src || !isBaseBody(src) || !snap.rig || !snap.joints) return null;
+    var o = currentOutfit(src);
+    if (!o || (LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o))) o = defaultOutfit(src);
+    if (!o) return null;
+    try { localStorage.setItem(outfitKey(src), o.name); } catch (e) {}
+    dressHero(snap.rig, snap.joints, o);
+    return o;
+  }
   function wearOutfit(o) {
     var p = LVS.State.state.player;
     if (!p.rig || p.rig.isProcedural || !p.joints) return;
@@ -752,7 +762,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    wearOutfit: wearOutfit, currentOutfit: currentOutfit, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
+    wearOutfit: wearOutfit, currentOutfit: currentOutfit, redressBody: redressBody, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {
