@@ -262,7 +262,7 @@ LVS.Islands = (function () {
   function canvasTex(w, h, draw, rx, ry) {
     var c = document.createElement("canvas"); c.width = w; c.height = h;
     draw(c.getContext("2d"), w, h);
-    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    var t = new THREE.CanvasTexture(c); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     if (rx) t.repeat.set(rx, ry || rx);
     return t;
   }
@@ -286,7 +286,7 @@ LVS.Islands = (function () {
     var g = new THREE.Group(); g.name = "outskirts";
     var tl = new THREE.TextureLoader();
     var grassMat = new THREE.MeshStandardMaterial({ color: 0x9a9a7a, roughness: 1 });
-    tl.load("assets/city/grass_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 50); t.encoding = THREE.sRGBEncoding; grassMat.map = t; grassMat.color.set(0xb8b49a); grassMat.needsUpdate = true; });
+    tl.load("assets/city/grass_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 50); t.colorSpace = THREE.SRGBColorSpace; grassMat.map = t; grassMat.color.set(0xb8b49a); grassMat.needsUpdate = true; });
     var gr = new THREE.Mesh(new THREE.PlaneGeometry(170, 262), grassMat);
     gr.rotation.x = -Math.PI / 2; gr.position.set(-67, -0.05, -339); gr.receiveShadow = true; g.add(gr);
     var sandMat = new THREE.MeshStandardMaterial({ color: 0xdcc49a, roughness: 1 });

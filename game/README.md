@@ -1,6 +1,6 @@
 # Leonida: Vice Sunset — Mobile Realism Edition (Modular)
 
-A GTA-style open-world mini game built on Three.js (r128 for now; see Running it), refactored from a single
+A GTA-style open-world mini game built on Three.js (r187, bundled with Vite), refactored from a single
 3,336-line HTML file into a modular project, with bugs fixed and a graphics
 realism pass.
 
@@ -16,11 +16,20 @@ npm run build        # the finished game in dist/
 npm run preview      # play the built game: http://localhost:4173/
 ```
 
-- `src/main.js` is the entry point. It loads three.js (bundled from npm, no CDN at start-up),
+- `src/main.js` is the entry point. It loads three.js r187 (bundled from npm, no CDN at start-up),
   then every module in `js/` in order. Each module registers itself on `window.LVS`.
 - Models, textures and `sw.js` are copied into `dist/` as they are (`vite.config.js`).
 - MediaPipe (MoCap), the AI (Gemini) and the sample soldier model still come from the internet.
 - The built game needs a web server; it doesn't open from `file://`.
+
+### Moving from three.js r128 to r187 (`src/three-global.js`)
+
+- Textures say `.colorSpace = THREE.SRGBColorSpace` (was `.encoding = THREE.sRGBEncoding`), and the renderer `outputColorSpace`.
+- Lights are in physical units now: every light's intensity is written `× Math.PI`, which keeps the old brightness.
+- `THREE.ColorManagement.enabled = false`: hex colours mean what they meant in r128 (the game converts to linear itself where it wants to).
+- `SkinnedMesh.applyBoneTransform(i, v)` (was `boneTransform`) skins the position already in `v`: load it first with `v.fromBufferAttribute(geometry.attributes.position, i)`.
+- Materials have no `skinning` / `morphTargets` flags any more: a skinned mesh is always skinned.
+- Shadows: `PCFShadowMap` (r187's soft PCF; `PCFSoftShadowMap` was removed). The water shader includes `colorspace_fragment` (was `encodings_fragment`).
 
 ### Checks (run automatically on every push)
 

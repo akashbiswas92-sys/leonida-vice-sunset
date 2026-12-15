@@ -26,7 +26,7 @@ LVS.Settlements = (function () {
   function rnd(seed) { var s = seed >>> 0 || 1; return function () { s = (s * 1664525 + 1013904223) >>> 0; return s / 4294967296; }; }
 
   /* ---------------- textures ---------------- */
-  function canvas(w, h, draw, rep) { var c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; if (rep !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
+  function canvas(w, h, draw, rep) { var c = document.createElement("canvas"); c.width = w; c.height = h; draw(c.getContext("2d"), w, h); var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; if (rep !== false) t.wrapS = t.wrapT = THREE.RepeatWrapping; return t; }
   function grime(g, w, h, R, n, a) { for (var i = 0; i < n; i++) { g.fillStyle = "rgba(60,50,40," + (Math.random() * a) + ")"; var x = R() * w; g.fillRect(x, R() * h, 1 + R() * 3, 6 + R() * 40); } }
   function makeTextures() {
     var R = rnd(99);
@@ -97,7 +97,7 @@ LVS.Settlements = (function () {
     else if (kind === "floor") m = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.6 });
     else if (kind === "shutter") m = new THREE.MeshStandardMaterial({ map: tex.shutter, roughness: 0.5, metalness: 0.4 });
     else if (kind === "glass") { m = new THREE.MeshStandardMaterial({ map: tex.glass, roughness: 0.15, metalness: 0.3 }); m.name = "tower-glass"; }
-    else if (kind === "paving") { var pt = new THREE.TextureLoader().load((LVS.assetBase ? LVS.assetBase() : "") + "assets/world/pavers_diff.jpg"); pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.encoding = THREE.sRGBEncoding; m = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 }); }
+    else if (kind === "paving") { var pt = new THREE.TextureLoader().load((LVS.assetBase ? LVS.assetBase() : "") + "assets/world/pavers_diff.jpg"); pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.colorSpace = THREE.SRGBColorSpace; m = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 }); }
     else if (kind === "curtain") m = new THREE.MeshStandardMaterial({ map: tex.curtain, roughness: 0.12, metalness: 0.45, envMapIntensity: 1.2 });
     else m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.75 });
     m.side = kind === "tiles" ? THREE.DoubleSide : THREE.FrontSide;

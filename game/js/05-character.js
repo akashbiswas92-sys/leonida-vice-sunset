@@ -32,7 +32,7 @@ LVS.Character = (function () {
       c.getContext("2d").drawImage(img, 0, 0, nw, nh);
       tex.image = c;
     }
-    if (isColorMap) tex.encoding = THREE.sRGBEncoding;
+    if (isColorMap) tex.colorSpace = THREE.SRGBColorSpace;
     tex.needsUpdate = true;
   }
 

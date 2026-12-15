@@ -285,7 +285,7 @@ LVS.SoftBody = (function () {
       var g = sb.regs[s], S = sb.spr[s], Uo = sb.U.uSoftO.value[s], Uc = sb.U.uSoftC.value[s];
       if (!g || sb.anchors[s] < 0) { Uo.set(0, 0, 0); Uc.set(0, 0, 0, 0); continue; }
       var pt = cfg.parts[g.group], F = FEEL[pt.feel]; if (!F) { Uo.set(0, 0, 0); Uc.set(0, 0, 0, 0); continue; }
-      body.boneTransform(sb.anchors[s], wp); var local = a1.copy(wp); wp.applyMatrix4(body.matrixWorld);
+      wp.fromBufferAttribute(body.geometry.attributes.position, sb.anchors[s]); body.applyBoneTransform(sb.anchors[s], wp); var local = a1.copy(wp); wp.applyMatrix4(body.matrixWorld);
       if (!S.w) { S.w = wp.clone(); S.wv.set(0, 0, 0); }
       var nv = acc3.copy(wp).sub(S.w).divideScalar(Math.max(dt, 1e-3));
       var ax = (nv.x - S.wv.x) / Math.max(dt, 1e-3), ay = (nv.y - S.wv.y) / Math.max(dt, 1e-3), az = (nv.z - S.wv.z) / Math.max(dt, 1e-3);
@@ -393,7 +393,7 @@ LVS.SoftBody = (function () {
     var w = window.innerWidth, h = window.innerHeight, out = [];
     body.updateMatrixWorld(true);
     for (var i = 0; i < n; i += step) {
-      body.boneTransform(i, v); v.applyMatrix4(body.matrixWorld);
+      v.fromBufferAttribute(body.geometry.attributes.position, i); body.applyBoneTransform(i, v); v.applyMatrix4(body.matrixWorld);
       var wx = v.x, wy = v.y, wz = v.z, dist = v.distanceTo(cam.position); v.project(cam);
       if (v.z > 1 || v.z < -1) continue;
       out.push({ i: i, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, z: dist, w: [wx, wy, wz] });

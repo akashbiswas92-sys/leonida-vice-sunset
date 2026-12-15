@@ -194,8 +194,8 @@ LVS.FashionStudio = (function () {
     // the floor: seen from above only, so the bottom view looks up through it
     var fl = new THREE.Mesh(new THREE.CircleGeometry(6.5, 48), new THREE.MeshStandardMaterial({ color: 0x9a9a9e, roughness: 0.9 }));
     fl.rotation.x = -Math.PI / 2; fl.position.y = 0.002; fl.receiveShadow = true; g.add(fl);
-    var hl = new THREE.HemisphereLight(0xffffff, 0x777777, 0.55); g.add(hl);
-    var key = new THREE.DirectionalLight(0xffffff, 0.5); key.position.set(1.5, 3, 2.5); g.add(key); g.add(key.target);
+    var hl = new THREE.HemisphereLight(0xffffff, 0x777777, 0.55 * Math.PI); g.add(hl);
+    var key = new THREE.DirectionalLight(0xffffff, 0.5 * Math.PI); key.position.set(1.5, 3, 2.5); g.add(key); g.add(key.target);
     g.position.set(p.x, p.y || 0, p.z); g.userData.studio = true;
     return g;
   }

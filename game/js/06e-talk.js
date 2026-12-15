@@ -71,7 +71,7 @@ LVS.Talk = (function () {
     var v = new THREE.Vector3();
     function worldOf(mesh, i, out) {
       out.fromBufferAttribute(mesh.geometry.attributes.position, i);
-      if (mesh.boneTransform) mesh.boneTransform(i, out);
+      if (mesh.applyBoneTransform) mesh.applyBoneTransform(i, out);
       return out.applyMatrix4(mesh.matrixWorld);
     }
     // the eyes: two clusters of the eye mesh
@@ -164,7 +164,7 @@ LVS.Talk = (function () {
     c.fillStyle = "#e9e1d6"; c.fillRect(12, 0, 40, 7);        // a hint of upper teeth
     c.fillStyle = "#8a3a3e"; c.beginPath(); c.ellipse(32, 30, 14, 6, 0, 0, Math.PI * 2); c.fill();   // tongue
     var tx = new THREE.CanvasTexture(cv);
-    if (THREE.sRGBEncoding) tx.encoding = THREE.sRGBEncoding;
+    tx.colorSpace = THREE.SRGBColorSpace;
     mouthMat = new THREE.MeshBasicMaterial({ map: tx, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     return mouthMat;
   }

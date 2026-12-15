@@ -45,8 +45,8 @@ LVS.Reflect = (function () {
     mode = m; try { localStorage.setItem("lvs-reflect", m); } catch (e) {}
     if (cubeRT) { cubeRT.dispose(); cubeRT = null; cube = null; }
     if (m !== "off") {
-      cubeRT = new THREE.WebGLCubeRenderTarget(MODES[m].size, { format: THREE.RGBFormat, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
-      if (THREE.sRGBEncoding) cubeRT.texture.encoding = THREE.sRGBEncoding;
+      cubeRT = new THREE.WebGLCubeRenderTarget(MODES[m].size, { generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+      cubeRT.texture.colorSpace = THREE.SRGBColorSpace;
       cube = new THREE.CubeCamera(0.5, 600, cubeRT);
       st.scene.add(cube);
       frame = 0;

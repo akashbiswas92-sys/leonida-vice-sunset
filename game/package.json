@@ -12,7 +12,7 @@
     "smoke": "node tests/smoke.test.cjs"
   },
   "dependencies": {
-    "three": "0.128.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
     "eslint": "^10.17.0",

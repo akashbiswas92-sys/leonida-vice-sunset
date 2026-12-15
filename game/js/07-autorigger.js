@@ -1454,7 +1454,6 @@ LVS.AutoRigger = (function () {
         hlGeo.setAttribute("color", new THREE.BufferAttribute(new Uint8Array(nV * 3), 3, true));
         var hlMat = new THREE.MeshBasicMaterial({
           vertexColors: true,
-          skinning: true,
           transparent: true,
           opacity: 0.65,
           blending: THREE.AdditiveBlending,

@@ -261,7 +261,7 @@ LVS.Animator = (function () {
   function stanceLift(rig, restPose) {
     if (!(rig.legSpreadL > 0.16 || rig.legSpreadR > 0.16)) return 0;   // the stance isn't touched
     var body = LVS.Wardrobe && LVS.Wardrobe.bodyOf ? LVS.Wardrobe.bodyOf(rig) : null;
-    if (!body || !body.boneTransform || !rig.root || !rig.bones[0].parent) return 0;
+    if (!body || !body.applyBoneTransform || !rig.root || !rig.bones[0].parent) return 0;
     var pos = body.geometry.attributes.position, n = pos.count, lo = Infinity, hi = -Infinity, i, y;
     for (i = 0; i < n; i++) { y = pos.getY(i); if (y < lo) lo = y; if (y > hi) hi = y; }
     var cut = lo + (hi - lo) * 0.03, sole = [];          // the lowest 3% of the body: soles, heels, toes
@@ -274,7 +274,7 @@ LVS.Animator = (function () {
     if (!_sv) _sv = new THREE.Vector3();
     var groundY = rig.root.matrixWorld.elements[13], low = Infinity;
     for (i = 0; i < sole.length; i += step) {
-      body.boneTransform(sole[i], _sv).applyMatrix4(body.matrixWorld);
+      body.applyBoneTransform(sole[i], _sv.fromBufferAttribute(body.geometry.attributes.position, sole[i])).applyMatrix4(body.matrixWorld);
       if (_sv.y - groundY < low) low = _sv.y - groundY;
     }
     rig.bones.forEach(function (b, k) { b.quaternion.copy(keepQ[k]); });

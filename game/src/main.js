@@ -62,5 +62,5 @@ LVS.ensureGLTFLoader = function () { return Promise.resolve(); };
 LVS.ensureSkeletonUtils = function () { return Promise.resolve(); };
 LVS.ensureFBXLoader = function () {
   if (THREE.FBXLoader) return Promise.resolve();
-  return import("three/examples/jsm/loaders/FBXLoader.js").then(function (m) { THREE.FBXLoader = m.FBXLoader; });
+  return import("three/addons/loaders/FBXLoader.js").then(function (m) { THREE.FBXLoader = m.FBXLoader; });
 };

@@ -33,7 +33,7 @@ LVS.World = (function () {
     var t = new THREE.CanvasTexture(c);
     t.wrapS = t.wrapT = THREE.RepeatWrapping;
     if (repX) t.repeat.set(repX, repY || repX);
-    if (srgb !== false) t.encoding = THREE.sRGBEncoding;
+    if (srgb !== false) t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   }
@@ -160,7 +160,7 @@ LVS.World = (function () {
     ctx.font = "800 26px 'Segoe UI',sans-serif";
     ctx.fillText(english, 256, 68);
     var t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
+    t.colorSpace = THREE.SRGBColorSpace;
     t.anisotropy = 8;
     return t;
   }
@@ -257,7 +257,7 @@ LVS.World = (function () {
     ctx.fillRect(0, 240, 1024, 18);
 
     var tex = new THREE.CanvasTexture(c);
-    tex.encoding = THREE.sRGBEncoding;
+    tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
@@ -289,9 +289,9 @@ LVS.World = (function () {
     }
 
     // Tropical daylight: strong warm-white sun, blue sky fill
-    refs.hemi = new THREE.HemisphereLight(0xbdd4ee, 0x8f8070, 0.85);
+    refs.hemi = new THREE.HemisphereLight(0xbdd4ee, 0x8f8070, 0.85 * Math.PI);
     scene.add(refs.hemi);
-    sun = new THREE.DirectionalLight(0xfff1d8, 1.55);
+    sun = new THREE.DirectionalLight(0xfff1d8, 1.55 * Math.PI);
     sun.position.set(55, 85, -35);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);

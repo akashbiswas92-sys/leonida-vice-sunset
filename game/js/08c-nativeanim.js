@@ -273,7 +273,7 @@ LVS.NativeAnim = (function () {
   }
   function groundLift(rig, clip) {
     var body = LVS.Wardrobe && LVS.Wardrobe.bodyOf ? LVS.Wardrobe.bodyOf(rig) : null;
-    if (!body || !body.boneTransform || !rig.root || !rig.bones[0] || !rig.bones[0].parent) return 0;
+    if (!body || !body.applyBoneTransform || !rig.root || !rig.bones[0] || !rig.bones[0].parent) return 0;
     var nv = rig.native, sole = nv.sole || (nv.sole = soleOf(body));
     if (!sole.length) return 0;
     if (!_gv) _gv = new THREE.Vector3();
@@ -284,7 +284,7 @@ LVS.NativeAnim = (function () {
       rig.root.updateMatrixWorld(true);
       var groundY = rig.root.matrixWorld.elements[13];     // the rig stands on the ground at its origin
       for (var k = 0; k < sole.length; k++) {
-        body.boneTransform(sole[k], _gv).applyMatrix4(body.matrixWorld);
+        body.applyBoneTransform(sole[k], _gv.fromBufferAttribute(body.geometry.attributes.position, sole[k])).applyMatrix4(body.matrixWorld);
         if (_gv.y - groundY < low) low = _gv.y - groundY;
       }
     }

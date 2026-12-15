@@ -55,7 +55,7 @@ LVS.City = (function () {
     var tl = new THREE.TextureLoader();
     function tex(mat, file, nfile, aniso) {
       tl.load(file, function (t) {
-        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.encoding = THREE.sRGBEncoding; t.anisotropy = aniso || 4;
+        t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = aniso || 4;
         if (!nfile) { mat.map = t; mat.needsUpdate = true; return; }
         tl.load(nfile, function (n) {
           n.wrapS = n.wrapT = THREE.RepeatWrapping;
@@ -722,7 +722,7 @@ LVS.City = (function () {
     ctx.fillStyle = fg; ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.font = "700 44px 'Nirmala UI','Noto Sans Devanagari',sans-serif"; ctx.fillText(hindi, tx, 42);
     ctx.font = "800 30px 'Segoe UI',sans-serif"; ctx.fillText(eng, tx, 94);
-    var t = new THREE.CanvasTexture(c); t.encoding = THREE.sRGBEncoding; t.anisotropy = 4;
+    var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
     var m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: t, roughness: 0.6 }));
     var p = this.w(lx, lz);
     m.position.set(p[0], this.y0 + ly, p[1]); m.rotation.y = this.yaw(0);

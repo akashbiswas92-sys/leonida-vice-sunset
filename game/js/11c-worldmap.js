@@ -51,7 +51,7 @@ LVS.WorldMap = (function () {
     var cam = new THREE.OrthographicCamera(-hw, hw, hh, -hh, 1, 2000);
     cam.position.set(cx, 900, cz); cam.up.set(0, 0, -1); cam.lookAt(cx, 0, cz);
     var rt = new THREE.WebGLRenderTarget(W, H);
-    rt.texture.encoding = THREE.sRGBEncoding;
+    rt.texture.colorSpace = THREE.SRGBColorSpace;
     var R = st.renderer, prevRT = R.getRenderTarget(), prevSc = R.getScissorTest(), prevVp = new THREE.Vector4(); R.getViewport(prevVp);
     var px = new Uint8Array(W * H * 4);
     try {

@@ -39,7 +39,7 @@ LVS.Pedestrians = (function () {
       ctx.beginPath(); ctx.arc(cx, 20, 1.8, 0, 7); ctx.fill();
     }
     var t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
+    t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }
 
@@ -203,7 +203,7 @@ LVS.Pedestrians = (function () {
     var texLoader = new THREE.TextureLoader();
     function tex(file, cb) {
       texLoader.load(PEOPLE_BASE + def.dir + "/" + file, function (t) {
-        t.encoding = THREE.sRGBEncoding; t.anisotropy = 4; cb(t);
+        t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; cb(t);
       }, undefined, function () {});
     }
     var strip = [];
@@ -222,7 +222,7 @@ LVS.Pedestrians = (function () {
       var arr = Array.isArray(o.material);
       var mats = (arr ? o.material : [o.material]).map(function (pm) {
         var sm = new THREE.MeshStandardMaterial({ name: pm.name, color: 0xffffff, roughness: 0.78, metalness: 0,
-          skinning: !!(pm.skinning || o.isSkinnedMesh), envMapIntensity: 0.9 });
+          envMapIntensity: 0.9 });
         pm.dispose();
         return sm;
       });

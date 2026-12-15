@@ -739,11 +739,11 @@ LVS.Main = (function () {
       st.renderer.setPixelRatio(1);
     }
     st.renderer.setSize(window.innerWidth, window.innerHeight);
-    st.renderer.outputEncoding = THREE.sRGBEncoding;
+    st.renderer.outputColorSpace = THREE.SRGBColorSpace;
     st.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     st.renderer.toneMappingExposure = 1.05;
     st.renderer.shadowMap.enabled = true;
-    st.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    st.renderer.shadowMap.type = THREE.PCFShadowMap;      // r187: PCF is the soft one now (PCFSoftShadowMap was removed)
 
     st.scene = new THREE.Scene();
     st.camera = new THREE.PerspectiveCamera(60, window.innerWidth / window.innerHeight, 0.1, 3200);

@@ -460,7 +460,7 @@ LVS.Face = (function () {
     c.fillStyle = "#e9e1d6"; c.fillRect(12, 0, 40, 6);
     c.fillStyle = "#86383c"; c.beginPath(); c.ellipse(32, 30, 14, 6, 0, 0, Math.PI * 2); c.fill();
     var tx = new THREE.CanvasTexture(cv);
-    if (THREE.sRGBEncoding) tx.encoding = THREE.sRGBEncoding;
+    tx.colorSpace = THREE.SRGBColorSpace;
     mouthMat = new THREE.MeshBasicMaterial({ map: tx, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     return mouthMat;
   }
@@ -538,7 +538,7 @@ LVS.Face = (function () {
     geo.setAttribute("skinWeight", new THREE.Float32BufferAttribute(sw, 4));
     var U = { uShut: { value: 0 }, uLash: { value: 0.0015 * s }, uXL: { value: OL.xL }, uXR: { value: OL.xR }, uCX: { value: OL.cx }, uCY: { value: OL.cy },
       uSlope: { value: OL.slope }, uHU: { value: OL.hU }, uHL: { value: OL.hL } };
-    var mat = new THREE.MeshStandardMaterial({ color: F.lid, roughness: 0.7, metalness: 0, skinning: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
+    var mat = new THREE.MeshStandardMaterial({ color: F.lid, roughness: 0.7, metalness: 0, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 });
     mat.onBeforeCompile = function (sh) {
       for (var k in U) sh.uniforms[k] = U[k];
       sh.vertexShader = "varying vec3 vLP;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvLP = position;");
@@ -962,7 +962,7 @@ LVS.Face = (function () {
     }
     c.fillStyle = "#070505"; c.beginPath(); c.arc(64, 64, R * 0.42, 0, Math.PI * 2); c.fill();
     var tx = new THREE.CanvasTexture(cv);
-    if (THREE.sRGBEncoding) tx.encoding = THREE.sRGBEncoding;
+    tx.colorSpace = THREE.SRGBColorSpace;
     tx.anisotropy = 4;
     return tx;
   }
@@ -1043,7 +1043,7 @@ LVS.Face = (function () {
     var gg = c.createLinearGradient(0, 0, 0, 64); gg.addColorStop(0, "#b4595f"); gg.addColorStop(0.22, "#c97c80"); gg.addColorStop(0.3, "rgba(230,223,210,0)");
     c.fillStyle = gg; c.fillRect(0, 0, 256, 64);
     teethTx = new THREE.CanvasTexture(cv);
-    if (THREE.sRGBEncoding) teethTx.encoding = THREE.sRGBEncoding;
+    teethTx.colorSpace = THREE.SRGBColorSpace;
     return teethTx;
   }
   function addInnerMouth(F, g) {
@@ -1173,7 +1173,7 @@ LVS.Face = (function () {
     // fine veins under the tongue
     c.strokeStyle = "rgba(90,40,90,0.35)"; c.lineWidth = 1.4;
     [0.68, 0.82].forEach(function (x0) { c.beginPath(); c.moveTo(x0 * W, H * 0.2); for (var y = 0.2; y <= 0.9; y += 0.05) c.lineTo((x0 + (rnd() - 0.5) * 0.02) * W, y * H); c.stroke(); });
-    var map = new THREE.CanvasTexture(cv); if (THREE.sRGBEncoding) map.encoding = THREE.sRGBEncoding;
+    var map = new THREE.CanvasTexture(cv); map.colorSpace = THREE.SRGBColorSpace;
     var bump = new THREE.CanvasTexture(bc);
     tongueTx = { map: map, bump: bump };
     return tongueTx;

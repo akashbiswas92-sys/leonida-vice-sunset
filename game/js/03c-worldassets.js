@@ -24,7 +24,7 @@ LVS.WorldAssets = (function () {
         t.wrapS = t.wrapT = THREE.RepeatWrapping;
         t.repeat.set(rx || 1, ry || rx || 1);
         t.anisotropy = maxAniso;
-        if (srgb) t.encoding = THREE.sRGBEncoding;
+        if (srgb) t.colorSpace = THREE.SRGBColorSpace;
         resolve(t);
       }, undefined, reject);
     });
@@ -135,12 +135,12 @@ LVS.WorldAssets = (function () {
       if (refs.sky) refs.sky.visible = false;
     });
     bg.mapping = THREE.EquirectangularReflectionMapping;
-    bg.encoding = THREE.sRGBEncoding;
+    bg.colorSpace = THREE.SRGBColorSpace;
 
     // image-based lighting: the sun-free sky, rescaled to real brightness
     texLoader.load(BASE + "sky_env.jpg", function (t) {
       try {
-        t.encoding = THREE.sRGBEncoding;
+        t.colorSpace = THREE.SRGBColorSpace;
         var envScene = new THREE.Scene();
         var dome = new THREE.Mesh(new THREE.SphereGeometry(100, 48, 24), new THREE.MeshBasicMaterial({
           map: t, side: THREE.BackSide, color: new THREE.Color(ENV_SCALE, ENV_SCALE, ENV_SCALE)
@@ -157,7 +157,7 @@ LVS.WorldAssets = (function () {
         pm.dispose(); dome.geometry.dispose(); dome.material.dispose(); t.dispose();
         // the env now supplies sky light; the hemisphere fill only adds a
         // little warm ground bounce
-        if (refs.hemi) refs.hemi.intensity = 0.25;
+        if (refs.hemi) refs.hemi.intensity = 0.25 * Math.PI;
         st.renderer.toneMappingExposure = 0.92;
       } catch (e) { if (window.console) console.warn("Sky lighting failed:", e.message); }
     });

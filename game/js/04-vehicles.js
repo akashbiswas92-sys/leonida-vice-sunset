@@ -23,7 +23,7 @@ LVS.Vehicles = (function () {
     ctx.font = "800 30px 'Segoe UI',sans-serif";
     ctx.fillText("POLICE", 370, 36);
     var t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
+    t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }
 
@@ -36,7 +36,7 @@ LVS.Vehicles = (function () {
     ctx.textAlign = "center"; ctx.textBaseline = "middle";
     ctx.fillText("MH 01 AB " + (1000 + Math.floor(Math.random() * 9000)), 64, 17);
     var t = new THREE.CanvasTexture(c);
-    t.encoding = THREE.sRGBEncoding;
+    t.colorSpace = THREE.SRGBColorSpace;
     return t;
   }
 

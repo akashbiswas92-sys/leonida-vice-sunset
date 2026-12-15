@@ -32,10 +32,10 @@ LVS.RigStudio = (function () {
   function create(onSave) {
     var scene = new THREE.Scene();
     scene.background = new THREE.Color(0x160c2e);
-    scene.add(new THREE.HemisphereLight(0xf6eeff, 0x3b2d5e, 0.58));
-    var dlKey = new THREE.DirectionalLight(0xfff4ea, 1.05); scene.add(dlKey);
-    var dlFill = new THREE.DirectionalLight(0xffdfd0, 0.45); scene.add(dlFill);
-    var dlRim = new THREE.DirectionalLight(0x6be4ff, 0.55); scene.add(dlRim);
+    scene.add(new THREE.HemisphereLight(0xf6eeff, 0x3b2d5e, 0.58 * Math.PI));
+    var dlKey = new THREE.DirectionalLight(0xfff4ea, 1.05 * Math.PI); scene.add(dlKey);
+    var dlFill = new THREE.DirectionalLight(0xffdfd0, 0.45 * Math.PI); scene.add(dlFill);
+    var dlRim = new THREE.DirectionalLight(0x6be4ff, 0.55 * Math.PI); scene.add(dlRim);
 
     var floorDisc = new THREE.Mesh(
       new THREE.CircleGeometry(0.68, 48),

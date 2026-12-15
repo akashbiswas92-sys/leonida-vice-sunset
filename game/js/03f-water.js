@@ -101,7 +101,7 @@ LVS.Water = (function () {
     "  alpha = clamp(max(alpha, F + fo * 0.6), 0.0, 1.0);",
     "  gl_FragColor = vec4(col, alpha);",
     "  #include <tonemapping_fragment>",
-    "  #include <encodings_fragment>",
+    "  #include <colorspace_fragment>",
     "  #include <fog_fragment>",
     "}"].join("\n");
 
