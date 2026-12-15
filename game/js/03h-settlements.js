@@ -96,7 +96,7 @@ LVS.Settlements = (function () {
     else if (kind === "tiles") m = new THREE.MeshStandardMaterial({ map: tex.tiles, roughness: 0.8 });
     else if (kind === "floor") m = new THREE.MeshStandardMaterial({ map: tex.floor, roughness: 0.6 });
     else if (kind === "shutter") m = new THREE.MeshStandardMaterial({ map: tex.shutter, roughness: 0.5, metalness: 0.4 });
-    else if (kind === "glass") m = new THREE.MeshStandardMaterial({ map: tex.glass, roughness: 0.15, metalness: 0.3 });
+    else if (kind === "glass") { m = new THREE.MeshStandardMaterial({ map: tex.glass, roughness: 0.15, metalness: 0.3 }); m.name = "tower-glass"; }
     else if (kind === "paving") { var pt = new THREE.TextureLoader().load((LVS.assetBase ? LVS.assetBase() : "") + "assets/world/pavers_diff.jpg"); pt.wrapS = pt.wrapT = THREE.RepeatWrapping; pt.encoding = THREE.sRGBEncoding; m = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.85 }); }
     else if (kind === "curtain") m = new THREE.MeshStandardMaterial({ map: tex.curtain, roughness: 0.12, metalness: 0.45, envMapIntensity: 1.2 });
     else m = new THREE.MeshStandardMaterial({ color: color, roughness: 0.75 });

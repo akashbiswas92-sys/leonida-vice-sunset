@@ -488,7 +488,15 @@ LVS.FashionStudio = (function () {
     var body = el("div"); panel.appendChild(body);
     if (tab === "clothes") renderClothes(body); else if (tab === "nails") renderNails(body); else renderMakeup(body);
     var foot = el("div", "margin-top:8px;border-top:1px solid rgba(255,255,255,.15);padding-top:6px;");
-    foot.appendChild(button("💾 Save look", false, save));
+    foot.appendChild(button("💾 Save look", false, save, "What she wears from now on"));
+    foot.appendChild(button("💾 Save as…", false, saveAs, "Keep this look under its own name, as a new outfit (the original stays as it was)"));
+    var ld = el("select", "margin:2px;padding:5px;border-radius:8px;max-width:100%"), L0 = lib(), k0 = keyOf(rig());
+    ld.innerHTML = '<option value="">📂 Load a look or edit an outfit…</option>' +
+      (Object.keys(L0).length ? '<optgroup label="📚 My saved looks">' + Object.keys(L0).map(function (n) { return '<option value="lib:' + n.replace(/"/g, "&quot;") + '">' + n.replace(/</g, "&lt;") + "</option>"; }).join("") + "</optgroup>" : "") +
+      '<optgroup label="👗 Outfits (edit and fit)">' + outfitsFor(k0).filter(function (o) { return !o.mine; }).map(function (o) { return '<option value="out:' + o.name.replace(/"/g, "&quot;") + '">' + o.name.replace(/</g, "&lt;") + "</option>"; }).join("") + "</optgroup>";
+    ld.onchange = function () { loadNamed(ld.value); };
+    foot.appendChild(ld);
+    if (look && look.libName && L0[look.libName]) foot.appendChild(button("🗑 Delete “" + look.libName + "”", false, function () { if (confirm("Delete the saved look “" + look.libName + "”?")) deleteNamed(look.libName); }));
     foot.appendChild(button("Undo changes", false, function () { look = clone(saved) || startLook(); redress(true); liveCosmetics(); render(); }));
     foot.appendChild(button("Take all off", false, takeAllOff));
     panel.appendChild(foot);
@@ -547,6 +555,46 @@ LVS.FashionStudio = (function () {
     redress(true);            // the studio keeps showing the look itself, from her bare body
     toast("Look saved: " + o.name + (look.bare ? " (None on: bare wherever it doesn't cover)" : o.pieces.length > look.items.length ? " (in the city, " + (look.fillName || "her outfit") + " covers what it leaves bare)" : ""));
   }
+  /* ---------- 📚 named looks: save as, load, edit any outfit ---------- */
+  function lib() { try { return JSON.parse(localStorage.getItem("lvs-looks-lib") || "{}") || {}; } catch (e) { return {}; } }
+  function setLib(o) { try { localStorage.setItem("lvs-looks-lib", JSON.stringify(o)); } catch (e) { toast("Couldn't save: storage full"); } }
+  function registerNamed(name, L, k) {
+    var o = outfitOf(L, k, true), list = LVS.Wardrobe.OUTFITS; o.name = name; o.studio = false; o.mine = true; delete o.who;
+    for (var i = 0; i < list.length; i++) if (list[i].name === name) { list[i].pieces = o.pieces; return list[i]; }
+    list.push(o); return o;
+  }
+  function saveAs() {
+    var r = rig(); if (!r) return;
+    var name = (prompt("Save this look as (a new outfit name):", look.libName || "") || "").trim().slice(0, 40);
+    if (!name) return;
+    var all = lib(), L = clone(look); L.libName = name;
+    if (all[name] && !confirm("“" + name + "” exists. Replace it?")) return;
+    all[name] = { look: L, k: keyOf(r), t: Date.now() }; setLib(all);
+    look.libName = name;
+    var o = registerNamed(name, L, keyOf(r));
+    if (LVS.Main.wearOutfit) LVS.Main.wearOutfit(o);
+    if (keep) keep.outfit = o;
+    save();                                    // and it's what she wears now
+    toast("Saved as “" + name + "” — in every wardrobe list");
+    render();
+  }
+  // a saved look, or any outfit (each piece becomes an item you can fit, recolour, resize)
+  function loadNamed(v) {
+    if (!v) return;
+    if (/^lib:/.test(v)) { var e = lib()[v.slice(4)]; if (!e) return; look = clone(e.look); look.libName = v.slice(4); }
+    else if (/^out:/.test(v)) {
+      var nm = v.slice(4), o = LVS.Wardrobe.OUTFITS.filter(function (q) { return q.name === nm; })[0]; if (!o) return;
+      var L = blankLook(), f = fillOf(rig(), null); L.fill = f.pieces; L.fillName = f.name;
+      L.items = o.pieces.map(function (pc, i) { return { id: "o:" + o.name + "#" + i, p: {} }; }).filter(function (w) { return itemById(w.id); });
+      L.libName = nm;
+      look = L;
+    }
+    redress(true); liveCosmetics(); render();
+    toast("Loaded “" + (look.libName || "look") + "” — fit it, then 💾 Save as");
+  }
+  function deleteNamed(name) { var all = lib(); delete all[name]; setLib(all); render(); }
+  setTimeout(function () { if (!LVS.Wardrobe) return; var all = lib(); Object.keys(all).forEach(function (n) { try { registerNamed(n, all[n].look, all[n].k); } catch (e) {} }); }, 0);
+
   function toggle(on) {
     open = on === undefined ? !open : on;
     var r = rig();

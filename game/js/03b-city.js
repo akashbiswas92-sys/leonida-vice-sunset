@@ -37,7 +37,7 @@ LVS.City = (function () {
   function rng(seed) { var x = Math.sin(seed * 127.1 + 311.7) * 43758.5453; return x - Math.floor(x); }
 
   function makeMaterials() {
-    function m(name, opts) { MAT[name] = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.9, metalness: 0 }, opts || {})); }
+    function m(name, opts) { MAT[name] = new THREE.MeshStandardMaterial(Object.assign({ vertexColors: true, roughness: 0.9, metalness: 0 }, opts || {})); MAT[name].name = "city-" + name; MAT[name].userData.mk = name; }
     m("plaster", { roughness: 0.92 });  TILE.plaster = 2.4;
     m("facade", { roughness: 0.95 });   TILE.facade = 3.0;
     m("wood", { roughness: 0.55 });     TILE.wood = 1.6;
@@ -208,7 +208,7 @@ LVS.City = (function () {
   var propRoot = null, lastRefresh = { x: 1e9, z: 1e9, t: -1 };
 
   function propType(type) {
-    if (!props[type]) props[type] = { def: PROPS[type] || PROC[type] || {}, place: [], subs: [], ready: false };
+    if (!props[type]) props[type] = { type: type, def: PROPS[type] || PROC[type] || {}, place: [], subs: [], ready: false };
     return props[type];
   }
   var _q = null, _mm = null, _sv = null, _pp = null;
@@ -229,13 +229,41 @@ LVS.City = (function () {
     var def = pt.def; if (!def.col || !pt.size) return;
     var w = Array.isArray(def.col) ? def.col[0] : pt.size[0], d = Array.isArray(def.col) ? def.col[1] : pt.size[2];
     var cx = Array.isArray(def.col) ? 0 : pt.ctr[0], cz = Array.isArray(def.col) ? 0 : pt.ctr[2];
-    pt.place.forEach(function (pl) {
-      if (pl.col === false) return;
+    pt.place.forEach(function (pl) { pl._col = colFor(pt, pl, w, d, cx, cz); });
+  }
+  function colFor(pt, pl, w, d, cx, cz) {
+    {
+      if (pl.col === false || pl.del || pl.walk) return null;
+      var sc = pl.s || 1; w *= sc; d *= sc; cx *= sc; cz *= sc;
       var q = Math.round(pl.yaw / (Math.PI / 2)) & 3, c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q];
       var wx = cx * c + cz * s, wz = -cx * s + cz * c;
       var ww = (q & 1) ? d : w, dd = (q & 1) ? w : d;
-      PH.addBox(pl.x + wx, pl.z + wz, ww * 0.92, dd * 0.92);
-    });
+      return PH.addBox(pl.x + wx, pl.z + wz, ww * 0.92, dd * 0.92);
+    }
+  }
+  /* 🛠 Edit (js/11b-editor.js): one piece of furniture or street prop at a time */
+  function propOf(obj, instanceId) {
+    var type = obj && obj.userData.propType, pt = type && props[type];
+    if (!pt || !pt.map || instanceId === undefined || pt.map[instanceId] === undefined) return null;
+    return { type: type, i: pt.map[instanceId] };
+  }
+  function propGet(type, i) {
+    var pt = props[type], pl = pt && pt.place[i]; if (!pl) return null;
+    var p = new THREE.Vector3(), q = new THREE.Quaternion(), sc = new THREE.Vector3(); pl.m.decompose(p, q, sc);
+    return { x: pl.x, y: p.y, z: pl.z, yaw: pl.yaw, s: pl.s || 1, size: pt.size || [1, 1, 1], ctr: pt.ctr || [0, 0, 0], del: !!pl.del, walk: !!pl.walk };
+  }
+  function propSet(type, i, e) {
+    var pt = props[type], pl = pt && pt.place[i]; if (!pl) return false;
+    var g = propGet(type, i), base = pl.base || (pl.base = (function () { var sc = new THREE.Vector3(); pl.m.decompose(new THREE.Vector3(), new THREE.Quaternion(), sc); return [sc.x, sc.y, sc.z]; })());
+    if (e.x !== undefined) pl.x = e.x; if (e.z !== undefined) pl.z = e.z; if (e.yaw !== undefined) pl.yaw = e.yaw; if (e.s !== undefined) pl.s = e.s;
+    if (e.del !== undefined) pl.del = !!e.del; if (e.walk !== undefined) pl.walk = !!e.walk;
+    var y = e.y !== undefined ? e.y : g.y, s = pl.s || 1;
+    pl.m.compose(new THREE.Vector3(pl.x, y, pl.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pl.yaw), new THREE.Vector3(base[0] * s, base[1] * s, base[2] * s));
+    if (pl._col) { PH.remove(pl._col); pl._col = null; }
+    var def = pt.def;
+    if (def.col && pt.size) pl._col = colFor(pt, pl, Array.isArray(def.col) ? def.col[0] : pt.size[0], Array.isArray(def.col) ? def.col[1] : pt.size[2], Array.isArray(def.col) ? 0 : pt.ctr[0], Array.isArray(def.col) ? 0 : pt.ctr[2]);
+    lastRefresh.t = -1;
+    return true;
   }
   function finishProto(pt, parts) {
     var bb = new THREE.Box3();
@@ -247,7 +275,7 @@ LVS.City = (function () {
       var im = new THREE.InstancedMesh(p.geo, p.mat, cap);
       im.count = 0; im.frustumCulled = false;
       im.castShadow = !pt.def.noShadow; im.receiveShadow = true;
-      im.userData.noEdit = true;
+      im.userData.propType = pt.type;
       propRoot.add(im);
       return im;
     });
@@ -351,7 +379,7 @@ LVS.City = (function () {
     }
     Object.keys(props).forEach(function (type) {
       var pt = props[type]; if (!pt.ready) return;
-      var far = pt.def.far || 42, f2 = far * far, n = 0;
+      var far = pt.def.far || 42, f2 = far * far, n = 0; pt.map = pt.map || [];
       for (var i = 0; i < pt.place.length; i++) {
         var pl = pt.place[i];
         if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; }
@@ -359,7 +387,9 @@ LVS.City = (function () {
           var dx = pl.x - px, dz = pl.z - pz, d2 = dx * dx + dz * dz;
           if (d2 > f2 || (pt.def.min && d2 < pt.def.min * pt.def.min)) continue;
         }
+        if (pl.del) continue;
         for (var s = 0; s < pt.subs.length; s++) pt.subs[s].setMatrixAt(n, pl.m);
+        pt.map[n] = i;
         n++;
       }
       for (var s2 = 0; s2 < pt.subs.length; s2++) { pt.subs[s2].count = n; pt.subs[s2].instanceMatrix.needsUpdate = true; }
@@ -1357,6 +1387,7 @@ LVS.City = (function () {
     indoor: function () { return inside; },
     bounds: { minX: X_WEST_EDGE + 0.6, maxX: 54, minZ: -195, maxZ: 195 },
     _props: function () { return props; },
-    openings: function () { return openings; }
+    openings: function () { return openings; },
+    propOf: propOf, propGet: propGet, propSet: propSet
   };
 })();

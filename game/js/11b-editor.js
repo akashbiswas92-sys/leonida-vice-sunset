@@ -1,10 +1,14 @@
 /* MODULE 11b: IN-GAME MODEL EDITOR
    Toggle Edit mode, tap any model (building, tree, stall, car, person…)
-   and move / rotate / scale / recolor / delete it. Edits persist in
-   localStorage and are re-applied on every load.
-   - Static scene objects: full transform + color + delete.
-   - Dynamic ones (cars, pedestrians, the player): color + scale only,
-     because the game drives their positions every frame. */
+   and move / rotate / scale / recolor / delete / replace it. Edits persist
+   in localStorage and are re-applied on every load.
+   - Static scene objects: full transform + color + delete + replace.
+   - The city's furniture and street props (benches, sofas, stalls, kerb
+     boxes…), one at a time: move, turn, size, delete, replace, solid or
+     walk-through (for one, or for every one of that kind).
+   - What you built in 🏗 World Studio: the same, saved into World Studio.
+   - People (the player, residents) and cars: size, colour, and people turn;
+     the game drives where they are. 🔁 for a person is the Cast's Swap. */
 LVS.Editor = (function () {
   var st = null, on = false, sel = null, selKey = null, selDynamic = false;
   var mode = "move", helper = null, dragging = false, lastX = 0, lastY = 0;
@@ -38,6 +42,7 @@ LVS.Editor = (function () {
     return obj.userData.editId || null;
   }
   function isDynamicKey(k) { return /^(car|ped|player|res)/.test(k || ""); }
+  function isPerson(k) { return /^(ped|player|res)/.test(k || ""); }
   function residents() { return LVS.Population && LVS.Population.all ? LVS.Population.all() : []; }
   function residentOf(obj) { var l = residents(); for (var i = 0; i < l.length; i++) if (l[i].root === obj) return l[i]; return null; }
 
@@ -71,6 +76,9 @@ LVS.Editor = (function () {
   }
 
   function applyOne(key, e) {
+    var C = LVS.City, mp = /^prop:(.+):(\d+)$/.exec(key), mt = /^ptype:(.+)$/.exec(key);
+    if (mp) return !!(C && C.propSet && C.propSet(mp[1], +mp[2], e));
+    if (mt) { var g0 = C && C.propGet && C.propGet(mt[1], 0); if (!g0) return false; for (var pi = 0; C.propGet(mt[1], pi); pi++) C.propSet(mt[1], pi, { walk: !!e.walk }); return true; }
     var obj = resolveKey(key);
     if (!obj) return false;
     if (e.del && !isDynamicKey(key)) { st.scene.remove(obj); return true; }
@@ -105,6 +113,15 @@ LVS.Editor = (function () {
     var hits = ray.intersectObjects(st.scene.children, true);
     for (var i = 0; i < hits.length; i++) {
       var o = hits[i].object;
+      if (o === proxy) return proxy;
+      // one piece of the city's furniture or street props
+      if (o.isInstancedMesh && o.userData.propType && LVS.City && LVS.City.propOf) {
+        var pr = LVS.City.propOf(o, hits[i].instanceId);
+        if (pr && proxy && proxy.parent && proxy.userData.prop.type === pr.type && proxy.userData.prop.i === pr.i) return proxy;
+        if (pr) return makeProxy(pr);
+      }
+      // something you built in World Studio
+      for (var w = o; w; w = w.parent) if (w.userData && w.userData.ws) return w;
       if (o === helper || (helper && helper.children.indexOf(o) >= 0)) continue;
       var shown = true; for (var q = o; q; q = q.parent) if (!q.visible) { shown = false; break; }
       if (!shown) continue;                 // hidden (a resident indoors, a lifted roof)
@@ -120,12 +137,30 @@ LVS.Editor = (function () {
     return null;
   }
 
+  /* a stand-in box for one prop: you move it, the prop follows when you let go */
+  var proxy = null;
+  function makeProxy(pr) {
+    var g = LVS.City.propGet(pr.type, pr.i); if (!g) return null;
+    if (proxy && proxy.parent) proxy.parent.remove(proxy);
+    var sz = g.size, geo = new THREE.BoxGeometry(Math.max(0.2, sz[0]), Math.max(0.2, sz[1]), Math.max(0.2, sz[2]));
+    geo.translate(g.ctr[0], sz[1] / 2, g.ctr[2]);
+    proxy = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.5 }));
+    proxy.position.set(g.x, g.y, g.z); proxy.rotation.y = g.yaw; proxy.scale.setScalar(g.s);
+    proxy.userData.prop = pr; proxy.userData.noEdit = true;
+    st.scene.add(proxy);
+    return proxy;
+  }
+  function kindOf(obj) { return !obj ? null : obj.userData.prop ? "prop" : obj.userData.ws ? "ws" : "scene"; }
+  var selKind = null, s0 = 1;
   function select(obj) {
+    if (proxy && obj !== proxy) { if (proxy.parent) proxy.parent.remove(proxy); proxy = null; }
     sel = obj;
-    selKey = obj ? keyFor(obj) : null;
+    selKind = kindOf(obj);
+    selKey = !obj ? null : selKind === "prop" ? "prop:" + obj.userData.prop.type + ":" + obj.userData.prop.i : selKind === "ws" ? "ws:" + obj.userData.ws : keyFor(obj);
     selDynamic = isDynamicKey(selKey);
+    s0 = obj ? obj.scale.x : 1;
     if (helper) { st.scene.remove(helper); helper = null; }
-    if (sel) {
+    if (sel && selKind !== "prop") {
       helper = new THREE.BoxHelper(sel, 0x00ffcc);
       st.scene.add(helper);
     }
@@ -155,6 +190,10 @@ LVS.Editor = (function () {
       if (ray.ray.intersectPlane(plane, hit)) sel.position.set(hit.x, sel.position.y, hit.z);
     } else if (mode === "rotate" && !selDynamic) {
       sel.rotation.y += dx * 0.01;
+    } else if (mode === "rotate" && isPerson(selKey)) {          // people: turn them where they face
+      var R = residentOf(sel);
+      if (R) { R.yaw = (R.yaw || 0) + dx * 0.01; if (R.face !== undefined) R.face = R.yaw; }
+      else if (selKey === "player") st.player.yaw += dx * 0.01;
     } else if (mode === "scale") {
       var f = Math.max(0.05, Math.min(20, sel.scale.x * (1 - dy * 0.005)));
       sel.scale.setScalar(f);
@@ -168,6 +207,14 @@ LVS.Editor = (function () {
   }
   function persistTransform() {
     if (!sel || !selKey) return;
+    if (selKind === "prop") {
+      var pr = sel.userData.prop, e = { x: sel.position.x, z: sel.position.z, y: sel.position.y, yaw: sel.rotation.y, s: sel.scale.x };
+      LVS.City.propSet(pr.type, pr.i, e); saveEdit(selKey, e); return;
+    }
+    if (selKind === "ws") {
+      var g = LVS.WorldStudio.fromEditor(sel.userData.ws, { x: sel.position.x, z: sel.position.z, yaw: sel.rotation.y, scaleBy: sel.scale.x / (s0 || 1) });
+      if (g) select(g); return;
+    }
     saveEdit(selKey, selDynamic
       ? { s: sel.scale.toArray() }
       : { p: sel.position.toArray(), r: [sel.rotation.x, sel.rotation.y, sel.rotation.z], s: sel.scale.toArray() });
@@ -186,7 +233,7 @@ LVS.Editor = (function () {
   function buildPanel() {
     panel = document.createElement("div");
     panel.id = "editor-panel";
-    panel.style.cssText = "position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:2000;" +
+    panel.style.cssText = "position:fixed;left:50%;bottom:92px;transform:translateX(-50%);z-index:2000;flex-wrap:wrap;justify-content:center;max-width:94vw;" +
       "display:none;gap:6px;align-items:center;background:rgba(10,12,18,0.72);padding:8px 10px;border-radius:20px;";
     var modes = { move: mkBtn("✥ Move", function () { setMode("move"); }),
                   rotate: mkBtn("↻ Rotate", function () { setMode("rotate"); }),
@@ -205,10 +252,43 @@ LVS.Editor = (function () {
     panel.appendChild(color);
     panel.appendChild(mkBtn("🗑 Delete", function () {
       if (!sel || !selKey || selDynamic) return;
-      saveEdit(selKey, { del: true });
-      st.scene.remove(sel);
+      remove();
       select(null);
     }));
+    // 🧱 collision is the object's own: this one, or every one like it
+    var solid = mkBtn("🧱 Solid", function () {
+      if (selKind === "prop") { var pr = sel.userData.prop, w = !LVS.City.propGet(pr.type, pr.i).walk; LVS.City.propSet(pr.type, pr.i, { walk: w }); saveEdit(selKey, { walk: w }); }
+      else if (selKind === "ws") { var it = LVS.WorldStudio.item(sel.userData.ws); if (it) { var g = LVS.WorldStudio.fromEditor(it.id, { solid: it.solid === false }); if (g) select(g); } }
+      refreshPanel();
+    });
+    var allLike = mkBtn("↔ All like it", function () {
+      if (selKind !== "prop") return;
+      var pr = sel.userData.prop, w = LVS.City.propGet(pr.type, pr.i).walk;
+      for (var i = 0; LVS.City.propGet(pr.type, i); i++) LVS.City.propSet(pr.type, i, { walk: w });
+      saveEdit("ptype:" + pr.type, { walk: w });
+      if (window.showToast) window.showToast("Every " + pr.type + " is " + (w ? "walk-through" : "solid") + " now", 1800);
+    });
+    panel._solid = solid; panel._all = allLike;
+    panel.appendChild(solid); panel.appendChild(allLike);
+    // 🔁 put something else in its place
+    var rp = document.createElement("select");
+    rp.style.cssText = "max-width:130px;padding:5px;border-radius:10px;background:rgba(27,30,39,0.9);color:#fff;border:1px solid rgba(255,255,255,0.25);font:600 12px system-ui";
+    rp.onfocus = function () {
+      var L = LVS.WorldStudio && LVS.WorldStudio.library ? LVS.WorldStudio.library() : [];
+      rp.innerHTML = '<option value="">🔁 Replace with…</option>' + L.map(function (x) { return '<option value="' + x.id + '">' + x.name.replace(/</g, "&lt;") + "</option>"; }).join("");
+    };
+    rp.onchange = function () {
+      var id = rp.value; rp.value = ""; if (!id || !sel) return;
+      if (isPerson(selKey)) { if (window.showToast) window.showToast("For a person: 👥 Cast → their row → 🔁 Swap", 2200); return; }
+      if (selDynamic) return;
+      var x = sel.position.x, z = sel.position.z, yaw = sel.rotation.y, sc = selKind === "ws" ? ((LVS.WorldStudio.item(sel.userData.ws) || {}).scale || 1) : 1;
+      remove();
+      var it = LVS.WorldStudio.placeAt(id, x, z, yaw, sc);
+      select(null);
+      if (window.showToast) window.showToast(it ? "Replaced — it's in 🏗 World Studio's list too" : "Couldn't place that", 2000);
+    };
+    rp.innerHTML = '<option value="">🔁 Replace with…</option>';
+    panel._rp = rp; panel.appendChild(rp);
     panel.appendChild(mkBtn("⟲ Reset", function () {
       if (!selKey) return;
       var all = edits(); delete all[selKey];
@@ -218,6 +298,11 @@ LVS.Editor = (function () {
     panel.appendChild(mkBtn("✕", function () { select(null); }));
     document.body.appendChild(panel);
   }
+  function remove() {
+    if (selKind === "prop") { var pr = sel.userData.prop; LVS.City.propSet(pr.type, pr.i, { del: true }); saveEdit(selKey, { del: true }); }
+    else if (selKind === "ws") LVS.WorldStudio.fromEditor(sel.userData.ws, { del: true });
+    else { saveEdit(selKey, { del: true }); st.scene.remove(sel); }
+  }
   function setMode(m) {
     mode = m;
     for (var k in panel._modes) panel._modes[k].style.outline = (k === m) ? "2px solid #27e2c3" : "none";
@@ -226,9 +311,16 @@ LVS.Editor = (function () {
     if (!panel) return;
     panel.style.display = sel ? "flex" : "none";
     if (sel) {
+      var person = isPerson(selKey);
       panel._modes.move.style.display = selDynamic ? "none" : "inline-block";
-      panel._modes.rotate.style.display = selDynamic ? "none" : "inline-block";
-      setMode(selDynamic ? "scale" : mode);
+      panel._modes.rotate.style.display = selDynamic && !person ? "none" : "inline-block";
+      setMode(selDynamic && !(person && mode === "rotate") ? "scale" : mode);
+      var solidable = selKind === "prop" || selKind === "ws";
+      panel._solid.style.display = solidable ? "inline-block" : "none";
+      panel._all.style.display = selKind === "prop" ? "inline-block" : "none";
+      panel._rp.style.display = selDynamic && !person ? "none" : "inline-block";
+      if (selKind === "prop") { var pr = sel.userData.prop; panel._solid.textContent = LVS.City.propGet(pr.type, pr.i).walk ? "👻 Walk-through" : "🧱 Solid"; }
+      if (selKind === "ws") { var it = LVS.WorldStudio.item(sel.userData.ws); panel._solid.textContent = it && it.solid === false ? "👻 Walk-through" : "🧱 Solid"; }
     }
   }
   function setOn(v) {
@@ -267,5 +359,5 @@ LVS.Editor = (function () {
     if (!st) return;
     var e = edits()[key]; if (e) applyOne(key, e);
   }
-  return { init: init, reapply: reapply };
+  return { init: init, reapply: reapply, on: function () { return on; }, selected: function () { return sel; } };
 })();

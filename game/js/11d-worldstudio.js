@@ -45,7 +45,9 @@ LVS.WorldStudio = (function () {
     { id: "jeep", name: "Police jeep", cat: "vehicle", kind: "glb", url: "assets/world/police.glb", size: 4.4, role: "police car" },
     { id: "auto", name: "Auto-rickshaw", cat: "vehicle", kind: "glb", url: "assets/world/auto.glb", size: 2.7, role: "auto-rickshaw" },
     { id: "bench", name: "Wooden bench", cat: "prop", kind: "glb", url: "assets/world/painted_wooden_bench.glb", size: 1.8, role: "decoration" },
-    { id: "ubox", name: "Utility box", cat: "prop", kind: "glb", url: "assets/world/utility_box_01.glb", size: 1.0, role: "decoration" }
+    { id: "ubox", name: "Utility box", cat: "prop", kind: "glb", url: "assets/world/utility_box_01.glb", size: 1.0, role: "decoration" },
+    { id: "mirror-w", name: "🪞 Wall mirror", cat: "prop", kind: "mirror", w: 0.9, h: 1.2, lift: 0.9, role: "decoration" },
+    { id: "mirror-t", name: "🪞 Tall mirror (stand)", cat: "prop", kind: "mirror", w: 0.8, h: 1.8, lift: 0.08, stand: true, role: "decoration" }
   ];
 
   /* ---------------- your files (IndexedDB) ---------------- */
@@ -105,6 +107,7 @@ LVS.WorldStudio = (function () {
       var dm = pr.mats[pr.mats.length - 1].userData.depth; if (dm) m.customDepthMaterial = dm;
       g.add(m); g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0; g.scale.setScalar(s);
       if (L.proto !== "bush") it._cols.push(PH.addCircle(it.x, it.z, (L.proto === "rock" ? 0.9 : 0.35) * s, null, L.proto === "rock" ? 0.8 * s : 0));
+      props(it);
     } else if (L.kind === "build") {
       var w = (it.w || L.w) * (L.b === "paving" ? s : 1), d = (it.d || L.d) * (L.b === "paving" ? s : 1);
       var cap = LVS.Settlements.makeBuilding(L.b, { x: it.x, z: it.z, y: y, w: w, d: d, floors: Math.max(1, Math.round((it.floors || L.floors || 4) * (L.b === "paving" ? 1 : s))), tiled: L.tiled, face: faceOf(it.yaw || 0), name: it.name, seed: it.seed });
@@ -112,6 +115,16 @@ LVS.WorldStudio = (function () {
       it._cap = cap;
       // on the city strip the floors are the physics' own
       if (!onIslands(it.x, it.z)) cap.floors.forEach(function (f) { it._cols.push(PH.addFloor(f.x0, f.x1, f.z0, f.z1, f.y)); });
+      if (it.reflect && LVS.Reflect) LVS.Reflect.markReflective(g, true);
+    } else if (L.kind === "mirror") {
+      // 🪞 a true mirror (js/03l-reflect.js) in a wooden frame
+      var mw = L.w * s, mh = L.h * s, fr = new THREE.Mesh(new THREE.BoxGeometry(mw + 0.1, mh + 0.1, 0.05), new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.6 }));
+      fr.position.y = L.lift + mh / 2; fr.castShadow = true; g.add(fr);
+      if (LVS.Reflect) { var mm = LVS.Reflect.makeMirror(mw, mh); mm.position.set(0, L.lift + mh / 2, 0.03); g.add(mm); }
+      if (L.stand) { var ft = new THREE.Mesh(new THREE.BoxGeometry(mw * 0.8, 0.06, 0.4), fr.material); ft.position.set(0, 0.03, -0.1); g.add(ft); }
+      g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0;
+      it._cols.push(PH.addCircle(it.x, it.z, Math.max(0.25, mw / 2), null));
+      props(it);
     } else if (L.kind === "glb") {
       loadGLB(L).then(function (gl) {
         if (it._g !== g) return;               // moved or deleted meanwhile
@@ -130,9 +143,15 @@ LVS.WorldStudio = (function () {
           var c = Math.abs(Math.cos(it.yaw || 0)), sn = Math.abs(Math.sin(it.yaw || 0)), hx = (sx * c + sz * sn) * k / 2 * 0.9, hz = (sx * sn + sz * c) * k / 2 * 0.9;
           it._cols.push(PH.addRect(it.x - hx, it.x + hx, it.z - hz, it.z + hz, null, sy * k < 1.1 ? sy * k : 0));   // low things can be jumped
         } else if (L.cat === "environment") it._cols.push(PH.addCircle(it.x, it.z, 0.4 * s));
+        props(it);
         render();
       }).catch(function (e) { toast("Could not load " + (L.name || "the model") + ": " + (e && e.message ? e.message : e)); });
     }
+  }
+  // its own settings: 🧱 solid or not, 🪞 reflective or not
+  function props(it) {
+    if (it.solid === false) it._cols = (it._cols || []).filter(function (c) { if (c && c.y !== undefined) return true; LVS.Physics.remove(c); return false; });   // floors stay walkable
+    if (it.reflect && it._g && LVS.Reflect) LVS.Reflect.markReflective(it._g, true);
   }
   function unrealize(it) {
     if (it._g) { if (it._g.parent) it._g.parent.remove(it._g); it._g = null; }
@@ -299,6 +318,8 @@ LVS.WorldStudio = (function () {
     if (!panel || !open) return;
     var h = '<div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:6px"><b style="font-size:15px">🏗 World Studio</b><button data-a="close" style="' + BTN + '">✕</button></div>';
     h += '<div style="opacity:.75;font-size:11px;margin-bottom:6px">Pick something and tap it to place it in front of you. Tag what you build: the people of the world are told about it.</div>';
+    // ✨ glass & mirrors (js/03l-reflect.js)
+    if (LVS.Reflect) h += '<div style="margin:0 0 6px;font-size:12px">✨ Reflective glass ' + ["off", "soft", "sharp"].map(function (m) { return '<button data-refl="' + m + '" style="' + BTN + (LVS.Reflect.mode() === m ? "background:rgba(224,69,123,0.8);" : "") + '">' + { off: "Off", soft: "Soft", sharp: "Sharp" }[m] + "</button>"; }).join("") + '<span style="opacity:.6;font-size:10px"> windows, shopfronts and glass towers show the street (Sharp costs most)</span></div>';
     // tabs
     h += '<div>' + Object.keys(CATS).map(function (c) { return '<button data-tab="' + c + '" style="' + BTN + (tab === c ? "background:rgba(224,69,123,0.8);" : "") + '">' + CATS[c] + "</button>"; }).join("") + "</div>";
     if (tab === "land") {
@@ -338,6 +359,8 @@ LVS.WorldStudio = (function () {
         '<button data-a="big" style="' + BTN + '">＋ Bigger</button><button data-a="small" style="' + BTN + '">－ Smaller</button>' +
         '<button data-a="up" style="' + BTN + '">⤒ Raise</button><button data-a="down" style="' + BTN + '">⤓ Lower</button><button data-a="ground" style="' + BTN + '">⇣ On ground</button>' +
         '<button data-a="here" style="' + BTN + '">📍 Bring here</button>' +
+        '<div style="margin-top:4px"><button data-a="solid" style="' + BTN + '">' + (sel.solid === false ? "👻 Walk-through" : "🧱 Solid") + '</button><button data-a="refl" style="' + BTN + (sel.reflect ? "background:rgba(90,160,220,0.8);" : "") + '">🪞 Reflective: ' + (sel.reflect ? "on" : "off") + '</button>' +
+        '<button data-a="same" style="' + BTN + '" title="Give every placed ' + esc(L.name) + ' the same collision and reflection">↔ Same for all ' + items.filter(function (q) { return q.lib === sel.lib; }).length + " like it</button></div>" +
         (L.kind === "build" && L.b !== "paving" && L.b !== "house" ? '<button data-a="fl+" style="' + BTN + '">＋ Floor</button><button data-a="fl-" style="' + BTN + '">－ Floor</button>' : "") +
         '<div style="display:grid;gap:4px;margin-top:6px">' +
         '<input id="ws-name" value="' + esc(sel.name) + '" placeholder="Name" style="padding:5px;border-radius:8px;border:0">' +
@@ -345,6 +368,9 @@ LVS.WorldStudio = (function () {
         '<input id="ws-desc" value="' + esc(sel.desc) + '" placeholder="Description for the AI (who works or lives here…)" style="padding:5px;border-radius:8px;border:0">' +
         '<div><button data-a="tag" style="' + BTN + 'background:rgba(39,120,90,0.95)">💾 Save tags</button><button data-a="del" style="' + BTN + 'background:rgba(170,40,50,0.95)">🗑 Delete</button><button data-a="desel" style="' + BTN + '">Done</button></div></div></div>';
     }
+    // 💾 the whole world in a file, and back
+    h += '<div style="margin-top:8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.06)"><b>💾 Save / 📂 Load</b><div style="font-size:11px;opacity:.7">Everything placed, its tags and the land, as a file you keep. (Your uploaded models stay on this device: load the file here, or upload them again on another.)</div>' +
+      '<button data-a="wexport" style="' + BTN + '">💾 Save world to a file</button><label style="' + BTN + 'display:inline-block">📂 Load world from a file<input type="file" id="ws-wimport" accept=".json,application/json" style="display:none"></label></div>';
     // what's been built, nearest first
     var p = st.player, list = items.slice().sort(function (a, b) { return Math.hypot(a.x - p.x, a.z - p.z) - Math.hypot(b.x - p.x, b.z - p.z); });
     h += '<div style="margin-top:8px;font-weight:600">Built (' + items.length + ')</div>' + (list.length ? list.slice(0, 30).map(function (it) {
@@ -375,6 +401,17 @@ LVS.WorldStudio = (function () {
     if (a === "up" || a === "down") { change(function (it) { it.y = (it.y || 0) + (a === "up" ? 0.25 : -0.25) * (step >= 1 ? step : 1); it.gnd = false; }); return; }
     if (a === "ground") { change(function (it) { it.y = null; }); return; }
     if (a === "here") { change(function (it) { var p = st.player; it.x = p.x + Math.sin(p.yaw || 0) * 6; it.z = p.z + Math.cos(p.yaw || 0) * 6; it.y = null; }); return; }
+    if (t.dataset.refl) { LVS.Reflect.setMode(t.dataset.refl); toast("✨ Reflective glass: " + t.dataset.refl); render(); return; }
+    if (a === "solid") { change(function (it) { it.solid = it.solid === false ? true : false; }); toast(sel.solid === false ? "You can walk through it now" : "It's solid"); return; }
+    if (a === "refl") { change(function (it) { it.reflect = !it.reflect; }); if (sel.reflect && LVS.Reflect.mode() === "off") { LVS.Reflect.setMode("soft"); toast("🪞 Reflective — reflections turned on (Soft)"); } return; }
+    if (a === "same" && sel) { var n = 0; items.forEach(function (it) { if (it.lib === sel.lib && it !== sel) { it.solid = sel.solid; it.reflect = sel.reflect; realize(it); n++; } }); save(); toast("Done for " + n + " more"); render(); return; }
+    if (a === "wexport") {
+      var data = { game: "leonida-vice-sunset", kind: "world", v: 1, saved: new Date().toISOString(), items: JSON.parse(localStorage.getItem(STORE) || "[]"), land: landOps(), files: myFiles() };
+      var url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })), aa = document.createElement("a");
+      aa.href = url; aa.download = "vice-world-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(aa); aa.click(); aa.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      toast("World saved: " + items.length + " things, " + landOps().length + " land changes"); return;
+    }
     if (a === "fl+" || a === "fl-") { change(function (it) { var L = libItem(it.lib); it.floors = Math.max(1, Math.min(40, (it.floors || L.floors || 4) + (a === "fl+" ? 1 : -1))); }); return; }
     if (a === "tag" && sel) {
       sel.name = panel.querySelector("#ws-name").value.trim(); sel.role = panel.querySelector("#ws-role").value; sel.desc = panel.querySelector("#ws-desc").value.trim();
@@ -389,11 +426,30 @@ LVS.WorldStudio = (function () {
       upload(f, meta).then(function (id) { tab = meta.cat; toast("Added to your library — tap it to place it"); render(); }).catch(function (e) { toast("Could not save the file: " + (e && e.message ? e.message : e)); });
     }
   }
+  function importWorld(file) {
+    var fr = new FileReader();
+    fr.onload = function () {
+      var d; try { d = JSON.parse(fr.result); } catch (e) { toast("That isn't a world file"); return; }
+      if (!d || d.kind !== "world" || !Array.isArray(d.items)) { toast("That isn't a world file"); return; }
+      if (!confirm("Load this world (" + d.items.length + " things, " + (d.land || []).length + " land changes)? What you built here is replaced.")) return;
+      var have = {}; myFiles().forEach(function (f) { have[f.id] = 1; });
+      var missing = d.items.filter(function (it) { return !libItem(it.lib) && !have[it.lib]; }).length;
+      localStorage.setItem(STORE, JSON.stringify(d.items));
+      var landChanged = JSON.stringify(d.land || []) !== JSON.stringify(landOps());
+      saveLand(d.land || []);
+      if (Array.isArray(d.files)) { var mf = myFiles(); d.files.forEach(function (f) { if (!have[f.id]) mf.push(Object.assign({ missing: true }, f)); }); }
+      if (landChanged) { toast("Loading the world…"); setTimeout(function () { location.reload(); }, 600); return; }
+      items.forEach(unrealize); sel = null; loaded = false; load(); render();
+      toast("World loaded" + (missing ? " — " + missing + " things use models uploaded on another device" : ""));
+    };
+    fr.readAsText(file);
+  }
   function toggle(on) {
     open = on === undefined ? !open : !!on;
     if (open && !panel) {
       panel = document.createElement("div"); panel.id = "world-studio"; panel.style.cssText = CSS;
       panel.addEventListener("click", onClick);
+      panel.addEventListener("change", function (e) { if (e.target && e.target.id === "ws-wimport" && e.target.files[0]) importWorld(e.target.files[0]); });
       ["pointerdown", "touchstart", "keydown", "wheel"].forEach(function (ev) { panel.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
       document.body.appendChild(panel);
     }
@@ -418,5 +474,26 @@ LVS.WorldStudio = (function () {
   }
   var ring = null;
   function init(state) { st = state; }
-  return { init: init, update: update, toggle: toggle, isOpen: function () { return open; }, describe: describe, at: at, items: function () { return items; }, ROLES: ROLES, CATS: CATS, landReplay: landReplay, _brush: brush, _shape: shapeLand, _place: place, _sel: function () { return sel; } };
+  /* 🛠 Edit (js/11b-editor.js) moves, turns and resizes what you built too */
+  function itemById(id) { return items.filter(function (it) { return it.id === id; })[0] || null; }
+  function fromEditor(id, e) {
+    var it = itemById(id); if (!it) return null;
+    if (e.del) { unrealize(it); items = items.filter(function (q) { return q !== it; }); if (sel === it) sel = null; save(); return null; }
+    if (e.x !== undefined) it.x = e.x; if (e.z !== undefined) it.z = e.z; if (e.yaw !== undefined) it.yaw = e.yaw;
+    if (e.y !== undefined && e.y !== null) { it.y = e.y; it.gnd = false; } else if (e.x !== undefined) it.y = null;
+    if (e.scaleBy) it.scale = Math.max(0.1, Math.min(12, (it.scale || 1) * e.scaleBy));
+    if (e.solid !== undefined) it.solid = e.solid;
+    realize(it); save(); render();
+    return it._g;
+  }
+  // put a library thing exactly here (🔁 Replace in 🛠 Edit)
+  function placeAt(libId, x, z, yaw, scale) {
+    var L = libItem(libId); if (!L) return null;
+    var it = { id: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1e4), lib: libId, x: x, z: z, y: null, yaw: yaw || 0, scale: scale || 1, seed: Math.floor(Math.random() * 1000), name: "", role: L.role || "", desc: "" };
+    items.push(it); realize(it); save(); render();
+    return it;
+  }
+  function library() { return LIB.map(function (L) { return { id: L.id, name: L.name, cat: L.cat }; }).concat(myFiles().map(function (f) { return { id: f.id, name: "⬆ " + f.name, cat: f.cat }; })).filter(function (L) { return L.cat !== "land"; }); }
+
+  return { fromEditor: fromEditor, placeAt: placeAt, library: library, item: itemById, init: init, update: update, toggle: toggle, isOpen: function () { return open; }, describe: describe, at: at, items: function () { return items; }, ROLES: ROLES, CATS: CATS, landReplay: landReplay, _brush: brush, _shape: shapeLand, _place: place, _sel: function () { return sel; } };
 })();

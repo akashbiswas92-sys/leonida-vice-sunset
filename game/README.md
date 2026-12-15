@@ -404,6 +404,12 @@ a slow turntable.
   drawn in the body shader from her face landmarks (`LVS.Face`), so it needs
   a face the game can read.
 - **💾 Save look** keeps it per character (`localStorage` `lvs-look-<id>`).
+- **💾 Save as…** keeps the look under its own name as a new outfit (it shows
+  up in every wardrobe list and she wears it); the outfit you started from
+  stays as it was. **📂 Load a look or edit an outfit…** opens one of your
+  saved looks, or any existing outfit with each of its pieces as an item you
+  can fit, recolour and resize, then 💾 Save as. 🗑 deletes a saved look
+  (`lvs-looks-lib`).
   It becomes her outfit **✨ Studio look** in 👗 Outfit, and her nails and
   makeup stay on whatever she wears. In the city, any part the look leaves
   bare (no top, or no bottom) is covered by the outfit she wore before, and
@@ -610,10 +616,42 @@ jeep) visible inside.
   taxi, road, footpath…) and a description. The residents' AI minds are told
   about every tagged thing, and the map and "where am I" use its name.
 - Placements are saved in `lvs-world-v1`.
+- **💾 Save world to a file / 📂 Load world from a file:** everything placed,
+  its tags and settings and the land shaping, as a `.json` file to keep or
+  move to another device. Models you uploaded stay on the device they were
+  uploaded on; on another device, upload them again.
+- **Each thing's own settings** (when selected): **🧱 Solid / 👻 Walk-through**
+  (its collision), **🪞 Reflective**, and **↔ Same for all N like it** to give
+  every placed copy (one small tree → all of that tree) the same.
+- **✨ Reflective glass: Off / Soft / Sharp** (`js/03l-reflect.js`): a cube camera
+  near you photographs the street every few frames and every glass surface
+  shows it: the city's windows and shopfronts, the window panes, glass
+  towers, and anything set 🪞 Reflective. Off costs nothing; Sharp costs most
+  (saved, `lvs-reflect`).
+- **🪞 Wall mirror** and **🪞 Tall mirror (stand)** (🪑 Prop): true planar
+  mirrors that show you and the street, drawn only while near and facing you.
 
 Placed vehicles are parked scenery (they don't drive), and the generated
 towns, villages and forests can't be removed one by one — build on the
 empty plots or reshape the land instead.
+
+## 🛠 Edit (`js/11b-editor.js`)
+
+🛠 Edit (side buttons), then tap anything:
+
+| What you tap | Move | Turn | Size | Colour | Delete | 🔁 Replace | 🧱 Solid |
+|---|---|---|---|---|---|---|---|
+| The city's furniture and street props (sofas, tables, beds, stalls, benches…), one at a time | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ (↔ or every one of its kind) |
+| What you built in 🏗 World Studio | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| Other scene models | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
+| You and the residents | | ✓ (where they face) | ✓ | ✓ | | 👥 Cast → 🔁 Swap | |
+| Cars | | | ✓ | ✓ | | | |
+
+Drag to move (on the ground), or pick ↻ Rotate / ⤢ Scale and drag. 🔁 Replace
+puts anything from the World Studio library (your uploads too) in its place,
+facing the same way. Edits are kept (`lvs-edits-v1`); ⟲ Reset forgets one.
+The city's buildings themselves are merged into blocks for speed and can't be
+moved one by one.
 
 ## 🤝 Action Studio (`js/06n-actionstudio.js`)
 
