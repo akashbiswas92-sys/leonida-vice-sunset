@@ -30,3 +30,4 @@ node_modules/
 
 # the population base bodies (MakeHuman CC0)
 !game/assets/people/base/*.glb
+dist/

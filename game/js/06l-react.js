@@ -30,7 +30,7 @@ LVS.React = (function () {
       kid: ["Hee hee! No clothes!", "Look! That person has no clothes on!", "Eww! Mummy, look!"],
       police: ["Hey! Stop right there! You can't walk around like that!", "Oi! Public indecency! You're coming with me!"],
       ped: ["😳 No clothes?!", "🙈 Not looking!", "😂 Lost a bet?", "😱 Hai Ram!", "📱 Calling the police…"],
-      memo: "Saw someone walking around naked", news: "{you} was walking around in the street with no clothes on", flee: 0.3, police: 0.12, cop: true
+      memo: "Saw someone walking around naked", news: "{you} was walking around in the street with no clothes on", flee: 0.3, callP: 0.12, cop: true
     },
     undies: {
       adult: ["Arre, forgot your pants?", "Going to the beach dressed like that?", "Bhai, put some proper clothes on!", "Is this a new fashion or what?"],
@@ -39,7 +39,7 @@ LVS.React = (function () {
       kid: ["Hee hee, underwear!", "Look, that person is in their underwear!"],
       police: ["You there! Go and get dressed, now!"],
       ped: ["😳 Underwear?!", "🙈 Oh my…", "😂 Nice outfit!"],
-      memo: "Saw someone walking around in their underwear", news: "{you} was walking around in the street in only underwear", flee: 0.12, police: 0, cop: false
+      memo: "Saw someone walking around in their underwear", news: "{you} was walking around in the street in only underwear", flee: 0.12, callP: 0, cop: false
     },
     down: {
       adult: ["Arre, are you okay?!", "Someone call an ambulance!", "Are they breathing? Hello? Hello!", "Don't move them, wait for help!"],
@@ -48,7 +48,7 @@ LVS.React = (function () {
       kid: ["That person fell down!", "Are they sleeping?"],
       police: ["Stay down. You're not going anywhere."],
       ped: ["😟 Are they okay?", "🚑 Someone call an ambulance!", "😨 What happened?"],
-      memo: "Saw someone knocked out in the street", news: "{you} was lying knocked out in the street", flee: 0, police: 0, cop: false
+      memo: "Saw someone knocked out in the street", news: "{you} was lying knocked out in the street", flee: 0, callP: 0, cop: false
     },
     chase: {
       adult: ["Police! Run!", "Arre, what did they do?", "Chor! Chor!", "Stop them, stop them!"],
@@ -57,7 +57,7 @@ LVS.React = (function () {
       kid: ["Police! Police!", "Wow, a chase!"],
       police: ["Stop! Police!"],
       ped: ["🚔 The police are after them!", "😨 Keep away from them!", "👀 What did they do?"],
-      memo: "Saw the police chasing someone", news: "the police were chasing {you} through the street", flee: 0.25, police: 0, cop: false
+      memo: "Saw the police chasing someone", news: "the police were chasing {you} through the street", flee: 0.25, callP: 0, cop: false
     },
     speed: {
       adult: ["Arre, slow down!", "Pagal hai kya?! You'll kill someone!", "Oye! This isn't a race track!"],
@@ -66,7 +66,7 @@ LVS.React = (function () {
       kid: ["Vroom vroom! So fast!"],
       police: ["Hey! Slow down!"],
       ped: ["😱 Slow down!", "🚗💨 Maniac!"],
-      memo: "A car nearly ran me over", news: "the {car} came tearing past far too fast", flee: 0.4, police: 0, cop: false
+      memo: "A car nearly ran me over", news: "the {car} came tearing past far too fast", flee: 0.4, callP: 0, cop: false
     }
   };
   function pick(a) { return a[Math.floor(Math.random() * a.length) % a.length]; }
@@ -113,12 +113,12 @@ LVS.React = (function () {
     if (R.role === "elder") return { text: pick(L.elder) };
     var b = bravery(R), r = rngF(R.seed * 3.7 + Math.floor(now() / 30));
     if (b > 0.9 && r < 0.35) return { text: pick(L.laugh) };
-    return { text: pick(L.adult), flee: b < 0.45 && Math.random() < L.flee * 2, call: Math.random() < L.police };
+    return { text: pick(L.adult), flee: b < 0.45 && Math.random() < L.flee * 2, call: Math.random() < L.callP };
   }
   function act(R, what, key) {
     var L = LINES[key];
     if (what.police && L.cop) { st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0; }
-    if (what.call && L.police) {
+    if (what.call && L.callP) {
       st.wanted = Math.max(st.wanted || 0, 1); st.wantedTimer = 0;
       if (window.showToast) window.showToast("📞 " + R.first + " called the police on you!", 2200);
     }

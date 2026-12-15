@@ -1,0 +1,22 @@
+{
+  "name": "leonida-vice-sunset",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "test": "node tests/weights.test.cjs",
+    "lint": "eslint js src",
+    "smoke": "node tests/smoke.test.cjs"
+  },
+  "dependencies": {
+    "three": "0.128.0"
+  },
+  "devDependencies": {
+    "eslint": "^10.17.0",
+    "globals": "^17.15.0",
+    "vite": "^8.4.4"
+  }
+}

@@ -1,0 +1,66 @@
+/* The game's entry point (built by Vite: npm run dev / npm run build).
+   Each file in js/ is an ES module that registers itself on window.LVS;
+   they load in this order, as the script tags in index.html used to. */
+import "./three-global.js";
+import "../js/00-boot.js";
+import "../js/01-state.js";
+import "../js/02-audio.js";
+import "../js/03-physics.js";
+import "../js/03-world.js";
+import "../js/03c-worldassets.js";
+import "../js/03b-city.js";
+import "../js/03d-islands.js";
+import "../js/03e-temple.js";
+import "../js/03f-water.js";
+import "../js/03g-islandlife.js";
+import "../js/03h-settlements.js";
+import "../js/03j-collide.js";
+import "../js/03k-doors.js";
+import "../js/03l-reflect.js";
+import "../js/03m-storeys.js";
+import "../js/04-vehicles.js";
+import "../js/04b-autos.js";
+import "../js/04c-glbvehicles.js";
+import "../js/05-character.js";
+import "../js/05b-wardrobe.js";
+import "../js/05d-glbcloth.js";
+import "../js/05c-outfitphoto.js";
+import "../js/06-pedestrians.js";
+import "../js/06b-minds.js";
+import "../js/06c-cast.js";
+import "../js/06d-population.js";
+import "../js/06e-talk.js";
+import "../js/06f-fight.js";
+import "../js/06g-face.js";
+import "../js/06h-facestudio.js";
+import "../js/06i-actions.js";
+import "../js/06j-fightpad.js";
+import "../js/06k-brain.js";
+import "../js/06l-react.js";
+import "../js/06m-gestures.js";
+import "../js/06n-actionstudio.js";
+import "../js/06o-relations.js";
+import "../js/06p-society.js";
+import "../js/05e-fashionstudio.js";
+import "../js/05f-softbody.js";
+import "../js/05g-hairstudio.js";
+import "../js/07-autorigger.js";
+import "../js/08-animator.js";
+import "../js/08c-nativeanim.js";
+import "../js/08b-studionav.js";
+import "../js/09-rigstudio.js";
+import "../js/10-mocapstudio.js";
+import "../js/10b-keystudio.js";
+import "../js/11-controls.js";
+import "../js/11c-worldmap.js";
+import "../js/11d-worldstudio.js";
+import "../js/11b-editor.js";
+import "../js/12-main.js";
+
+// loaders the boot code used to fetch from a CDN are part of the bundle now
+LVS.ensureGLTFLoader = function () { return Promise.resolve(); };
+LVS.ensureSkeletonUtils = function () { return Promise.resolve(); };
+LVS.ensureFBXLoader = function () {
+  if (THREE.FBXLoader) return Promise.resolve();
+  return import("three/examples/jsm/loaders/FBXLoader.js").then(function (m) { THREE.FBXLoader = m.FBXLoader; });
+};

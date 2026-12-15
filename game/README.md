@@ -1,23 +1,37 @@
 # Leonida: Vice Sunset — Mobile Realism Edition (Modular)
 
-A GTA-style open-world mini game built on Three.js r128, refactored from a single
+A GTA-style open-world mini game built on Three.js (r128 for now; see Running it), refactored from a single
 3,336-line HTML file into a modular project, with bugs fixed and a graphics
 realism pass.
 
 ## Running it
 
-Serve the folder over HTTP (needed for the separate JS files and the CDN loaders):
+The game is built with [Vite](https://vite.dev). You need Node.js 20 or newer.
 
 ```powershell
-python -m http.server 8123
+cd game
+npm install          # once
+npm run dev          # play while you edit: http://localhost:8123/ (reloads on save)
+npm run build        # the finished game in dist/
+npm run preview      # play the built game: http://localhost:4173/
 ```
 
-Then open <http://localhost:8123/>. Opening `index.html` directly from disk also
-works in most browsers because all modules are classic scripts, but a local
-server is the reliable path.
+- `src/main.js` is the entry point. It loads three.js (bundled from npm, no CDN at start-up),
+  then every module in `js/` in order. Each module registers itself on `window.LVS`.
+- Models, textures and `sw.js` are copied into `dist/` as they are (`vite.config.js`).
+- MediaPipe (MoCap), the AI (Gemini) and the sample soldier model still come from the internet.
+- The built game needs a web server; it doesn't open from `file://`.
 
-Three.js r128, GLTFLoader and MediaPipe Pose are loaded from CDNs at runtime
-(with multi-mirror fallback), so the game needs internet access on first load.
+### Checks (run automatically on every push)
+
+```powershell
+npm run lint         # undeclared names, duplicate keys, unreachable code
+npm test             # the auto-rigger's weight regression test
+npm run smoke        # plays the built game headless: needs `npm run preview` running and Playwright
+```
+
+GitHub Actions (`.github/workflows/pages.yml`) runs all three on every push and pull request.
+The game goes live on GitHub Pages only when they pass.
 
 ## Controls
 
@@ -151,7 +165,7 @@ arrives.
     the empty-weight fallback binds to the globally nearest bone. The
     auto-detector also stops inventing T-pose elbows/wrists when a model has
     no side geometry, placing them along the body instead.
-    Regression-tested in `tests/weights.test.js` (`node tests/weights.test.js`).
+    Regression-tested in `tests/weights.test.cjs` (`npm test`).
 
 ## Graphics realism pass
 

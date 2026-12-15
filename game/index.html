@@ -256,61 +256,8 @@
     </div>
   </div>
 
-  <!-- Game modules (classic scripts so the game also runs from file://) -->
-  <script src="js/00-boot.js"></script>
-  <script src="js/01-state.js"></script>
-  <script src="js/02-audio.js"></script>
-  <script src="js/03-physics.js"></script>
-  <script src="js/03-world.js"></script>
-  <script src="js/03c-worldassets.js"></script>
-  <script src="js/03b-city.js"></script>
-  <script src="js/03d-islands.js"></script>
-  <script src="js/03e-temple.js"></script>
-  <script src="js/03f-water.js"></script>
-  <script src="js/03g-islandlife.js"></script>
-  <script src="js/03h-settlements.js"></script>
-  <script src="js/03j-collide.js"></script>
-  <script src="js/03k-doors.js"></script>
-  <script src="js/03l-reflect.js"></script>
-  <script src="js/03m-storeys.js"></script>
-  <script src="js/04-vehicles.js"></script>
-  <script src="js/04b-autos.js"></script>
-  <script src="js/04c-glbvehicles.js"></script>
-  <script src="js/05-character.js"></script>
-  <script src="js/05b-wardrobe.js"></script>
-  <script src="js/05d-glbcloth.js"></script>
-  <script src="js/05c-outfitphoto.js"></script>
-  <script src="js/06-pedestrians.js"></script>
-  <script src="js/06b-minds.js"></script>
-  <script src="js/06c-cast.js"></script>
-  <script src="js/06d-population.js"></script>
-  <script src="js/06e-talk.js"></script>
-  <script src="js/06f-fight.js"></script>
-  <script src="js/06g-face.js"></script>
-  <script src="js/06h-facestudio.js"></script>
-  <script src="js/06i-actions.js"></script>
-  <script src="js/06j-fightpad.js"></script>
-  <script src="js/06k-brain.js"></script>
-  <script src="js/06l-react.js"></script>
-  <script src="js/06m-gestures.js"></script>
-  <script src="js/06n-actionstudio.js"></script>
-  <script src="js/06o-relations.js"></script>
-  <script src="js/06p-society.js"></script>
-  <script src="js/05e-fashionstudio.js"></script>
-  <script src="js/05f-softbody.js"></script>
-  <script src="js/05g-hairstudio.js"></script>
-  <script src="js/07-autorigger.js"></script>
-  <script src="js/08-animator.js"></script>
-  <script src="js/08c-nativeanim.js"></script>
-  <script src="js/08b-studionav.js"></script>
-  <script src="js/09-rigstudio.js"></script>
-  <script src="js/10-mocapstudio.js"></script>
-  <script src="js/10b-keystudio.js"></script>
-  <script src="js/11-controls.js"></script>
-  <script src="js/11c-worldmap.js"></script>
-  <script src="js/11d-worldstudio.js"></script>
-  <script src="js/11b-editor.js"></script>
-  <script src="js/12-main.js"></script>
+  <!-- The game: src/main.js loads three.js and every module in js/ (built by Vite) -->
+  <script type="module" src="./src/main.js"></script>
   <script>
     // cache models/textures on the device so the next visit loads instantly
     if ("serviceWorker" in navigator && /^https?:$/.test(location.protocol)) {
