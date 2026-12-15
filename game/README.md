@@ -605,6 +605,13 @@ Make a move do things. 🎛 Studios → 🤝 Action Studio, or right inside 🎬
     (lifted), any built-in move, or one of your own actions.
   - 💥 **Hit**: damage and knock-back (it counts as a fight).
   - 💬 **Say something**: a line you say, or (on a person) that they say.
+- **Ready-made: "Rear neck grab"** (in your actions list, yours to change):
+  you take a grown-up by the neck from behind and lift them 28 cm; they kick
+  and wave their arms helplessly (🎭 "flail"). "Keep hold at the end" keeps
+  the pose and lets you walk carrying them; do the action again (or ✋) to
+  let go. Grab events can be **from behind** and **lift off the ground**.
+- **On the fight pad**: ⚙ on the A/B/X/Y pad lists **🤝 Your actions**: any
+  button (or a combo's finish) can run one.
 - **Starts**: from the 🎬 Actions menu, with **a button on screen** (left
   edge, one per action), or **by itself** when you come within reach of an
   object or a grown-up (not again on the same one for 8 s).

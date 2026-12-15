@@ -62,7 +62,7 @@ LVS.FightPad = (function () {
   function mapFor(k, clips) {
     var m = stored(k) || guess(clips), names = (clips || []).map(function (c) { return c.name; }), out = {};
     // a clip that isn't on this body (a swap, a reload of another model) falls back
-    SLOTS.forEach(function (s) { var a = m[s] === undefined ? DEFAULT[s] : m[s]; out[s] = /^clip:/.test(a) && names.indexOf(a.slice(5)) < 0 ? DEFAULT[s] : a; });
+    SLOTS.forEach(function (s) { var a = m[s] === undefined ? DEFAULT[s] : m[s]; out[s] = /^clip:/.test(a) && names.indexOf(a.slice(5)) < 0 || /^act:/.test(a) && !actOf(a) ? DEFAULT[s] : a; });
     out.combos = (m.combos || DEFAULT_COMBOS).filter(function (c) { return c && c.seq && c.seq.length >= 2 && c.act && !(/^clip:/.test(c.act) && names.indexOf(c.act.slice(5)) < 0); })
       .map(function (c) { return { seq: c.seq.filter(function (x) { return SLOTS.indexOf(x) >= 0; }).slice(0, 4), act: c.act }; })
       .filter(function (c) { return c.seq.length >= 2; });
@@ -71,13 +71,19 @@ LVS.FightPad = (function () {
   function current() { return mapFor(keyOf(), playerClips()); }
   function label(a) {
     if (/^clip:/.test(a)) return pretty(a.slice(5)).toUpperCase().slice(0, 9);
+    if (/^act:/.test(a)) { var q = actOf(a); return q ? q.name.toUpperCase().slice(0, 9) : "—"; }
     return SHORT[a] !== undefined ? SHORT[a] : a;
   }
   function actName(a) {
     if (/^clip:/.test(a)) return pretty(a.slice(5));
+    if (/^act:/.test(a)) { var q = actOf(a); return q ? q.name : "an action"; }
     for (var i = 0; i < GAME.length; i++) if (GAME[i][0] === a) return GAME[i][1].replace(/^\S+\s(?=[A-Z])/, "");
     return a;
   }
+  // 🤝 your own actions (js/06n-actionstudio.js) on a button: "act:<id>"
+  function acts() { return LVS.ActionStudio ? LVS.ActionStudio.list().filter(function (a) { return a.clip && a.clip.frames; }) : []; }
+  function actOf(v) { if (!/^act:/.test(v) || !LVS.ActionStudio) return null; return LVS.ActionStudio.get(v.slice(4)); }
+  function actGroup(sel) { var L = acts(); return L.length ? '<optgroup label="🤝 Your actions">' + L.map(function (a) { var v = "act:" + a.id; return '<option value="' + esc(v) + '"' + (sel === v ? " selected" : "") + '>' + esc(a.name) + '</option>'; }).join("") + '</optgroup>' : ''; }
   function isBlock(a) { return a === "block" || (/^clip:/.test(a) && /block|guard|defen/i.test(a)); }
 
   /* ---------- pressing ---------- */
@@ -95,12 +101,14 @@ LVS.FightPad = (function () {
       for (var i = 0; i < c.seq.length; i++) if (presses[presses.length - c.seq.length + i].s !== c.seq[i]) return false;
       return true;
     })[0];
+    if (hit && /^act:/.test(hit.act)) { presses = []; LVS.ActionStudio.start(hit.act.slice(4)); return; }
     if (hit && !isBlock(hit.act) && LVS.Fight && LVS.Fight.act) {
       presses = [];
       LVS.Fight.act(hit.act, { power: POWER, label: "Combo " + hit.seq.join(" ") + ": " + actName(hit.act) });
       return;
     }
     if (!a) return;
+    if (/^act:/.test(a)) { if (LVS.ActionStudio) LVS.ActionStudio.start(a.slice(4)); return; }
     if (isBlock(a)) { st.blocking = true; st.blockClip = /^clip:/.test(a) ? a.slice(5) : null; st.blockT0 = st.elapsed; return; }
     if (LVS.Fight && LVS.Fight.act) LVS.Fight.act(a);
   }
@@ -153,7 +161,7 @@ LVS.FightPad = (function () {
   // the four selectors (also used by the Cast's load window)
   function table(clips, map, noHead) {
     var h = (noHead ? '' : '<div style="margin:8px 0 2px;font-weight:700">🎮 Fight buttons</div>') +
-      '<div style="opacity:.7;font-size:11px;margin:4px 0">What A, B, X and Y do: the game\'s own moves or this character\'s animations.</div>';
+      '<div style="opacity:.7;font-size:11px;margin:4px 0">What A, B, X and Y do: the game\'s own moves, this character\'s animations, or 🤝 your own actions (a hold: press again to let go).</div>';
     ["Y", "X", "B", "A"].forEach(function (s) {
       h += '<label style="display:flex;align-items:center;gap:6px;margin:3px 0"><b style="width:22px;height:22px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;background:#1c1830;border:1px solid ' + COLOR[s] + ';color:' + COLOR[s] + '">' + s + '</b>' +
         '<select data-pad-slot="' + s + '" style="flex:1;min-width:0;padding:5px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:12px system-ui">' +
@@ -161,14 +169,14 @@ LVS.FightPad = (function () {
         (clips.length ? '<optgroup label="Its own animations">' + clips.map(function (c) {
           var v = "clip:" + c.name;
           return '<option value="' + esc(v) + '"' + (map[s] === v ? " selected" : "") + '>' + esc(pretty(c.name)) + ' (' + c.duration.toFixed(1) + 's)</option>';
-        }).join("") + '</optgroup>' : '') +
+        }).join("") + '</optgroup>' : '') + actGroup(map[s]) +
         '</select></label>';
     });
     return h;
   }
   function actOptions(clips, sel, noBlock) {
     return '<optgroup label="The game\'s moves">' + GAME.filter(function (g) { return g[0] && !(noBlock && g[0] === "block"); }).map(function (g) { return '<option value="' + g[0] + '"' + (sel === g[0] ? " selected" : "") + '>' + g[1] + '</option>'; }).join("") + '</optgroup>' +
-      (clips.length ? '<optgroup label="Its own animations">' + clips.map(function (c) { var v = "clip:" + c.name; return '<option value="' + esc(v) + '"' + (sel === v ? " selected" : "") + '>' + esc(pretty(c.name)) + '</option>'; }).join("") + '</optgroup>' : '');
+      (clips.length ? '<optgroup label="Its own animations">' + clips.map(function (c) { var v = "clip:" + c.name; return '<option value="' + esc(v) + '"' + (sel === v ? " selected" : "") + '>' + esc(pretty(c.name)) + '</option>'; }).join("") + '</optgroup>' : '') + actGroup(sel);
   }
   function comboTable(clips, map) {
     var sm = "padding:4px 2px;border-radius:7px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:12px system-ui";
