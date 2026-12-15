@@ -104,7 +104,7 @@ LVS.WorldStudio = (function () {
       var pr = P[it.seed % P.length], m = new THREE.Mesh(pr.geo, pr.mats); m.castShadow = true; m.receiveShadow = true;
       var dm = pr.mats[pr.mats.length - 1].userData.depth; if (dm) m.customDepthMaterial = dm;
       g.add(m); g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0; g.scale.setScalar(s);
-      if (L.proto !== "bush") it._cols.push(PH.addCircle(it.x, it.z, (L.proto === "rock" ? 0.9 : 0.35) * s));
+      if (L.proto !== "bush") it._cols.push(PH.addCircle(it.x, it.z, (L.proto === "rock" ? 0.9 : 0.35) * s, null, L.proto === "rock" ? 0.8 * s : 0));
     } else if (L.kind === "build") {
       var w = (it.w || L.w) * (L.b === "paving" ? s : 1), d = (it.d || L.d) * (L.b === "paving" ? s : 1);
       var cap = LVS.Settlements.makeBuilding(L.b, { x: it.x, z: it.z, y: y, w: w, d: d, floors: Math.max(1, Math.round((it.floors || L.floors || 4) * (L.b === "paving" ? 1 : s))), tiled: L.tiled, face: faceOf(it.yaw || 0), name: it.name, seed: it.seed });
@@ -128,7 +128,7 @@ LVS.WorldStudio = (function () {
         if (L.cat === "pavement") { it._cols.push(PH.addFloor(it.x - sx * k / 2, it.x + sx * k / 2, it.z - sz * k / 2, it.z + sz * k / 2, y + sy * k)); }
         else if (!walk && L.cat !== "environment") {
           var c = Math.abs(Math.cos(it.yaw || 0)), sn = Math.abs(Math.sin(it.yaw || 0)), hx = (sx * c + sz * sn) * k / 2 * 0.9, hz = (sx * sn + sz * c) * k / 2 * 0.9;
-          it._cols.push(PH.addRect(it.x - hx, it.x + hx, it.z - hz, it.z + hz));
+          it._cols.push(PH.addRect(it.x - hx, it.x + hx, it.z - hz, it.z + hz, null, sy * k < 1.1 ? sy * k : 0));   // low things can be jumped
         } else if (L.cat === "environment") it._cols.push(PH.addCircle(it.x, it.z, 0.4 * s));
         render();
       }).catch(function (e) { toast("Could not load " + (L.name || "the model") + ": " + (e && e.message ? e.message : e)); });

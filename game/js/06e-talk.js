@@ -220,6 +220,15 @@ LVS.Talk = (function () {
       ea.set(0, R.lookY * 0.3, 0, "YXZ"); qa.setFromEuler(ea); draw.bones[1].quaternion.multiply(qa);
       ea.set(R.lookP, R.lookY * 0.7, 0, "YXZ"); qa.setFromEuler(ea); draw.bones[2].quaternion.multiply(qa);
     }
+    // --- a resident living in another character's body (👥 Cast → Swap) has that body's own
+    // face: eyes, lids and lips measured on it (js/06g-face.js), not the base body's
+    if (R.bodyOf && draw === R.rig && LVS.Face && LVS.Face.ensure) {
+      if (R.faceParts) R.faceParts.g.visible = false;
+      if (d2 > 144 || !LVS.Face.ensure(draw)) return;
+      if (now() < (R.mouthUntil || 0) && R._spoke !== R.mouthUntil) { R._spoke = R.mouthUntil; LVS.Face.speak(draw, R.mouthUntil - now()); }
+      LVS.Face.updateNpc(draw, dt, R);
+      return;
+    }
     // --- face parts, only up close and never on the shower body
     if (d2 > 144 || draw !== R.rig) { if (R.faceParts) R.faceParts.g.visible = false; return; }
     if (!R.faceParts) { R.faceParts = buildFace(R, draw); if (!R.faceParts) return; faced.push(R); }
@@ -241,6 +250,11 @@ LVS.Talk = (function () {
     fp.mouth.scale.set(1, Math.max(0.01, fp.open) * 0.36 * fp.F.mouthW, 1);
   }
   function headH(R) {
+    if (R.bodyOf && R.rig && R.rig.bones && R.rig.bones[2] && R.root) {         // a borrowed body: where its head really is
+      if (!V2) V2 = new THREE.Vector3();
+      R.rig.bones[2].getWorldPosition(V2); var hh = V2.y - R.root.position.y;
+      if (hh > 0.5 && hh < 2.4) return R.seatH ? R.seatH + hh * 0.4 : hh + 0.1;
+    }
     var h = (R.root ? R.root.scale.y : 0.9) * 1.75;
     return R.seatH ? R.seatH + h * 0.4 : h * 0.92;
   }

@@ -108,7 +108,7 @@ LVS.ActionStudio = (function () {
   function defineReactions() {
     var G = LVS.Gestures; if (!G || !G.define) return;
     Object.keys(REACT).forEach(function (k) { G.define("r_" + k, REACT[k][0], REACT[k][1]); });
-    all().forEach(function (a) { if (a.clip && a.clip.frames) G.define("act_" + a.id, a.clip.frames, a.clip.duration, true); });
+    all().forEach(function (a) { if (a.clip && a.clip.frames && !a.clip.native) G.define("act_" + a.id, a.clip.frames, a.clip.duration, true); });
     hudDirty = true;
   }
 
@@ -199,16 +199,18 @@ LVS.ActionStudio = (function () {
     if (preview) return { clips: { pose: preview.clip }, t: preview.t };
     if (!run && grip && grip.hold) {                             // keep hold of them: the last pose, walking legs if you move
       var a0 = get(grip.act); if (!a0 || !a0.clip) return null;
+      if (a0.clip.native) return { native: a0.clip.native, t: a0.clip.duration * 0.999, held: true };     // the model's own clip: held on its last frame
       var last = Object.assign({}, a0.clip.frames[a0.clip.frames.length - 1]);
       if (moving) {
         var w = st.elapsed * 6.4, sw = Math.sin(w), cw = Math.cos(w);
         last.thLX = sw * 0.38; last.shLX = Math.max(0, -cw * 0.42); last.thRX = -sw * 0.38; last.shRX = Math.max(0, cw * 0.42); last.hipsY = Math.abs(sw) * 0.02;
       }
-      return { clips: { pose: { frames: [last, last], duration: 1, loop: true } }, t: 0 };
+      return { clips: { pose: { frames: [last, last], duration: 1, loop: true } }, t: 0, held: true };
     }
     if (!run) return null;
-    if (moving && !(grip && grip.hold && grip.act === run.a.id)) { stop(); return null; }
+    // walking doesn't end it: the action plays on the arms and body, the legs walk (js/12-main.js)
     var t = (st.elapsed - run.t0) * (run.a.speed || 1);
+    if (run.a.clip.native) return { native: run.a.clip.native, t: Math.min(t, run.a.clip.duration * 0.999) };
     return { clips: { pose: run.a.clip }, t: t };
   }
   function fire(a, ev) {
@@ -401,13 +403,16 @@ LVS.ActionStudio = (function () {
       var mc = st.mocapClips || {}, caps = Object.keys(mc).filter(function (k) { return mc[k] && mc[k].frames; });
       h += '<div style="margin-top:8px"><b>＋ New action from</b><div>' + (caps.length ? caps.map(function (k) { return '<button data-newcap="' + k + '" style="' + BTN + '">🎬 MoCap: ' + k + "</button>"; }).join("") : '<span style="opacity:.6;font-size:12px">No MoCap capture yet (🎬 MoCap → 🤝 Action slot). </span>') + "</div>" +
         '<div style="margin-top:4px">' + sel("newmove", "", [["", "…or a built-in move"]].concat((LVS.Gestures && LVS.Gestures.names ? LVS.Gestures.names() : []).filter(function (n) { return !/^(r_|act_)/.test(n) && n !== "kiss"; }).map(function (n) { return [n, n.replace(/_/g, " ")]; }))) + "</div></div>";
+      var mcl = modelClips();
+      h += '<div style="margin-top:6px"><b>🎞 This model\'s own animations</b> <span style="opacity:.6;font-size:11px">' + mcl.length + " with it</span>" + (mcl.length ? '<div>' + sel("newnative", "", [["", "…make one into an action"]].concat(mcl.map(function (c) { return [c.name, prettyClip(c.name) + " (" + (c.duration || 0).toFixed(1) + "s)"]; }))) +
+        '<button data-a="addnative" style="' + BTN + '">➕ Add them all</button></div>' : '<div style="opacity:.6;font-size:12px">Play a character loaded with its own animations (👥 Cast) to use them here.</div>') + "</div>";
       h += '<div style="margin-top:8px"><b>📦 Objects</b> <span style="opacity:.6;font-size:11px">put one in front of you</span><div>' + Object.keys(OBJ).map(function (k) { return '<button data-spawn="' + k + '" style="' + BTN + '">' + OBJ[k].label + "</button>"; }).join("") +
         '<button data-a="clearobj" style="' + BTN + '">🧹 Clear nearby</button></div></div>';
       if (held.length || grip) h += '<div style="margin-top:8px">' + held.map(function (q) { return "Holding: " + OBJ[q.o.kind].label + " (" + (q.hand === "R" ? "right" : "left") + " hand) "; }).join("<br>") + (grip ? "<br>Holding " + esc(grip.R.name) + " by the " + PARTS[grip.part].label.toLowerCase() : "") + ' <button data-a="letgo" style="' + BTN + '">✋ Let go / drop</button></div>';
     } else if (cur && !cur.clip) {
       h += '<input data-f="name" value="' + esc(cur.name) + '" style="width:100%;padding:6px;border-radius:8px;border:0;margin-bottom:6px">' +
         '<div style="font-size:12px;opacity:.85">This action has no animation yet. Capture one in 🎬 MoCap (pick “' + esc(cur.name) + '” there, then 🎬 Capture Motion), or use a built-in move:</div>' +
-        '<div style="margin-top:4px">' + sel("usemove", "", [["", "— a built-in move —"]].concat(builtins())) + "</div>";
+        '<div style="margin-top:4px">' + sel("usemove", "", [["", "— a built-in move —"]].concat(builtins(), modelClips().map(function (c) { return ["native:" + c.name, "🎞 " + prettyClip(c.name)]; }))) + "</div>";
     } else if (cur) {
       var a = cur, D = a.clip.duration;
       h += '<input data-f="name" value="' + esc(a.name) + '" style="width:100%;padding:6px;border-radius:8px;border:0;margin-bottom:4px">' +
@@ -455,6 +460,7 @@ LVS.ActionStudio = (function () {
     if (d.newcap) { newAction(st.mocapClips[d.newcap], "Captured " + d.newcap); return; }
     if (d.spawn) { spawn(d.spawn); toast(OBJ[d.spawn].label + " put down in front of you"); return; }
     if (a === "clearobj") { var p = st.player; objs = objs.filter(function (o) { if (o.held || Math.hypot(o.mesh.position.x - p.x, o.mesh.position.z - p.z) > 8) return true; st.scene.remove(o.mesh); return false; }); saveObjs(); return; }
+    if (a === "addnative") { var nn = addModelClips(); toast(nn ? "Added " + nn + " of this model's animations" : "They're all here already"); render(); if (onChange) onChange(); return; }
     if (a === "letgo") { letGoAll(); render(); return; }
     if (!cur) return;
     if (d.target) { cur.target = d.target; commit(); render(); return; }
@@ -484,8 +490,9 @@ LVS.ActionStudio = (function () {
   }
   function onInput(e) {
     var t = e.target, f = t.dataset.f; if (!f) return;
+    if (f === "newnative") { if (!t.value) return; var nc = nativeClip(t.value); if (nc) { cur = { id: uid(), name: "🎞 " + prettyClip(t.value).slice(0, 36), clip: nc, target: "none", reach: 1.6, speed: 1, events: [] }; put(cur); view = "edit"; scrub = 0; render(); } return; }
     if (f === "newmove") { if (!t.value) return; var g = moveClip(t.value); if (g) newAction(g, t.value.replace(/_/g, " ")); return; }
-    if (f === "usemove") { if (!t.value || !cur) return; var g1 = moveClip(t.value); if (g1) { cur.clip = g1; commit(); scrub = 0; render(); } return; }
+    if (f === "usemove") { if (!t.value || !cur) return; var g1 = /^native:/.test(t.value) ? nativeClip(t.value.slice(7)) : moveClip(t.value); if (g1) { cur.clip = g1; commit(); scrub = 0; render(); } return; }
     if (!cur) return;
     var v = t.type === "checkbox" ? t.checked : t.type === "range" ? +t.value : t.value;
     if (f === "scrub") { scrub = v; preview = { clip: cur.clip, t: scrub, play: false }; var lb = panel.querySelector("#as-t"); if (lb) lb.textContent = scrub.toFixed(2) + " / " + cur.clip.duration.toFixed(2) + " s"; if (e.type === "change") render(); return; }
@@ -507,6 +514,24 @@ LVS.ActionStudio = (function () {
     if (open) { defineReactions(); render(); } else { if (cur) commit(); preview = null; if (onChange) onChange(); }
   }
   function builtins() { return (LVS.Gestures && LVS.Gestures.names ? LVS.Gestures.names() : []).filter(function (n) { return !/^(r_|act_)/.test(n) && n !== "kiss"; }).map(function (n) { return [n, n.replace(/_/g, " ")]; }); }
+  /* 🎞 the animations a loaded model came with (Mixamo, Meshy …) as actions too: the clip
+     stays the model's own (played by its own bones), the events work the same */
+  function modelClips() { var p = st && st.player; return LVS.FightPad && LVS.FightPad.clipsOf ? LVS.FightPad.clipsOf(p && p.rig) : []; }
+  function prettyClip(n) { return String(n).replace(/^.*\|/, "").replace(/[_-]+/g, " ").replace(/\s+/g, " ").trim() || n; }
+  function nativeClip(name) {
+    var c = modelClips().filter(function (q) { return q.name === name; })[0]; if (!c) return null;
+    return { native: c.name, frames: [{}, {}], duration: Math.max(0.2, c.duration || 1), loop: false, speed: 1 };
+  }
+  function addModelClips() {
+    var have = {}; all().forEach(function (a) { if (a.clip && a.clip.native) have[a.clip.native] = 1; });
+    var n = 0, L = all();
+    modelClips().forEach(function (c) {
+      if (have[c.name]) return;
+      L.push({ id: uid(), name: "🎞 " + prettyClip(c.name).slice(0, 36), clip: nativeClip(c.name), target: "none", reach: 1.6, speed: 1, start: "menu", events: [] }); n++;
+    });
+    saveAll(L); hudDirty = true;
+    return n;
+  }
   function moveClip(name) { var g = LVS.Gestures && LVS.Gestures._LIB && LVS.Gestures._LIB[name]; return g ? { frames: JSON.parse(JSON.stringify(g.frames)), duration: g.dur, loop: false, speed: 1 } : null; }
 
   /* ---------------- for 🎬 MoCap: many named actions, each with its own capture ---------------- */
@@ -525,7 +550,7 @@ LVS.ActionStudio = (function () {
   function rename(id, name) { var a = get(id); if (!a) return; a.name = String(name || "").trim().slice(0, 40) || a.name; put(a); if (cur && cur.id === id) cur.name = a.name; }
   function remove(id) { saveAll(all().filter(function (q) { return q.id !== id; })); if (cur && cur.id === id) { cur = null; view = "list"; render(); } }
   function edit(id) { var a = get(id); if (!a) return; toggle(true); cur = a; view = "edit"; scrub = 0; preview = a.clip ? { clip: a.clip, t: 0, play: false } : null; render(); }
-  function previewPose() { return open && preview && cur && cur.clip ? { clip: cur.clip, t: preview.t } : null; }
+  function previewPose() { return open && preview && cur && cur.clip ? { clip: cur.clip, t: preview.t, native: cur.clip.native } : null; }
   function reflow() { if (panel) { var d = panel.style.display; panel.style.cssText = css(); panel.style.display = d; } }
 
   /* ---------------- how actions start: buttons on screen, or by themselves ---------------- */

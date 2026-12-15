@@ -346,6 +346,16 @@ LVS.Cast = (function () {
     toast("👁 Watching " + R.name + " — move to stop", 2000);
   }
   var watchFrom = null;
+  /* 🚶 your character walks to R (along the footpaths, in at their door), and stops beside them.
+     Any move of yours takes the controls back. */
+  function approach(R) {
+    var p = st.player;
+    if (p.inVehicle) { toast("Get out of the vehicle first"); return; }
+    if (R.played) return;
+    stopWatch();
+    st.autoWalk = { R: R, pts: null, i: 0, t: 0, stuck: 0, lx: p.x, lz: p.z, plan: 0 };
+    toast("🚶 Walking to " + R.first + " — move to take over", 2200);
+  }
   function stopWatch() {
     if (!st || !st.watch) return;
     st.watch = null; st.focus = null;
@@ -809,6 +819,7 @@ LVS.Cast = (function () {
     }
     if (!R) return;
     if (c === "watch") { watch(R); if (LVS.Brain) LVS.Brain.meet(R); return; }
+    if (c === "approach") { approach(R); panel.style.display = "none"; return; }
     if (c === "rplay") { if (playResident(R)) panel.style.display = "none"; return; }
     if (c === "swap") { swapPick = !swapPick; renderPanel(); return; }
     if (c === "swapto") { swapFromPicker(R, b.dataset.id); swapPick = false; renderPanel(); return; }
@@ -894,7 +905,8 @@ LVS.Cast = (function () {
           {
             h += '<div style="display:flex;gap:5px;flex-wrap:wrap">' +
               (R.played ? '' : '<button type="button" data-c="watch" data-r="' + R.id + '" style="' + BTN + '">👁 Watch</button>' +
-              '<button type="button" data-c="rplay" data-r="' + R.id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)">🎮 Play</button>') +
+              '<button type="button" data-c="rplay" data-r="' + R.id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)">🎮 Play</button>' +
+              '<button type="button" data-c="approach" data-r="' + R.id + '" style="' + BTN + '" title="Your character walks over to ' + esc(R.first) + '">🚶 Approach</button>') +
               '<button type="button" data-c="swap" data-r="' + R.id + '" style="' + BTN + (swapPick ? 'background:rgba(201,167,255,.3);' : '') + '">🔁 Swap</button>' +
               (R.bodyOf ? '<button type="button" data-c="unswap" data-r="' + R.id + '" style="' + BTN + '">↩ Own body</button>' : '') +
               (R.personal && !R.bodyOf && !R.played ? '<button type="button" data-c="unown" data-r="' + R.id + '" style="' + BTN + '" title="Back to the shared body, rig and clothes">↺ Reset look</button>' : '') + '</div>';
@@ -930,7 +942,7 @@ LVS.Cast = (function () {
     if (!reapplySwaps.done) reapplySwaps.done = reapplySwaps();
   }, 2000);
 
-  return { start: start, update: update, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, swap: swap, unswap: unswap,
+  return { approach: approach, start: start, update: update, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, swap: swap, unswap: unswap,
     openLoad: openLoad, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, wander: wander, playerPose: playerPose,
     active: function () { return active; }, recs: recs, needsOwnBody: needsOwnBody, ensureOwnBody: ensureOwnBody, playerRebuilt: playerRebuilt,
     giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); },

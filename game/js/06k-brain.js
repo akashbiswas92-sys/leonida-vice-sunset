@@ -735,7 +735,7 @@ LVS.Brain = (function () {
       b.history.push({ r: "me", t: out.say });
       b.history = b.history.slice(-16);
       var rm = o.remember && String(o.remember).trim().slice(0, 120);
-      if (rm && b.memory.indexOf(rm) < 0) { b.memory.push(rm); b.memory = b.memory.slice(-8); }
+      if (rm && b.memory.indexOf(rm) < 0) { b.memory.push(rm); b.memory = b.memory.slice(-20); }
       keep(R);
       return out;
     });
@@ -847,6 +847,11 @@ LVS.Brain = (function () {
       box("mind-traits", "Traits", lines(b.traits), 2, "(one per line)") +
       box("mind-goals", "🎯 Goals in life", lines(b.goals), 3, "(they work towards these every day)") +
       box("mind-dream", "💭 Dream", b.dream, 2) +
+      box("mind-speech", "🗣 How they talk", b.speech, 2) +
+      box("mind-likes", "👍 Likes", lines(b.likes), 2, "(one per line)") +
+      box("mind-dislikes", "👎 Dislikes", lines(b.dislikes), 2, "(one per line)") +
+      '<label style="display:block;margin-top:6px;font-size:11px;opacity:.85">💪 Bravery <span style="opacity:.6">(0 = timid, 1 = fearless: whether they fight back, flee or step in)</span></label><input id="mind-brave" type="range" min="0" max="1" step="0.05" value="' + (+b.bravery || 0.5) + '" style="width:100%">' +
+      '<label style="display:block;margin-top:6px;font-size:11px;opacity:.85">💬 Chattiness <span style="opacity:.6">(0 = quiet, 1 = talks to everyone)</span></label><input id="mind-chatty" type="range" min="0" max="1" step="0.05" value="' + (+b.chatty || 0.5) + '" style="width:100%">' +
       (adult(R) ? '<label style="display:block;margin-top:6px;font-size:11px;opacity:.85">🧺 At ease undressed <span style="opacity:.6">(never with children around)</span></label>' +
         '<select id="mind-comfort" style="' + ta + '">' + COMFORT_KEYS.map(function (k) { return '<option value="' + k + '"' + (comfortOf(R) === k ? " selected" : "") + '>' + esc(COMFORT[k]) + '</option>'; }).join("") + '</select>' : '') +
       (pl ? box("mind-today", "Today's intention", pl.intention, 2) : "") +
@@ -866,6 +871,11 @@ LVS.Brain = (function () {
     if ((v = list("mind-traits", 6))) b.traits = v;
     if ((v = list("mind-goals", 8))) b.goals = v;
     if ((v = val("mind-dream")) !== null) b.dream = v.trim();
+    if ((v = val("mind-speech")) !== null) b.speech = v.trim();
+    if ((v = list("mind-likes", 6))) b.likes = v;
+    if ((v = list("mind-dislikes", 6))) b.dislikes = v;
+    if ((v = val("mind-brave")) !== null && isFinite(+v)) b.bravery = Math.max(0, Math.min(1, +v));
+    if ((v = val("mind-chatty")) !== null && isFinite(+v)) b.chatty = Math.max(0, Math.min(1, +v));
     if ((v = val("mind-comfort")) !== null && COMFORT[v] && adult(R)) b.comfort = v;
     if ((v = val("mind-today")) !== null && b.plan) b.plan.intention = v.trim();
     if ((v = list("mind-mem", 20))) b.memory = v;

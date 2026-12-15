@@ -627,7 +627,12 @@ LVS.City = (function () {
       seg(u, o.a, 0, H);
       seg(o.a, o.b, o.y1, H);
       if (o.y0 > 0) seg(o.a, o.b, 0, o.y0);
-      if (o.glass !== false && !o.door) seg(o.a, o.b, o.y0, o.y1, true);
+      // 🚪 doors and the windows of the ground storey open and shut (js/03k-doors.js): their leaves
+      // and panes are drawn there, one instanced mesh for the whole city
+      var pane = !toRoof && !o.door && o.glass !== false && o.y0 > 0.3 && o.b - o.a <= 2.2;
+      if (o.door && !toRoof) (self.doors = self.doors || []).push({ alongZ: alongZ, at: at, a: o.a, b: o.b, h: Math.min(2.15, o.y1) });
+      else if (pane) (self.wins = self.wins || []).push({ alongZ: alongZ, at: at, a: o.a, b: o.b, y0: o.y0, y1: o.y1 });
+      if (o.glass !== false && !o.door && !pane) seg(o.a, o.b, o.y0, o.y1, true);
       // frame
       if (!o.noFrame) {
         seg(o.a - 0.06, o.a, 0, Math.min(H, o.y1 + 0.06), false, "#f2efe8");
@@ -640,10 +645,24 @@ LVS.City = (function () {
     col(cs, b);
   };
   /* Open door leaf standing against the wall beside a doorway. */
+  /* The way a doorway's leaf swings and its colour (the leaf itself is js/03k-doors.js). */
   Bld.prototype.doorLeaf = function (alongZ, at, a, b, side, col) {
-    var w = b - a, s = side || 1, c = col || "#7a4f2e";
-    if (alongZ) this.box(at + s * 0.08, at + s * (0.08 + w), this.y0, this.y0 + 2.1, a - 0.04, a, c, "wood");
-    else this.box(a - 0.04, a, this.y0, this.y0 + 2.1, at + s * 0.08, at + s * (0.08 + w), c, "wood");
+    (this.doors || []).forEach(function (d) { if (d.alongZ === alongZ && Math.abs(d.at - at) < 0.01 && Math.abs(d.a - a) < 0.01) { d.side = side; d.col = col; } });
+  };
+  /* doors and windows in world space: hinge, which way the leaf runs shut and which way it swings */
+  var openings = [];
+  Bld.prototype.openings = function (b) {
+    var self = this;
+    function dir(lx, lz) { return [lx * self.c + lz * self.s, -lx * self.s + lz * self.c]; }
+    function one(o, kind) {
+      var h = o.alongZ ? self.w(o.at, o.a) : self.w(o.a, o.at), run = o.alongZ ? dir(0, 1) : dir(1, 0);
+      var side = o.side || (o.at > 0 ? -1 : 1), sw = o.alongZ ? dir(side, 0) : dir(0, side);
+      if (kind === "window") sw = [-sw[0], -sw[1]];                 // windows open out
+      openings.push({ kind: kind, b: b, x: h[0], z: h[1], y0: self.y0 + (o.y0 || 0), h: kind === "door" ? o.h : o.y1 - o.y0, w: o.b - o.a,
+        yaw: Math.atan2(-run[1], run[0]), swing: (run[0] * sw[1] - run[1] * sw[0]) > 0 ? -1 : 1, col: o.col || "#7a4f2e", front: kind === "door" && Math.abs(Math.abs(o.at) - self.D / 2) < 0.3 });
+    }
+    (this.doors || []).forEach(function (o) { one(o, "door"); });
+    (this.wins || []).forEach(function (o) { one(o, "window"); });
   };
   /* Flat roof slab (+ parapet) at height h, into the roof batch. */
   Bld.prototype.roof = function (h, col) {
@@ -691,6 +710,7 @@ LVS.City = (function () {
       door: { x: dp[0], z: dp[1] }, inside: { x: ip[0], z: ip[1] }, rooms: this.rooms || [],
       ox: this.x, oz: this.z, c: this.c, s: this.s, rot: this.rot };
     buildings.push(b);
+    this.openings(b);
     places.push({ id: this.name, kind: this.kind, label: label, x: dp[0], z: dp[1], inside: b.inside, serves: serves || {}, building: b, rooms: b.rooms });
     mapRects.push({ x0: r[0], x1: r[1], z0: r[2], z1: r[3], col: this.mapCol || "#cbbfa9" });
     return b;
@@ -1336,6 +1356,7 @@ LVS.City = (function () {
     mapRects: function () { return mapRects; },
     indoor: function () { return inside; },
     bounds: { minX: X_WEST_EDGE + 0.6, maxX: 54, minZ: -195, maxZ: 195 },
-    _props: function () { return props; }
+    _props: function () { return props; },
+    openings: function () { return openings; }
   };
 })();

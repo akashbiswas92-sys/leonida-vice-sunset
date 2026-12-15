@@ -731,6 +731,29 @@ LVS.Population = (function () {
     return best;
   }
   function nodeW(h, n) { var q = HOME.nodes[n] || HOME.hallIn; return W(h, q[0], q[1]); }
+  /* 🚶 the way from (x, z) to a person: out of where you are, along the footpaths, in at their door,
+     through the rooms (js/06c-cast.js "Approach") */
+  function approachPath(x, z, T) {
+    var me = { x: x, z: z, exitPts: null, exitIn: null }, tb = LVS.City && LVS.City.buildingAt ? LVS.City.buildingAt(T.x, T.z) : null;
+    var inCity = function (px, pz) { return pz > -211 && pz < 211 && px < 55 && px > -160; };
+    if (!inCity(x, z) || !inCity(T.x, T.z)) return [{ x: T.x, z: T.z }];         // the islands: straight there
+    var mb = LVS.City.buildingAt(x, z);
+    if (mb && mb === tb) {                                                         // the same building
+      if (isHome(tb)) { var o = homePath(nearestNode(tb, x, z), nearestNode(tb, T.x, T.z)).map(function (n) { return nodeW(tb, n); }); o.push({ x: T.x, z: T.z }); return o; }
+      return [{ x: T.x, z: T.z }];
+    }
+    var pts = exitPath(me);
+    var from = pts.length ? pts[pts.length - 1] : { x: x, z: z };
+    var end = tb ? tb.door : { x: T.x, z: T.z };
+    pts = pts.concat(streetPath(from.x, from.z, end.x, end.z));
+    if (tb) {
+      pts.push({ x: tb.door.x, z: tb.door.z });
+      if (isHome(tb)) homePath("hallIn", nearestNode(tb, T.x, T.z)).forEach(function (n) { pts.push(nodeW(tb, n)); });
+      else pts.push({ x: tb.inside.x, z: tb.inside.z });
+    }
+    pts.push({ x: T.x, z: T.z });
+    return pts;
+  }
   // the way out of wherever they are, ending on the footpath side of the door
   function exitPath(R) {
     var b = LVS.City.buildingAt(R.x, R.z), out = [];
@@ -1322,5 +1345,5 @@ LVS.Population = (function () {
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
-    clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
+    approachPath: approachPath, clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

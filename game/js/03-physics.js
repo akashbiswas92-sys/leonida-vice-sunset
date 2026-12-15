@@ -36,14 +36,17 @@ LVS.Physics = (function () {
 
   function clear() { boxes.length = 0; circles.length = 0; floors.length = 0; grid.clear(); cgrid.clear(); fgrid.clear(); }
 
-  function addBox(cx, cz, w, d, cat) {
-    var b = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, _s: 0, cat: cat || "building" };
+  /* h (optional): how tall it is, in metres above the ground. Something low
+     enough (a bench, a kerb box, a road divider) can be jumped over: while
+     your feet are higher than h it doesn't stop you (resolveCircle's lift). */
+  function addBox(cx, cz, w, d, cat, h) {
+    var b = { minX: cx - w / 2, maxX: cx + w / 2, minZ: cz - d / 2, maxZ: cz + d / 2, _s: 0, cat: cat || "building", h: h || 0 };
     boxes.push(b); insert(grid, b, b.minX, b.maxX, b.minZ, b.maxZ);
     return b;
   }
-  function addRect(minX, maxX, minZ, maxZ, cat) { return addBox((minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, cat); }
+  function addRect(minX, maxX, minZ, maxZ, cat, h) { return addBox((minX + maxX) / 2, (minZ + maxZ) / 2, maxX - minX, maxZ - minZ, cat, h); }
 
-  function addCircle(x, z, r, cat) { var c = { x: x, z: z, r: r, _s: 0, cat: cat || "prop" }; circles.push(c); insert(cgrid, c, x - r, x + r, z - r, z + r); return c; }
+  function addCircle(x, z, r, cat, h) { var c = { x: x, z: z, r: r, _s: 0, cat: cat || "prop", h: h || 0 }; circles.push(c); insert(cgrid, c, x - r, x + r, z - r, z + r); return c; }
 
   /* A walkable surface at height y over a rectangle (footpaths, plinths,
      building floors). The highest one under a point wins. */
@@ -71,12 +74,13 @@ LVS.Physics = (function () {
   /* Push a circle of radius r at (x, z) out of every static collider,
      sliding along surfaces. Returns the corrected position and whether
      anything was hit. */
-  function resolveCircle(x, z, r) {
+  function resolveCircle(x, z, r, lift) {
+    lift = lift || 0;
     var hit = false, near = [];
     query(grid, x - r - 0.5, x + r + 0.5, z - r - 0.5, z + r + 0.5, function (b) { near.push(b); });
     for (var i = 0; i < near.length; i++) {
       var b = near[i];
-      if (OFF[b.cat]) continue;
+      if (OFF[b.cat] || (b.h && lift > b.h)) continue;
       var nx = Math.max(b.minX, Math.min(b.maxX, x));
       var nz = Math.max(b.minZ, Math.min(b.maxZ, z));
       var dx = x - nx, dz = z - nz, d2 = dx * dx + dz * dz;
@@ -101,7 +105,7 @@ LVS.Physics = (function () {
     query(cgrid, x - r - 2, x + r + 2, z - r - 2, z + r + 2, function (c) { nc.push(c); });
     for (var j = 0; j < nc.length; j++) {
       var c = nc[j];
-      if (OFF[c.cat]) continue;
+      if (OFF[c.cat] || (c.h && lift > c.h)) continue;
       var ddx = x - c.x, ddz = z - c.z, rr = r + c.r;
       var dd2 = ddx * ddx + ddz * ddz;
       if (dd2 < rr * rr) {

@@ -252,11 +252,20 @@ LVS.Relations = (function () {
     });
     return h + "</select>";
   }
+  var editing = false;
   function bars(A, O, side) {
     if (!A || !O) return '<div style="opacity:.6;font-size:11px;margin-top:8px">Pick two different people to see how they feel.</div>';
     var s = get(A, O), ok = mayLust(A, O), h = '<div style="font-size:10px;opacity:.7;margin:4px 0 2px">' + esc(A.first) + " towards " + esc(O.first) + "</div>";
     STATS.forEach(function (S) {
       var locked = S.adults && !ok, v = locked ? 0 : s[S.k];
+      if (editing) {                       // ✏️ plain sliders with − and +
+        h += '<div style="font-size:11px;margin:3px 0" title="' + S.label + '"><div style="display:flex;justify-content:space-between"><span>' + S.icon + " " + S.label + '</span><b>' + (locked ? "🔒 0" : Math.round(v) + "%") + "</b></div>" +
+          (locked ? '<div style="font-size:10px;opacity:.6">Always 0 for this pair</div>' :
+          '<div style="display:flex;align-items:center;gap:3px"><button type="button" data-rel="nudge" data-side="' + side + '" data-k="' + S.k + '" data-d="-10" style="' + BTN + 'padding:1px 7px">−</button>' +
+          '<input type="range" data-rel="stat" data-side="' + side + '" data-k="' + S.k + '" min="0" max="100" step="1" value="' + Math.round(v) + '" style="flex:1;min-width:0;accent-color:' + S.col + '">' +
+          '<button type="button" data-rel="nudge" data-side="' + side + '" data-k="' + S.k + '" data-d="10" style="' + BTN + 'padding:1px 7px">+</button></div>') + "</div>";
+        return;
+      }
       h += '<div style="display:flex;align-items:center;gap:4px;font-size:11px;margin:2px 0" title="' + (locked ? "Always 0: " + (kid(A) || kid(O) ? "a child is involved" : "they're family") : S.label) + '">' +
         '<span style="width:16px;text-align:center">' + S.icon + '</span>' +
         '<span style="flex:1;position:relative;height:9px;border-radius:5px;background:rgba(255,255,255,.12);overflow:hidden"><span style="position:absolute;left:0;top:0;bottom:0;width:' + v + '%;background:' + (locked ? "#555" : S.col) + '"></span>' +
@@ -284,7 +293,8 @@ LVS.Relations = (function () {
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">💞 Relations</b>' +
       '<button type="button" data-rel="back" style="' + BTN + '">← Cast</button></div>';
     if (!P()) return h + '<div style="opacity:.7">⏳ The families are on their way…</div>';
-    h += '<div style="opacity:.65;font-size:11px;margin-bottom:6px">Pick two people. Each square shows how that person feels about the other. Drag a bar to change it. Attraction exists only between two grown-ups who aren\'t family; with a child it is always 0 🔒.</div>';
+    h += '<div style="opacity:.65;font-size:11px;margin-bottom:6px">Pick two people. Each square shows how that person feels about the other. Attraction exists only between two grown-ups who aren\'t family; with a child it is always 0 🔒.</div>';
+    h += '<div style="display:flex;gap:5px;flex-wrap:wrap;margin-bottom:6px"><button type="button" data-rel="edit" style="' + BTN + (editing ? 'background:#ff6fa8;border:none;' : '') + '">' + (editing ? "✔ Done editing" : "✏️ Edit feelings") + '</button></div>';
     h += '<div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">';
     [[A, O, "A"], [O, A, "B"]].forEach(function (x) {
       h += '<div style="aspect-ratio:1/1;min-height:150px;box-sizing:border-box;border-radius:12px;padding:6px;background:rgba(255,255,255,.06);border:1px solid rgba(255,255,255,.14);overflow:auto">' +
@@ -292,6 +302,9 @@ LVS.Relations = (function () {
     });
     h += "</div>";
     if (!A || !O) return h;
+    // ✏️ moments that change how both feel, as if they had happened
+    if (editing) h += '<div style="font-size:11px;opacity:.75;margin:6px 0 2px">Or make something happen between them:</div><div style="display:flex;gap:4px;flex-wrap:wrap">' +
+      MOMENTS.map(function (m, i) { return '<button type="button" data-rel="moment" data-i="' + i + '" style="' + BTN + '" title="' + esc(m.tip(A, O)) + '">' + m.label + "</button>"; }).join("") + "</div>";
     h += '<div style="font-size:11px;opacity:.75;margin:6px 0 2px">' + relWord(A, O) + " · " + Math.round(Math.hypot(A.x - O.x, A.z - O.z)) + " m apart</div>";
     // predictions
     var pr = predict(A, O).slice(0, 5);
@@ -325,6 +338,16 @@ LVS.Relations = (function () {
     h += '<div style="opacity:.55;font-size:10px;margin-top:6px">🫧 In Rig Studio → Soft Parts, a part can change shape on a feeling ("Feels happy", "Feels angry"…): it reacts to the strongest feeling that person holds towards anyone nearby. Grown-up bodies only.</div>';
     return h;
   }
+  // a moment's effect on A (towards O) and on O (towards A)
+  var MOMENTS = [
+    { label: "😊 A good time", tip: function () { return "Both: happier, more trust, less anger"; }, a: { happy: 12, trust: 6, anger: -10 }, b: { happy: 12, trust: 6, anger: -10 } },
+    { label: "🎁 A gift", tip: function (A, O) { return A.first + " gives " + O.first + " a gift"; }, a: { happy: 4 }, b: { happy: 12, love: 6, trust: 5 } },
+    { label: "🤝 Help", tip: function (A, O) { return A.first + " helps " + O.first; }, a: { happy: 4, trust: 3 }, b: { trust: 14, love: 5, happy: 6 } },
+    { label: "💢 An argument", tip: function () { return "Both: angrier, less happy"; }, a: { anger: 22, happy: -12, trust: -5 }, b: { anger: 22, happy: -12, trust: -5 } },
+    { label: "💔 A betrayal", tip: function (A, O) { return A.first + " lets " + O.first + " down badly"; }, a: { fear: 5 }, b: { trust: -35, anger: 25, love: -12, happy: -15 } },
+    { label: "😨 A threat", tip: function (A, O) { return A.first + " threatens " + O.first; }, a: { anger: 8 }, b: { fear: 30, trust: -20, anger: 10 } },
+    { label: "🕊 Make up", tip: function () { return "Both: anger and fear fade"; }, a: { anger: -30, fear: -20, trust: 8, happy: 6 }, b: { anger: -30, fear: -20, trust: 8, happy: 6 } }
+  ];
   var last = "";
   function refresh(force) {
     if (!open || !host || host.style.display === "none") return;
@@ -345,6 +368,9 @@ LVS.Relations = (function () {
     var c = b.dataset.rel, A = byId(selA), O = byId(selB);
     e.stopPropagation();
     if (c === "back") { close(); return; }
+    if (c === "edit") { editing = !editing; refresh(true); return; }
+    if (c === "nudge" && A && O) { var fr = b.dataset.side === "A" ? A : O, to = fr === A ? O : A; set(fr, to, b.dataset.k, get(fr, to)[b.dataset.k] + (+b.dataset.d)); refresh(true); return; }
+    if (c === "moment" && A && O) { var m = MOMENTS[+b.dataset.i]; if (m) { bump(A, O, m.a); bump(O, A, m.b); toast(m.label.replace(/^\S+\s/, "") + " between " + A.first + " and " + O.first); refresh(true); } return; }
     if (c === "do" && A && O) {
       var by = byId(b.dataset.by), other = by === A ? O : A;
       if (!doMove(by, other, b.dataset.move)) toast(by && by.played ? "That's you — you choose what you do" : "They're busy right now — try when they're both free");
@@ -367,7 +393,8 @@ LVS.Relations = (function () {
       var A = byId(selA), O = byId(selB); if (!A || !O) return;
       var from = t.dataset.side === "A" ? A : O, to = from === A ? O : A;
       set(from, to, t.dataset.k, +t.value);
-      var bar = t.parentNode.firstChild, lab = t.parentNode.nextSibling; if (bar) bar.style.width = t.value + "%"; if (lab) lab.textContent = Math.round(t.value) + "%";
+      if (editing) { var lb2 = t.parentNode.parentNode.querySelector("b"); if (lb2) lb2.textContent = Math.round(t.value) + "%"; }
+      else { var bar = t.parentNode.firstChild, lab = t.parentNode.nextSibling; if (bar) bar.style.width = t.value + "%"; if (lab) lab.textContent = Math.round(t.value) + "%"; }
       if (e.type === "change") { t.blur(); refresh(true); }
       return;
     }

@@ -267,7 +267,7 @@ LVS.WorldAssets = (function () {
       for (var z = -168; z <= 168; z += 32) {
         if (Math.abs(z + 22) < 7) continue; // bus stop
         pl.push({ x: 14.7, y: 0.17, z: z, ry: Math.PI / 2, s: 1.15 });
-        PH.addBox(14.7, z, 0.7, 1.4);
+        PH.addBox(14.7, z, 0.7, 1.4, null, 0.95);    // a bench: jump over it
       }
       instance(scene, variant(root, "painted_wooden_bench"), pl, "bench");
     }));
@@ -277,7 +277,7 @@ LVS.WorldAssets = (function () {
       var pl = [];
       for (var z = -160; z <= 176; z += 48) {
         pl.push({ x: -9.55, y: 0.17, z: z, ry: Math.PI / 2, s: 1.1 });
-        PH.addCircle(-9.55, z, 0.4);
+        PH.addCircle(-9.55, z, 0.4, null, 1.0);
       }
       instance(scene, root, pl, "ubox");
     }));

@@ -83,7 +83,7 @@ LVS.MoCapStudio = (function () {
       var p = LVS.State.state.player;
       if (p.customSrc && p.joints) {
         previewRig = LVS.AutoRigger.buildRiggedCharacter(p.customSrc, p.joints, p.extraBones, p.coreImpact, p.flipped, p.coreEdits);
-        previewRig.native = null;   // preview the recorded clips, not the model's own
+        previewRig.ownNative = previewRig.native; previewRig.native = null;   // preview the recorded clips, not the model's own (🎞 actions borrow it back)
       } else {
         previewRig = LVS.Character.createDefaultHero();
       }
@@ -579,7 +579,8 @@ LVS.MoCapStudio = (function () {
       playT += dt;
       var A = AS(), pv = null;
       if (A) { A.previewTick(dt); pv = A.previewPose(); }
-      if (previewRig && pv) LVS.Animator.update(previewRig, "pose", pv.t, LVS.State.state.player.restPose, { pose: pv.clip });      // ⚡ scrubbing the events
+      if (previewRig && pv && pv.native && previewRig.ownNative && (previewRig.native = previewRig.ownNative) && LVS.Animator.playNative(previewRig, pv.native, pv.t, LVS.State.state.player.restPose)) { previewRig.native = null; }
+      else if (previewRig && pv) { previewRig.native = null; LVS.Animator.update(previewRig, "pose", pv.t, LVS.State.state.player.restPose, { pose: pv.clip }); }     // ⚡ scrubbing the events
       else if (previewRig) LVS.Animator.update(previewRig, slot, playT, LVS.State.state.player.restPose, LVS.State.state.mocapClips);
       var vid = $("mocap-video");
       if (vid && !vid.paused && vid.duration) {

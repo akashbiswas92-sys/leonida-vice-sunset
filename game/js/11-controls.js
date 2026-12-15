@@ -1,5 +1,6 @@
 LVS.Controls = (function () {
   var $ = LVS.State.$, on = LVS.State.on;
+  var CAMS = ["📷 Chase", "📷 Wide", "📷 Front", "📷 Top", "📷 First person"];
 
   function init(cb) {
     var st = LVS.State.state;
@@ -7,9 +8,15 @@ LVS.Controls = (function () {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;   // typing (a chat, a name) never moves you
       st.keys[e.code] = true;
       if (st.appMode !== "game") return;
-      if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 6.4; st.player.onGround = false; LVS.Audio.jump(); }
+      if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
       if (e.code === "KeyE") st.emoteTimer = 2.4;
       if (e.code === "KeyF") LVS.Vehicles.toggleEnterExit(st);
+      // camera: + / − zoom, Page Up / Page Down tilt, B cycles the views
+      if (e.code === "Equal" || e.code === "NumpadAdd") st.camZoom = Math.max(0.35, (st.camZoom || 1) / 1.15);
+      if (e.code === "Minus" || e.code === "NumpadSubtract") st.camZoom = Math.min(2.6, (st.camZoom || 1) * 1.15);
+      if (e.code === "PageUp") st.camTilt = Math.min(1.25, (st.camTilt || 0) + 0.12);
+      if (e.code === "PageDown") st.camTilt = Math.max(-0.5, (st.camTilt || 0) - 0.12);
+      if (e.code === "KeyB" && $("btn-cam")) $("btn-cam").click();
     });
     window.addEventListener("keyup", function (e) { st.keys[e.code] = false; });
 
@@ -19,8 +26,8 @@ LVS.Controls = (function () {
     on("btn-flip", "click", function () { if (cb.onFlip) cb.onFlip(); });
     on("btn-mocap-hud", "click", function () { if (cb.onMoCap) cb.onMoCap(); });
     on("btn-cam", "click", function () {
-      st.camMode = (st.camMode + 1) % 3;
-      $("btn-cam").textContent = ["📷 Chase", "📷 Wide", "📷 Front"][st.camMode];
+      st.camMode = (st.camMode + 1) % CAMS.length;
+      $("btn-cam").textContent = CAMS[st.camMode];
     });
     on("btn-touch-toggle", "click", function () {
       st.touchEnabled = !st.touchEnabled;
@@ -43,27 +50,48 @@ LVS.Controls = (function () {
       base.addEventListener("pointerup", endJoy); base.addEventListener("pointercancel", endJoy);
     }
     on("btn-sprint", "click", function () { st.sprinting = !st.sprinting; $("btn-sprint").classList.toggle("on", st.sprinting); });
-    on("btn-jump", "click", function () { if (st.player.onGround && !st.player.inVehicle) { st.player.vy = 6.4; st.player.onGround = false; LVS.Audio.jump(); } });
+    on("btn-jump", "pointerdown", function (e) { e.preventDefault(); if (st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); } });
     on("btn-emote", "click", function () { st.emoteTimer = 2.4; });
     on("btn-car", "click", function () { LVS.Vehicles.toggleEnterExit(st); });
 
     var cv = $("webgl-canvas"), orb = false, ox = 0, oy = 0;
     if (cv) {
-      // a short tap without dragging picks a person to look at up close
-      var tx0 = 0, ty0 = 0, tt0 = 0, moved = 0;
-      cv.addEventListener("pointerdown", function (e) { if (st.appMode === "game") { orb = true; ox = e.clientX; oy = e.clientY; tx0 = e.clientX; ty0 = e.clientY; tt0 = performance.now(); moved = 0; } });
+      // a short tap without dragging picks a person to look at up close.
+      // Only fingers that start on the city count (the joystick and buttons are
+      // their own fingers): one drags the camera round and up or down, two pinch to zoom
+      var tx0 = 0, ty0 = 0, tt0 = 0, moved = 0, fingers = {}, pinch0 = 0, zoom0 = 1;
+      var nF = function () { return Object.keys(fingers).length; };
+      var spread = function () { var k = Object.keys(fingers); return k.length < 2 ? 0 : Math.hypot(fingers[k[0]].x - fingers[k[1]].x, fingers[k[0]].y - fingers[k[1]].y); };
+      cv.addEventListener("pointerdown", function (e) {
+        if (st.appMode !== "game") return;
+        fingers[e.pointerId] = { x: e.clientX, y: e.clientY };
+        if (nF() === 1) { orb = e.pointerId; ox = e.clientX; oy = e.clientY; tx0 = e.clientX; ty0 = e.clientY; tt0 = performance.now(); moved = 0; }
+        else if (nF() === 2) { orb = false; moved = 99; pinch0 = spread(); zoom0 = st.camZoom || 1; }
+      });
       window.addEventListener("pointermove", function (e) {
-        if (!orb || st.appMode !== "game") return;
+        if (st.appMode !== "game" || !fingers[e.pointerId]) return;
+        fingers[e.pointerId].x = e.clientX; fingers[e.pointerId].y = e.clientY;
+        if (nF() >= 2) { var sp = spread(); if (pinch0 > 10 && sp > 10) st.camZoom = Math.max(0.35, Math.min(2.6, zoom0 * pinch0 / sp)); return; }
+        if (orb !== e.pointerId) return;
         moved = Math.max(moved, Math.hypot(e.clientX - tx0, e.clientY - ty0));
         var dx = e.clientX - ox, dy = e.clientY - oy; ox = e.clientX; oy = e.clientY;
-        if (!(LVS.Face && LVS.Face.orbit(dx))) st.camYaw -= dx * 0.008;
+        if (!(LVS.Face && LVS.Face.orbit(dx))) { st.camYaw -= dx * 0.008; st.camTilt = Math.max(-0.5, Math.min(1.25, (st.camTilt || 0) + dy * 0.005)); }
         else LVS.Face.zoom(dy * 4);        // in a face close-up, dragging up or down zooms in or out
       });
-      window.addEventListener("pointerup", function (e) {
-        if (orb && moved < 10 && performance.now() - tt0 < 450 && LVS.Face) LVS.Face.tap(e.clientX, e.clientY);
-        orb = false;
-      });
-      cv.addEventListener("wheel", function (e) { if (st.appMode === "game" && LVS.Face && LVS.Face.zoom(e.deltaY)) e.preventDefault(); }, { passive: false });
+      var lift = function (e) {
+        if (!fingers[e.pointerId]) return;
+        if (orb === e.pointerId && moved < 10 && performance.now() - tt0 < 450 && LVS.Face && e.type === "pointerup") LVS.Face.tap(e.clientX, e.clientY);
+        delete fingers[e.pointerId];
+        if (orb === e.pointerId) orb = false;
+        var k = Object.keys(fingers); if (k.length === 1) { orb = +k[0]; ox = fingers[k[0]].x; oy = fingers[k[0]].y; }
+      };
+      window.addEventListener("pointerup", lift); window.addEventListener("pointercancel", lift);
+      cv.addEventListener("wheel", function (e) {
+        if (st.appMode !== "game") return;
+        e.preventDefault();
+        if (LVS.Face && LVS.Face.zoom(e.deltaY)) return;
+        st.camZoom = Math.max(0.35, Math.min(2.6, (st.camZoom || 1) * (1 + Math.max(-0.3, Math.min(0.3, e.deltaY * 0.0012)))));
+      }, { passive: false });
     }
   }
 

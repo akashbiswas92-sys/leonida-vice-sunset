@@ -363,7 +363,8 @@ LVS.Animator = (function () {
     // the model's own clips (js/08c-nativeanim.js) for walk, sprint, emote, idle
     // (they win over the default player clips; 'pose' clips from fights and
     // daily life are not touched)
-    if (rig.native && LVS.NativeAnim.apply(rig, mode, t)) {
+    // ...but a clip you captured in 🎥 MoCap for this move wins over the model's own
+    if (rig.native && !(clip && clip.frames && clip.frames.length) && LVS.NativeAnim.apply(rig, mode, t)) {
       var exN = rig.extraBones || [];
       for (var en = 0; en < exN.length; en++) applyRestAndDelta(rig, (rig.nFixed || 23) + en, 0, 0, 0, restPose);
       if (rig.skeleton) rig.skeleton.update();
@@ -398,7 +399,17 @@ LVS.Animator = (function () {
     applyClipFrame(rig, f, t, mode, restPose);
   }
 
-  var api = { playNative: playNative, update: update, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
+  /* A pose clip's frame at time t with walking (or running) legs under it,
+     so you can punch or do your own action while you move (js/12-main.js). */
+  function withLegs(clip, t, el, sprint) {
+    var f = sampleClip(clip, t * ((clip && clip.speed) || 1)); if (!f) return null;
+    var freq = sprint ? 10.5 : 6.4, legA = sprint ? 0.62 : 0.4, sw = Math.sin(el * freq), cw = Math.cos(el * freq);
+    f.thLX = sw * legA; f.shLX = Math.max(0, -cw * legA * 1.15); f.thRX = -sw * legA; f.shRX = Math.max(0, cw * legA * 1.15);
+    f.thLZ = 0; f.thRZ = 0; f.hipsY = Math.abs(sw) * 0.025;
+    return { pose: { frames: [f, f], duration: 1, loop: true } };
+  }
+
+  var api = { playNative: playNative, update: update, sample: sampleClip, withLegs: withLegs, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
   return api;
 })();
   

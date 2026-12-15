@@ -353,7 +353,7 @@ LVS.World = (function () {
       seg.scale.z = 3.4; seg.position.set(0, 0.21, dz);
       seg.castShadow = true; seg.receiveShadow = true;
       scene.add(seg);
-      PH.addBox(0, dz, 0.9, 3.4);
+      PH.addBox(0, dz, 0.9, 3.4, null, 0.42);      // low: you can jump it
     }
 
     /* ----- footpaths (paver blocks) + kerbs ----- */

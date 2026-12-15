@@ -19,6 +19,38 @@ server is the reliable path.
 Three.js r128, GLTFLoader and MediaPipe Pose are loaded from CDNs at runtime
 (with multi-mirror fallback), so the game needs internet access on first load.
 
+## Controls
+
+| | Keyboard | Touch |
+|---|---|---|
+| Move | W A S D / arrows | left joystick |
+| Sprint | Shift | 🏃 button |
+| Jump | Space | ⤴ button |
+| Fight pad A / B / X / Y | Q / R / C / V | the pad |
+| Camera round, up and down | drag | drag a finger that starts on the city |
+| Zoom | mouse wheel, + / − | pinch with two fingers |
+| Tilt the camera | Page Up / Page Down | drag up or down |
+| Camera view | B (📷 Chase, Wide, Front, Top, First person) | 📷 button |
+| Doors and windows | O open/close, L lock | the buttons next to one |
+
+Keys and buttons combine:
+
+- **Walk and punch, kick or block:** a fight move slows you to about
+  half speed but you keep walking, legs stepping under the punch. Being
+  hit or knocked down still stops you.
+- **Walk and do your own action** (🤝 Action Studio / the pad): the
+  action plays on the arms and body, the legs walk.
+- **Walk or sprint and jump** over low things: benches, kerb boxes, road
+  dividers, rocks and anything you place in 🏗 World Studio that's lower
+  than 1.1 m. While your feet are above it, it doesn't stop you
+  (`h` on a collider, `js/03-physics.js`).
+- **Move and turn the camera:** the joystick's finger never turns the
+  camera; only a finger that starts on the city does, and two fingers
+  pinch to zoom.
+
+The start screen has just **▶ ENTER VICE CITY**; loading characters, MoCap and
+the rest are in the game (👥 Cast, 🎬 MoCap, the studios).
+
 ## Project structure
 
 ```
@@ -454,9 +486,20 @@ district.
 | Shivaji Park | 1 | lawns, a fountain, benches, trees and a playground |
 
 **Going inside:** walk through any door. The roof and any upper floors
-lift away, the camera rises to look down into the rooms, and the
-building's name pops up. Doors stand open; you collide with walls and
-large furniture.
+lift away and the building's name pops up. Every camera view works
+indoors (📷 Chase, Wide and Front come in close and stay on this side of
+the walls; 📷 Top looks down into the rooms; 📷 First person is from your
+eyes). You collide with walls and large furniture.
+
+**🚪 Doors and windows (`js/03k-doors.js`):** every doorway has a real
+door on a hinge, and the ground-storey windows of homes and shops have
+panes that swing out (826 of them in the district, drawn as two
+instanced meshes, so two draw calls in all). Front doors start shut and
+inner doors open. A door swings open as you or a resident walks up to it
+and falls shut a few seconds after. Next to a door or window, buttons
+show up: **Open/Close (O)** and **🔒 Lock / 🔓 Unlock (L)**. A locked,
+shut door is solid: it won't open for you (residents carry their own
+keys). Locks and open windows are remembered (`lvs-doors`).
 
 **Furniture:** the sofas, chairs, tables, TVs, shelves, stoves, desks,
 fans, plants, lamps and benches are real models from Poly Haven (CC0, see
@@ -1123,6 +1166,17 @@ now has 16 more bones, built automatically on top of the 13 core bones:
 
 ## Models with their own animations
 
+**🎥 Your MoCap wins:** a clip you capture in 🎬 MoCap for Walk, Run, Idle,
+Jump or Emote now plays on a model with its own (Mixamo) animations too:
+before, the model's own clip always took over. Reset the MoCap slot to
+go back to the model's clip.
+
+**🎞 In 🤝 Action Studio:** every animation the model came with can be an
+action ("🎞 This model's own animations": pick one, or ➕ Add them all).
+It plays on the model's own bones, and events (grab, pin to the palm,
+reactions, 💬 say) work the same, so it can go on the A/B/X/Y pad, in the
+🎬 menu or as a button.
+
 A model that arrives with its own skeleton and clips (for example a
 Mixamo-rigged GLB, such as Anya's) plays those clips in the game. The
 game still builds its own rig on the body, so clothes, daily-life poses,
@@ -1480,6 +1534,12 @@ and the code (not the model) decides when it's allowed:
   character's age isn't known, so nobody kisses a visitor.
 - A kiss can't be played alone or learned as a new move.
 
+- **🚶 Approach:** your character walks over to that resident by
+  themselves: out of the building you're in, along the streets, in at
+  their door and to their room. Long trips are run, it walks round
+  poles, stalls and trees in the way, and it follows them if they move.
+  It stops next to them, facing them ("T to talk"). Move to take over.
+
 ### 💞 Relations: two people side by side (`js/06o-relations.js`)
 
 👥 Cast → **💞 Relations** opens two square panels side by side. Pick a
@@ -1518,6 +1578,13 @@ other, out of 100:
   during" can be a feeling (happy, angry, love, attracted, scared) with a
   threshold. It follows the strongest such feeling the person holds towards
   anyone within 8 m. Soft parts exist only on grown-up bodies.
+
+- **✏️ Edit feelings:** turns the bars into sliders, each with − and +
+  buttons (5 at a time), to set by hand how each feels about the other.
+  **Moments** change both sides at once, the way a real event would: 😊 a
+  good time, 🎁 a gift, 🤝 help, 💢 an argument, 💔 a betrayal, 😨 a threat,
+  🕊 make up (hover a moment to see what it does). The predictions and the
+  rules react straight away.
 
 Saved in `localStorage` (`lvs-relations`, `lvs-rel-rules`).
 
@@ -1639,6 +1706,11 @@ game works as before (scripted talk, the browser's voices).
   🧽 Forget talks clears your conversations. **↻ New personality** makes
   a new profile but keeps their memories, thoughts, goals and what they
   saw.
+  Also editable: how they speak, likes, dislikes, a 🦁 bravery slider (fight
+  back or run) and a 💬 chattiness slider. Every edit is used at once: it
+  goes into the AI's prompt for talks (tested: the edited personality,
+  goals, memories, likes, way of speaking and bravery all reach it) and
+  into the next day's plan. The last 20 exchanges are kept.
 - Kept per resident: `lvs-brain-<id>` (profile, today's plan, the last
   exchanges and a few things they remember about you).
 

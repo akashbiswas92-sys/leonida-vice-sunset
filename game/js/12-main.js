@@ -536,14 +536,47 @@ LVS.Main = (function () {
     LVS.Cast.openLoad({ url: url });
   }
 
+  function autoStep(st, p, aw, dt) {
+    var R = aw.R, P = LVS.Population;
+    if (!R || R.x == null || R.played || p.inVehicle) { st.autoWalk = null; return null; }
+    var dR = Math.hypot(R.x - p.x, R.z - p.z);
+    if (dR < 1.3) { st.autoWalk = null; p.yaw = Math.atan2(R.x - p.x, R.z - p.z); if (window.showToast) window.showToast("You're next to " + R.first + " (T to talk)", 1800); return null; }
+    aw.plan -= dt;
+    var end = aw.pts && aw.pts[aw.pts.length - 1];
+    if (!aw.pts || aw.plan <= 0 && end && Math.hypot(end.x - R.x, end.z - R.z) > 2.5) {
+      aw.pts = P && P.approachPath ? P.approachPath(p.x, p.z, R) : [{ x: R.x, z: R.z }]; aw.i = 0; aw.plan = 2;
+    }
+    var q = aw.pts[Math.min(aw.i, aw.pts.length - 1)];
+    while (aw.i < aw.pts.length - 1 && Math.hypot(q.x - p.x, q.z - p.z) < 0.6) { aw.i++; q = aw.pts[aw.i]; }
+    if (aw.i >= aw.pts.length - 1) q = { x: R.x, z: R.z };
+    // stuck against something: hop to the next point on the way
+    aw.t += dt;
+    if (aw.t > 1.5) { var mv = Math.hypot(p.x - aw.lx, p.z - aw.lz); aw.lx = p.x; aw.lz = p.z; aw.t = 0; if (mv < 0.5) { aw.stuck++; if (aw.stuck >= 2) { p.x = q.x; p.z = q.z; aw.stuck = 0; if (aw.i < aw.pts.length - 1) aw.i++; } } else aw.stuck = 0; }
+    // look a step ahead: a pole, a stall or a tree in the way, turn a little until the way is clear
+    var dir = Math.atan2(q.x - p.x, q.z - p.z), PH = LVS.Physics, gy0 = PH.groundY(p.x, p.z);
+    var free = function (d) { var ax = p.x + Math.sin(d) * 0.7, az = p.z + Math.cos(d) * 0.7, r = PH.resolveCircle(ax, az, 0.35, p.y - gy0); return !r.hit; };
+    if (!free(dir)) {
+      var side = aw.side || 1, turns = [0.5, 1, 1.5, 2.1];
+      for (var ti = 0; ti < turns.length * 2; ti++) { var tr = turns[ti >> 1] * (ti & 1 ? -side : side); if (free(dir + tr)) { dir += tr; aw.side = tr > 0 ? 1 : -1; break; } }
+    }
+    var a = dir - st.camYaw;
+    st.sprintAuto = dR > 40;
+    return { ix: Math.sin(a), iz: Math.cos(a), mag: 1 };
+  }
   function updatePlayer(dt) {
     var st = LVS.State.state, p = st.player;
     if (p.inVehicle) return;
     var ix = (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) + st.joyX;
     var iz = (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) + st.joyY;
     var mag = Math.min(1, Math.hypot(ix, iz));
-    if (st.fightLock) mag = 0; else if (st.blocking) mag = Math.min(mag, 0.35);   // js/06f-fight.js
-    var sprint = st.sprinting || st.keys["ShiftLeft"] || st.keys["ShiftRight"];
+    // 🚶 walking yourself over to someone (👥 Cast → Approach); any input of yours takes over
+    var aw = st.autoWalk, auto = null;
+    if (aw && mag > 0.08) { st.autoWalk = aw = null; }
+    if (aw) auto = autoStep(st, p, aw, dt);
+    if (auto) { ix = auto.ix; iz = auto.iz; mag = auto.mag; }
+    // a punch or kick slows you down but you keep walking (js/06f-fight.js); a hit or a fall stops you
+    if (st.fightLock && !st.fightSlow) mag = 0; else if (st.fightSlow) mag *= 0.55; else if (st.blocking) mag = Math.min(mag, 0.35);
+    var sprint = st.sprinting || st.keys["ShiftLeft"] || st.keys["ShiftRight"] || (auto && st.sprintAuto);
     var spd = mag > 0.08 ? (sprint ? 8.8 : 4.4) * mag : 0;
 
     if (mag > 0.08) {
@@ -555,7 +588,7 @@ LVS.Main = (function () {
       if (LVS.Islands) { var stp = LVS.Islands.step(ox0, oz0, p.x, p.z, p.y); p.x = stp.x; p.z = stp.z; }   // the wider world (js/03d-islands.js)
       else { p.x = Math.max(-150.4, Math.min(54, p.x)); p.z = Math.max(-195, Math.min(195, p.z)); }
       // solid world: slide along buildings, walls, stalls, trees, vehicles
-      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35);
+      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z));   // in the air you clear low things
       p.x = rc.x; p.z = rc.z;
       for (var ci = 0; ci < st.cars.length; ci++) {
         var cm = st.cars[ci].mesh.position;
@@ -566,6 +599,7 @@ LVS.Main = (function () {
       if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
     }
 
+    if (st.camMode === 4 && mag <= 0.08 && !st.focus && !st.fightLock) p.yaw = st.camYaw + Math.PI;   // 📷 first person: you face where you look
     var gy = LVS.Physics.groundY(p.x, p.z);
     if (!p.onGround || p.vy > 0) {
       p.vy -= 18 * dt; p.y += p.vy * dt;
@@ -603,8 +637,12 @@ LVS.Main = (function () {
       var ac = !fa && !xa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
       var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
       if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
+      else if (fa && fa.clips && moving && mode !== "jump" && fa.clips.pose) LVS.Animator.update(p.rig, "pose", 0, p.restPose, LVS.Animator.withLegs(fa.clips.pose, fa.t, st.elapsed, mode === "sprint"));
       else if (fa && fa.clips) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
       else if (fa) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+      else if (xa && xa.native && LVS.Animator.playNative(p.rig, xa.native, xa.t, p.restPose)) { /* 🎞 the model's own clip as your action */ }
+      else if (xa && xa.native) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
+      else if (xa && moving && mode !== "jump" && !xa.held) LVS.Animator.update(p.rig, "pose", 0, p.restPose, LVS.Animator.withLegs(xa.clips.pose, xa.t, st.elapsed, mode === "sprint"));
       else if (xa) LVS.Animator.update(p.rig, "pose", xa.t, p.restPose, xa.clips);
       else if (ac && LVS.Animator.playNative(p.rig, ac.name, ac.t, p.restPose)) { /* played */ }
       else if (rp && rp.clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, rp.clips);
@@ -623,15 +661,38 @@ LVS.Main = (function () {
     var tz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
     var ty = (p.inVehicle ? p.inVehicle.mesh.position.y + 1.4 : p.y + 1.45);
     if (st.focus) { tx = st.focus.x; tz = st.focus.z; ty = st.focus.y + 1.45; }   // 👁 watching a resident (js/06c-cast.js)
-    var dist = st.camMode === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6);
-    var ang = st.camMode === 2 ? p.yaw : (st.camYaw + Math.PI);
-    var up = st.camMode === 1 ? 2.4 : 1.3;
-    // indoors the roof lifts off and the camera rises to look down into the rooms
-    var inT = (LVS.City && LVS.City.indoor() && (!p.inVehicle || st.focus)) ? 1 : 0;
-    st.camIndoor = (st.camIndoor || 0) + (inT - (st.camIndoor || 0)) * 0.08;
-    dist += (2.6 - dist) * st.camIndoor; up += (5.2 - up) * st.camIndoor;
+    var M = st.camMode || 0, zoom = st.camZoom || 1, tilt = st.camTilt || 0, PH = LVS.Physics;
+    var dist = (M === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6)) * zoom;
+    var ang = M === 2 ? p.yaw : (st.camYaw + Math.PI);
+    var up = M === 1 ? 2.4 : 1.3;
+    var indoor = !!(LVS.City && LVS.City.indoor() && (!p.inVehicle || st.focus));
+    // 📷 First person: from your eyes, looking where the camera points (drag to look round and up or down)
+    if (M === 4 && !st.focus && !p.inVehicle) {
+      st.camIndoor = 0;
+      var L = st.camYaw + Math.PI, hs = p.root ? p.root.scale.y / 0.97 : 1, ey = p.y + 1.58 * hs;
+      st.camera.position.set(p.x + Math.sin(L) * 0.22, ey, p.z + Math.cos(L) * 0.22);
+      st.camera.lookAt(p.x + Math.sin(L) * 3, ey - tilt * 2.2 - 0.25, p.z + Math.cos(L) * 3);
+      return;
+    }
+    // 📷 Top: straight down from above (indoors that's the roof lifted off)
+    var topT = M === 3 ? 1 : 0;
+    st.camIndoor = (st.camIndoor || 0) + (topT - (st.camIndoor || 0)) * 0.08;
+    if (st.camIndoor > 0.01) {
+      var th = (indoor ? 7 : 16) * zoom;
+      dist += ((indoor ? 1.6 : 3) * zoom - dist) * st.camIndoor; up += (th - up) * st.camIndoor;
+    }
     if (LVS.Temple && LVS.Temple.camera(st.camera, tx, ty, tz, ang)) return;    // inside the temple's passages and hall
-    st.camera.position.set(tx - Math.sin(ang) * dist, ty + up, tz - Math.cos(ang) * dist);
+    // drag up or down (Page Up / Down) tilts the camera over you or down low
+    var pit = Math.max(-0.5, Math.min(1.25, tilt)) * (1 - st.camIndoor), hd = dist * Math.cos(pit), vu = up + dist * Math.sin(pit);
+    // indoors, the chase, wide and front views come in close and stay this side of the walls
+    if (indoor && st.camIndoor < 0.5) {
+      hd = Math.min(hd, 2.4 * zoom); vu = Math.min(vu, 1.1 + hd * Math.sin(Math.max(0, pit)));
+      var k = 1, n = 12;
+      for (var si = 1; si <= n; si++) { var f = si / n, sx = tx - Math.sin(ang) * hd * f, sz = tz - Math.cos(ang) * hd * f; if (PH.resolveCircle(sx, sz, 0.18).hit) { k = Math.max(0.12, (si - 1) / n); break; } }
+      hd *= k;
+    }
+    st.camera.position.set(tx - Math.sin(ang) * hd, ty + vu, tz - Math.cos(ang) * hd);
+    if (st.camIndoor > 0.6) st.camera.position.y = Math.max(st.camera.position.y, ty + 1);
     // a face close-up after tapping a person (js/06g-face.js)
     var now = performance.now(), cdt = Math.min(0.1, (now - (st._camT || now)) / 1000); st._camT = now;
     if (LVS.Face && LVS.Face.camera(st.camera, st.camera.position.clone(), new THREE.Vector3(tx, ty, tz), cdt)) return;
@@ -687,6 +748,7 @@ LVS.Main = (function () {
     if (LVS.WorldStudio) LVS.WorldStudio.init(st);
     if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)
     if (LVS.Collide) LVS.Collide.init(st);
+    if (LVS.Doors) LVS.Doors.init(st);              // 🚪 doors and windows that open, shut and lock (js/03k-doors.js)
     if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
     if (LVS.ActionStudio) LVS.ActionStudio.init(st);        // your own actions with objects and people (js/06n-actionstudio.js)
     try { var mcs = JSON.parse(localStorage.getItem("lvs-mocap-clips") || "{}"); Object.keys(mcs).forEach(function (k) { if (mcs[k] && mcs[k].frames) st.mocapClips[k] = mcs[k]; }); } catch (e) {}   // MoCap captures survive a reload                  // what's solid, how hard it hits, see-through (js/03j-collide.js)          // what you build yourself (js/11d-worldstudio.js)
@@ -797,6 +859,7 @@ LVS.Main = (function () {
           if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
           if (LVS.Relations) LVS.Relations.update(dt);
           if (LVS.Collide) LVS.Collide.update(dt);
+          if (LVS.Doors) LVS.Doors.update(dt);
           if (LVS.SoftBody) LVS.SoftBody.update(dt);
           updateCamera();
           LVS.Controls.renderMinimap();

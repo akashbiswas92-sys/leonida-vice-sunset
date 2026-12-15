@@ -521,6 +521,7 @@ LVS.Fight = (function () {
       if (me.downT > 3.2) wakeUp();
     } else if (me.lie > 0) me.lie = 0;
     st.fightLock = !!(me.move || me.hitT > 0 || me.down);
+    st.fightSlow = !!(me.move && !(me.hitT > 0) && !me.down);     // punching or kicking: you can still walk, slower
     if (p.root) {
       if (me.lie > 0) { p.root.rotation.order = "YXZ"; p.root.rotation.x = -Math.PI / 2 * me.lie; p.root.position.y += 0.12 * me.lie; }
       else if (p.root.rotation.x) p.root.rotation.x = 0;
