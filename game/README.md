@@ -986,6 +986,27 @@ skin texture keep the earlier painted eyelids and mouth.
 
 ## Face Studio (`js/06h-facestudio.js`)
 
+**Fine controls (Expressions tab), each side on its own where a face does that:**
+
+| Group | Sliders |
+|---|---|
+| Brows | left/right inner down ↔ up, left/right outer down ↔ up, furrowed (knit) |
+| Cheeks | left/right raised (squint), left/right sucked in ↔ puffed |
+| Nose | sneer left, sneer right, nostrils flare |
+| Jaw | right ↔ left, clenched back ↔ forward (the jaw muscle bulges) |
+| Lips | smile left side, smile right side, pressed in; a much stronger pout |
+
+Each shape moves the skin around it too (raising a brow slides the forehead
+up and opens the lid a little; a cheek raise bunches the lower lid), and
+keeps volume (a pout draws the cheeks in; puffing one cheek tightens the
+lips; pressed lips bulge the chin). Wrinkles come with the shapes: forehead
+lines when the brows go up, two upright creases when they knit, crow's feet
+with a cheek raise, creases on the nose with a sneer.
+
+**😶 Your own expressions:** set the sliders, **💾 Save as expression**, name
+it. It joins the 🙂 Face list (X on a keyboard) like Happy or Pout; tap its
+name in the studio to load it again, ✕ to delete (`lvs-expr-custom`).
+
 Open **🎛 Studios → 🎭 Face Studio** to try every facial action on the character you are
 playing and to place its eyes and mouth by hand. The camera holds on your
 whole head, from just under the chin to the crown (big hair included), in the space between

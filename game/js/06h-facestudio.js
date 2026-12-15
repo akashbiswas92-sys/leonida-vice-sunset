@@ -18,7 +18,16 @@
 LVS.FaceStudio = (function () {
   var panel = null, btn = null, open = false, tab = "expr", T = null, saved = null, P = null, timer = 0, eyeSel = "L", mirror = true;
   var CH_LBL = { jaw: "Jaw open", smile: "Smile", frown: "Frown", angry: "Angry brows", browUp: "Brows up", pain: "Pain",
-    pout: "Pout", sneer: "Sneer", puff: "Cheeks puffed", squint: "Squint" };
+    pout: "Pout", sneer: "Sneer", puff: "Cheeks puffed", squint: "Squint",
+    browInL: "Left brow, inner: down ↔ up", browInR: "Right brow, inner: down ↔ up", browOutL: "Left brow, outer: down ↔ up", browOutR: "Right brow, outer: down ↔ up",
+    furrow: "Brows furrowed (knit)", cheekL: "Left cheek raised (squint)", cheekR: "Right cheek raised (squint)", puffL: "Left cheek: sucked in ↔ puffed", puffR: "Right cheek: sucked in ↔ puffed",
+    sneerL: "Nose sneer, left", sneerR: "Nose sneer, right", flare: "Nostrils flare", jawSide: "Jaw: right ↔ left", jawFwd: "Jaw: clenched back ↔ forward",
+    smileL: "Smile, left side", smileR: "Smile, right side", lipsIn: "Lips pressed in" };
+  // the fine controls that go both ways
+  var BOTH = { browInL: 1, browInR: 1, browOutL: 1, browOutR: 1, puffL: 1, puffR: 1, jawSide: 1, jawFwd: 1 };
+  var GROUPS = [["Whole face", ["jaw", "smile", "frown", "angry", "browUp", "pain", "pout", "sneer", "puff", "squint"]],
+    ["Brows", ["browInL", "browInR", "browOutL", "browOutR", "furrow"]], ["Cheeks", ["cheekL", "cheekR", "puffL", "puffR"]],
+    ["Nose", ["sneerL", "sneerR", "flare"]], ["Jaw", ["jawSide", "jawFwd"]], ["Lips", ["smileL", "smileR", "lipsIn"]]];
 
   function st() { return LVS.State.state; }
   function rig() { var p = st().player; return p && p.rig && !p.humanRig ? p.rig : null; }
@@ -75,7 +84,21 @@ LVS.FaceStudio = (function () {
     var body = el("div"); panel.appendChild(body);
 
     if (tab === "expr") {
-      LVS.Face.CH.forEach(function (c) { body.appendChild(slider(CH_LBL[c] || c, P[c], 0, 1, 0.01, function (v) { P[c] = v; LVS.Face.preview(P); })); });
+      // 😶 your own expressions
+      var C = LVS.Face.customs ? LVS.Face.customs() : {}, cr = el("div", "margin-bottom:4px;");
+      cr.appendChild(button("💾 Save as expression", false, function () {
+        var n = (prompt("Name this expression (it joins 🙂 Face's list):", "") || "").trim().slice(0, 24); if (!n) return;
+        var key = LVS.Face.saveCustom(n, P); toast("Saved “" + n + "” — pick it with 🙂 Face"); if (confirm("Wear it now?")) LVS.Face.setMood(key); render();
+      }));
+      Object.keys(C).forEach(function (n) {
+        cr.appendChild(button("😶 " + n, false, function () { P = Object.assign(blankPreview(), C[n]); LVS.Face.preview(P); render(); }));
+        cr.appendChild(button("✕", false, function () { if (confirm("Delete the expression “" + n + "”?")) { LVS.Face.deleteCustom(n); render(); } }));
+      });
+      body.appendChild(cr);
+      GROUPS.forEach(function (g) {
+        body.appendChild(el("div", "font-weight:600;margin:6px 0 1px;opacity:.85", g[0]));
+        g[1].forEach(function (c) { if (LVS.Face.CH.indexOf(c) >= 0) body.appendChild(slider(CH_LBL[c] || c, P[c] || 0, BOTH[c] ? -1 : 0, 1, 0.01, function (v) { P[c] = v; LVS.Face.preview(P); })); });
+      });
       body.appendChild(slider("Left eye shut", P.winkL, 0, 1, 0.01, function (v) { P.winkL = v; LVS.Face.preview(P); }));
       body.appendChild(slider("Right eye shut", P.winkR, 0, 1, 0.01, function (v) { P.winkR = v; LVS.Face.preview(P); }));
       body.appendChild(slider("Both eyes shut", P.shut, 0, 1, 0.01, function (v) { P.shut = v; LVS.Face.preview(P); }));

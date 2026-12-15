@@ -20,13 +20,17 @@
    running, talking, low health) unless a mood is picked with 🙂 Face or X.
    Cast members walking in the city blink and smile now and then. */
 LVS.Face = (function () {
-  var CH = ["jaw", "smile", "frown", "angry", "browUp", "pain", "pout", "sneer", "puff", "squint"];
+  var CH = ["jaw", "smile", "frown", "angry", "browUp", "pain", "pout", "sneer", "puff", "squint",
+    // fine controls (😶 Face Studio → Expressions): each side on its own where faces do that.
+    // Sliders that go both ways (−1…1) use negative weights: brows down, cheeks sucked in, jaw left/back
+    "browInL", "browInR", "browOutL", "browOutR", "furrow", "cheekL", "cheekR", "puffL", "puffR",
+    "sneerL", "sneerR", "flare", "jawSide", "jawFwd", "smileL", "smileR", "lipsIn"];
   var MOODS = ["auto", "happy", "sad", "angry", "surprised", "pain", "pout", "wink", "disgust", "squint", "puff", "tongue", "tease", "lick", "neutral"];
   var MOOD_LBL = { auto: "🙂 Face: Auto", happy: "😄 Happy", sad: "😢 Sad", angry: "😠 Angry", surprised: "😮 Surprised", pain: "😣 Pain",
     pout: "😗 Pout", wink: "😉 Wink", disgust: "🤢 Disgust", squint: "😑 Squint", puff: "🐡 Cheeks puffed", tongue: "😛 Tongue out", tease: "😜 Teasing", lick: "😋 Licking lips", neutral: "😐 Neutral" };
   var mood = "auto";
   try { mood = localStorage.getItem("lvs-face-mood") || "auto"; } catch (e) {}
-  if (MOODS.indexOf(mood) < 0) mood = "auto";
+  if (MOODS.indexOf(mood) < 0 && !/^my:/.test(mood)) mood = "auto";
 
   // a repeatable random sequence: the face is measured the same way on every load
   var _sd = 1;
@@ -338,8 +342,10 @@ LVS.Face = (function () {
       add([cx + side * 0.024 * s, by + 0.002 * s, mz], [0.022 * s, 0.014 * s, 0.05 * s], [0, 0.0058 * s, 0]);
     } else if (ch === "pout") {
       // the lips push forward and gather towards the middle
-      var gp = gauss(x, y, z, [mx, my, mz - 0.004 * s], [hw * 1.15, 0.012 * s, 0.022 * s]);
-      if (gp > 0) { out[0] = -(x - mx) * 0.4 * gp; out[1] = (y - my) * 0.22 * gp; out[2] = 0.0068 * s * gp; }
+      // (stronger: the lips gather, push well out and roll outward, the cheeks draw in a touch)
+      var gp = gauss(x, y, z, [mx, my, mz - 0.004 * s], [hw * 1.2, 0.013 * s, 0.024 * s]);
+      if (gp > 0) { out[0] = -(x - mx) * 0.55 * gp; out[1] = (y - my) * 0.38 * gp; out[2] = 0.0125 * s * gp; }
+      add([cx + side * 0.035 * s, my + 0.004 * s, mz - 0.014 * s], [0.012 * s, 0.014 * s, 0.03 * s], [-side * 0.0018 * s, 0, -0.001 * s]);
     } else if (ch === "sneer") {
       add([cx + side * 0.011 * s, F.nose[1] - 0.008 * s, F.nose[2] - 0.012 * s], [0.008 * s, 0.008 * s, 0.03 * s], [0, 0.0022 * s, 0.0005 * s]);
       add([mx + mside * 0.008 * s, my + 0.005 * s, mz], [0.01 * s, 0.005 * s, 0.02 * s], [0, 0.0034 * s, 0]);
@@ -350,6 +356,54 @@ LVS.Face = (function () {
     } else if (ch === "squint") {
       add([cx + side * F.ipd / 2, ey - 0.008 * s, mz], [0.013 * s, 0.005 * s, 0.05 * s], [0, 0.0022 * s, 0]);
       add([cx + side * 0.03 * s, my + 0.02 * s, mz - 0.01 * s], [0.015 * s, 0.012 * s, 0.03 * s], [0, 0.002 * s, 0]);
+    } else if (/^browIn[LR]$/.test(ch) || /^browOut[LR]$/.test(ch)) {
+      // one brow, its inner or outer half; skin slides with it and the forehead creases (wrinkles)
+      var bs = ch.slice(-1) === "L" ? 1 : -1; if (side !== bs) return;
+      var inner = ch.indexOf("In") > 0, bx = cx + side * (inner ? 0.012 : 0.034) * s;
+      add([bx, by, mz], [0.013 * s, 0.011 * s, 0.05 * s], [inner ? 0 : side * 0.0006 * s, 0.0062 * s, 0]);
+      add([bx, by + 0.02 * s, mz], [0.016 * s, 0.018 * s, 0.05 * s], [0, 0.0022 * s, 0]);          // the forehead slides up too
+      add([bx, ey - 0.002 * s, mz], [0.012 * s, 0.006 * s, 0.04 * s], [0, 0.0018 * s, 0]);           // and the upper lid opens a little
+      var fr = gauss(x, y, z, [bx, by + 0.026 * s, mz], [0.02 * s, 0.016 * s, 0.05 * s]);
+      if (fr > 0) out[2] += Math.sin((y - by) / (0.0042 * s) * Math.PI) * 0.0007 * s * fr;              // forehead lines
+    } else if (ch === "furrow") {
+      // both brows down and together, two upright creases between them
+      add([cx + side * 0.013 * s, by - 0.001 * s, mz], [0.012 * s, 0.01 * s, 0.05 * s], [-side * 0.0035 * s, -0.004 * s, 0.0008 * s]);
+      var fu = gauss(x, y, z, [cx, by - 0.004 * s, mz], [0.009 * s, 0.012 * s, 0.05 * s]);
+      if (fu > 0) out[2] += -Math.abs(Math.sin((x - cx) / (0.0035 * s) * Math.PI)) * 0.0009 * s * fu;
+    } else if (ch === "cheekL" || ch === "cheekR") {
+      // the cheek rises and bunches the lower lid (a squint of that side), crow's feet at the corner
+      var cs = ch === "cheekL" ? 1 : -1; if (side !== cs) return;
+      add([cx + side * 0.03 * s, my + 0.022 * s, mz - 0.01 * s], [0.016 * s, 0.013 * s, 0.03 * s], [side * 0.0008 * s, 0.0042 * s, 0.0022 * s]);
+      add([cx + side * F.ipd / 2, ey - 0.008 * s, mz], [0.013 * s, 0.005 * s, 0.05 * s], [0, 0.0024 * s, 0]);
+      var cf = gauss(x, y, z, [cx + side * (F.ipd / 2 + 0.02 * s), ey, mz - 0.02 * s], [0.007 * s, 0.01 * s, 0.05 * s]);
+      if (cf > 0) out[2] += Math.sin((y - ey) / (0.003 * s) * Math.PI) * 0.0006 * s * cf;
+    } else if (ch === "puffL" || ch === "puffR") {
+      // one cheek full of air (−: sucked in); the lips tighten to keep it (volume)
+      var ps = ch === "puffL" ? 1 : -1; if (side !== ps) return;
+      add([cx + side * 0.035 * s, my + 0.006 * s, mz - 0.014 * s], [0.017 * s, 0.017 * s, 0.03 * s], [side * 0.008 * s, 0, 0.004 * s]);
+      add([ax, my, mz], [0.006 * s, 0.006 * s, 0.02 * s], [-mside * 0.001 * s, 0, 0.001 * s]);
+    } else if (ch === "sneerL" || ch === "sneerR") {
+      var ns = ch === "sneerL" ? 1 : -1; if (side !== ns) return;
+      add([cx + side * 0.011 * s, F.nose[1] - 0.008 * s, F.nose[2] - 0.012 * s], [0.008 * s, 0.009 * s, 0.03 * s], [0, 0.0036 * s, 0.0008 * s]);
+      add([mx + mside * 0.009 * s, my + 0.005 * s, mz], [0.011 * s, 0.006 * s, 0.02 * s], [0, 0.0045 * s, 0]);
+      var nw = gauss(x, y, z, [cx + side * 0.009 * s, F.nose[1] + 0.006 * s, F.nose[2] - 0.006 * s], [0.006 * s, 0.006 * s, 0.03 * s]);
+      if (nw > 0) out[2] += Math.sin((y - F.nose[1]) / (0.0025 * s) * Math.PI) * 0.0005 * s * nw;        // nose creases
+    } else if (ch === "flare") {
+      add([cx + side * 0.012 * s, F.nose[1] - 0.012 * s, F.nose[2] - 0.016 * s], [0.006 * s, 0.006 * s, 0.03 * s], [side * 0.0028 * s, 0.0006 * s, 0]);
+    } else if (ch === "jawSide" || ch === "jawFwd") {
+      // the jaw (and the lower lip, chin) slides sideways or forward (−: left / pulled back, clenched)
+      var tj = smooth01(my + 0.002 * s, my - 0.008 * s, y) * smooth01(F.chinY - 0.045 * s, F.chinY - 0.01 * s, y);
+      if (tj > 0) { if (ch === "jawSide") out[0] = 0.006 * s * tj; else { out[2] = 0.006 * s * tj; out[1] = -0.0008 * s * tj; } }
+      if (ch === "jawFwd") add([cx + side * 0.05 * s, my - 0.01 * s, mz - 0.04 * s], [0.012 * s, 0.015 * s, 0.03 * s], [side * 0.0012 * s, 0, 0]);   // the masseter bulges as it clenches
+    } else if (ch === "smileL" || ch === "smileR") {
+      var ms2 = ch === "smileL" ? 1 : -1; if (mside !== ms2) return;
+      add([ax, my, mz - 0.006 * s], [0.013 * s, 0.011 * s, 0.02 * s], [mside * 0.004 * s, 0.0065 * s, -0.003 * s]);
+      add([cx + mside * 0.032 * s, my + 0.022 * s, mz - 0.01 * s], [0.016 * s, 0.013 * s, 0.025 * s], [mside * 0.001 * s, 0.0035 * s, 0.002 * s]);
+    } else if (ch === "lipsIn") {
+      // the lips press and roll in (a thin line); what's around them bulges a touch (volume)
+      var gl = gauss(x, y, z, [mx, my, mz], [hw * 1.05, 0.008 * s, 0.02 * s]);
+      if (gl > 0) { out[1] = -(y - my) * 0.35 * gl; out[2] = -0.004 * s * gl; }
+      add([mx, my - 0.016 * s, mz], [hw * 0.9, 0.007 * s, 0.03 * s], [0, 0, 0.0012 * s]);
     } else if (ch === "pain") {
       add([cx + side * 0.012 * s, by - 0.002 * s, mz], [0.011 * s, 0.009 * s, 0.05 * s], [-side * 0.002 * s, 0.0038 * s, 0]);
       add([cx + side * 0.032 * s, by, mz], [0.012 * s, 0.009 * s, 0.05 * s], [0, -0.0015 * s, 0]);
@@ -1357,6 +1411,19 @@ LVS.Face = (function () {
     tease: { tAnim: "tease", winkL: 1, smile: 0.4 },
     lick: { tAnim: "lick", smile: 0.3, squint: 0.3 }
   };
+  /* 😶 your own expressions (Face Studio → 💾 Save as expression): they join the moods */
+  function customs() { try { return JSON.parse(localStorage.getItem("lvs-expr-custom") || "{}") || {}; } catch (e) { return {}; } }
+  function loadCustoms() {
+    var C = customs();
+    Object.keys(C).forEach(function (n) { var key = "my:" + n; MOOD_SET[key] = C[n]; MOOD_LBL[key] = "😶 " + n; if (MOODS.indexOf(key) < 0) MOODS.push(key); });
+  }
+  function saveCustom(name, w) {
+    var C = customs(), o = {}; Object.keys(w).forEach(function (k) { if (typeof w[k] === "number" && Math.abs(w[k]) > 0.005) o[k] = Math.round(w[k] * 100) / 100; else if (k === "tAnim" && w[k]) o[k] = w[k]; });
+    C[name] = o; try { localStorage.setItem("lvs-expr-custom", JSON.stringify(C)); } catch (e) {}
+    loadCustoms(); return "my:" + name;
+  }
+  function deleteCustom(name) { var C = customs(); delete C[name]; try { localStorage.setItem("lvs-expr-custom", JSON.stringify(C)); } catch (e) {} var key = "my:" + name, i = MOODS.indexOf(key); if (i >= 0) MOODS.splice(i, 1); delete MOOD_SET[key]; if (mood === key) setMood("auto"); }
+  loadCustoms();
   function update(rig, dt, want) {
     var F = ensure(rig);
     if (!F) return;
@@ -1650,5 +1717,5 @@ LVS.Face = (function () {
   return { init: init, update: update, updatePlayer: updatePlayer, updateNpc: updateNpc, ensure: ensure, setMood: setMood,
     speak: speak, rebuild: rebuild, tongueTune: function (rig, tt) { var F = rig && rig._face; if (F) { F.tTune = tt || null; F.tKey = ""; } }, pick: pickFace, setPicker: function (f) { picker = f || null; }, saveTune: saveTune, CH: CH, MOOD_SET: MOOD_SET,
     preview: function (w) { preview = w || null; }, closeUpMe: closeUpMe, tap: tap, camera: camera, orbit: orbit, zoom: zoom, closeUpOn: function () { return fc.on; },
-    mood: function () { return mood; }, MOODS: MOODS, _measure: measure, _surfAt: surfAt };
+    mood: function () { return mood; }, MOODS: MOODS, customs: customs, saveCustom: saveCustom, deleteCustom: deleteCustom, _measure: measure, _surfAt: surfAt };
 })();
