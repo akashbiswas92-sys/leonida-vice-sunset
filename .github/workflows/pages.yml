@@ -39,7 +39,11 @@ jobs:
       - name: Build
         run: npm run build
       - name: Install a headless browser
-        run: npm i --no-save playwright && npx playwright install --with-deps chromium
+        # the runner's Microsoft apt mirror sometimes refuses requests: drop it, it isn't needed here
+        run: |
+          sudo rm -f /etc/apt/sources.list.d/*microsoft* || true
+          npm i --no-save playwright
+          npx playwright install --with-deps chromium || npx playwright install chromium
       - name: Smoke test the built game
         run: |
           npx vite preview --port 4173 --strictPort &
