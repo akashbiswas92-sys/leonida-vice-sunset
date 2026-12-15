@@ -561,8 +561,8 @@ LVS.Main = (function () {
     aw.t += dt;
     if (aw.t > 1.5) { var mv = Math.hypot(p.x - aw.lx, p.z - aw.lz); aw.lx = p.x; aw.lz = p.z; aw.t = 0; if (mv < 0.5) { aw.stuck++; if (aw.stuck >= 2) { p.x = q.x; p.z = q.z; aw.stuck = 0; if (aw.i < aw.pts.length - 1) aw.i++; } } else aw.stuck = 0; }
     // look a step ahead: a pole, a stall or a tree in the way, turn a little until the way is clear
-    var dir = Math.atan2(q.x - p.x, q.z - p.z), PH = LVS.Physics, gy0 = PH.groundY(p.x, p.z);
-    var free = function (d) { var ax = p.x + Math.sin(d) * 0.7, az = p.z + Math.cos(d) * 0.7, r = PH.resolveCircle(ax, az, 0.35, p.y - gy0); return !r.hit; };
+    var dir = Math.atan2(q.x - p.x, q.z - p.z), PH = LVS.Physics, gy0 = PH.groundY(p.x, p.z, p.lv);
+    var free = function (d) { var ax = p.x + Math.sin(d) * 0.7, az = p.z + Math.cos(d) * 0.7, r = PH.resolveCircle(ax, az, 0.35, p.y - gy0, p.lv); return !r.hit; };
     if (!free(dir)) {
       var side = aw.side || 1, turns = [0.5, 1, 1.5, 2.1];
       for (var ti = 0; ti < turns.length * 2; ti++) { var tr = turns[ti >> 1] * (ti & 1 ? -side : side); if (free(dir + tr)) { dir += tr; aw.side = tr > 0 ? 1 : -1; break; } }
@@ -596,7 +596,7 @@ LVS.Main = (function () {
       if (LVS.Islands) { var stp = LVS.Islands.step(ox0, oz0, p.x, p.z, p.y); p.x = stp.x; p.z = stp.z; }   // the wider world (js/03d-islands.js)
       else { p.x = Math.max(-150.4, Math.min(54, p.x)); p.z = Math.max(-195, Math.min(195, p.z)); }
       // solid world: slide along buildings, walls, stalls, trees, vehicles
-      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z));   // in the air you clear low things
+      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z, p.lv), p.lv);   // in the air you clear low things; upstairs only that storey's walls (js/03m-storeys.js)
       p.x = rc.x; p.z = rc.z;
       for (var ci = 0; ci < st.cars.length; ci++) {
         var cm = st.cars[ci].mesh.position;
@@ -608,7 +608,7 @@ LVS.Main = (function () {
     }
 
     if (st.camMode === 4 && mag <= 0.08 && !st.focus && !st.fightLock) p.yaw = st.camYaw + Math.PI;   // 📷 first person: you face where you look
-    var gy = LVS.Physics.groundY(p.x, p.z);
+    var gy = LVS.Physics.groundY(p.x, p.z, p.lv);
     if (!p.onGround || p.vy > 0) {
       p.vy -= 18 * dt; p.y += p.vy * dt;
       if (p.y <= gy) { p.y = gy; p.vy = 0; p.onGround = true; }
@@ -698,7 +698,7 @@ LVS.Main = (function () {
     if (indoor && st.camIndoor < 0.5) {
       hd = Math.min(hd, 2.4 * zoom); vu = Math.min(vu, 1.1 + hd * Math.sin(Math.max(0, pit)));
       var k = 1, n = 12;
-      for (var si = 1; si <= n; si++) { var f = si / n, sx = tx - Math.sin(ang) * hd * f, sz = tz - Math.cos(ang) * hd * f; if (PH.resolveCircle(sx, sz, 0.18).hit) { k = Math.max(0.12, (si - 1) / n); break; } }
+      for (var si = 1; si <= n; si++) { var f = si / n, sx = tx - Math.sin(ang) * hd * f, sz = tz - Math.cos(ang) * hd * f; if (PH.resolveCircle(sx, sz, 0.18, 0, st.player.lv).hit) { k = Math.max(0.12, (si - 1) / n); break; } }
       hd *= k;
     }
     st.camera.position.set(tx - Math.sin(ang) * hd, ty + vu, tz - Math.cos(ang) * hd);
@@ -761,6 +761,7 @@ LVS.Main = (function () {
     if (LVS.KeyStudio) LVS.KeyStudio.init(st);              // 🎞 animations by hand (js/10b-keystudio.js)            // 💇 trim, recolour, add hair (js/05g-hairstudio.js)
     if (LVS.Collide) LVS.Collide.init(st);
     if (LVS.Doors) LVS.Doors.init(st);
+    if (LVS.Storeys) LVS.Storeys.init(st);                  // 🏢 storeys, stairs and lifts in the blocks of flats (js/03m-storeys.js)
     if (LVS.Reflect) LVS.Reflect.init(st);           // 🪞 reflective glass and mirrors (js/03l-reflect.js)              // 🚪 doors and windows that open, shut and lock (js/03k-doors.js)
     if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
     if (LVS.Society) LVS.Society.init(st);                  // 🏛 jobs, money, needs, the years, instructor mode (js/06p-society.js)
@@ -873,6 +874,7 @@ LVS.Main = (function () {
           if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
           if (LVS.Relations) LVS.Relations.update(dt);
           if (LVS.Society) LVS.Society.update(dt);
+          if (LVS.Storeys) LVS.Storeys.update(dt);     // 🏢 which storey you're on, the lift (js/03m-storeys.js)
           if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.Doors) LVS.Doors.update(dt);
           if (LVS.Reflect) LVS.Reflect.update(dt);

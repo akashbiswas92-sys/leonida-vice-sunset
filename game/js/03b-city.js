@@ -220,7 +220,7 @@ LVS.City = (function () {
     _q.setFromAxisAngle(new THREE.Vector3(0, 1, 0), yaw);
     _sv.set(o.sx || 1, o.sy || 1, o.sz || 1);
     m.compose(_pp.set(x, y, z), _q, _sv);
-    pt.place.push({ x: x, z: z, m: m, yaw: yaw, col: o.col, bld: o.bld === undefined ? -1 : o.bld });
+    pt.place.push({ x: x, z: z, m: m, yaw: yaw, col: o.col, bld: o.bld === undefined ? -1 : o.bld, lv: o.lv || 0 });
     if (type === "tree") propType("treeLo").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
   }
   /* Colliders for props, once their size is known (models load async; the
@@ -238,7 +238,7 @@ LVS.City = (function () {
       var q = Math.round(pl.yaw / (Math.PI / 2)) & 3, c = [1, 0, -1, 0][q], s = [0, 1, 0, -1][q];
       var wx = cx * c + cz * s, wz = -cx * s + cz * c;
       var ww = (q & 1) ? d : w, dd = (q & 1) ? w : d;
-      return PH.addBox(pl.x + wx, pl.z + wz, ww * 0.92, dd * 0.92);
+      return PH.addBox(pl.x + wx, pl.z + wz, ww * 0.92, dd * 0.92, undefined, 0, pl.lv || 0);   // upstairs furniture only blocks upstairs
     }
   }
   /* 🛠 Edit (js/11b-editor.js): one piece of furniture or street prop at a time */
@@ -382,7 +382,7 @@ LVS.City = (function () {
       var far = pt.def.far || 42, f2 = far * far, n = 0; pt.map = pt.map || [];
       for (var i = 0; i < pt.place.length; i++) {
         var pl = pt.place[i];
-        if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; }
+        if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; if (pl.lv && inside && inside.idx === pl.bld && pl.lv > lvShown) continue; }   // upstairs furniture hides with its storey
         else {
           var dx = pl.x - px, dz = pl.z - pz, d2 = dx * dx + dz * dz;
           if (d2 > f2 || (pt.def.min && d2 < pt.def.min * pt.def.min)) continue;
@@ -605,7 +605,7 @@ LVS.City = (function () {
     this.x = x; this.z = z; this.rot = rot & 3; this.W = W; this.D = D;
     this.c = [1, 0, -1, 0][this.rot]; this.s = [0, 1, 0, -1][this.rot];
     this.shell = shell; this.roofB = new Batch(); this.kind = kind; this.name = name;
-    this.y0 = IN_FLOOR;
+    this.y0 = IN_FLOOR; this.lvB = []; this.curLv = 0;
     this.idx = bldCount++;
   }
   var bldCount = 0;
@@ -619,10 +619,12 @@ LVS.City = (function () {
   Bld.prototype.box = function (lx0, lx1, y0, y1, lz0, lz1, col, mk, toRoof, opt) {
     var r = this.rect(lx0, lx1, lz0, lz1);
     (toRoof ? this.roofB : this.shell).box(r[0], r[1], y0, y1, r[2], r[3], col, mk, opt);
+    // a storey being built (js/03m-storeys.js): it is also drawn on its own, shown while you're on it
+    if (toRoof && this.curLv) (this.lvB[this.curLv] = this.lvB[this.curLv] || new Batch()).box(r[0], r[1], y0, y1, r[2], r[3], col, mk, opt);
   };
   Bld.prototype.solid = function (lx0, lx1, lz0, lz1) { var r = this.rect(lx0, lx1, lz0, lz1); PH.addRect(r[0], r[1], r[2], r[3]); };
   Bld.prototype.prop = function (type, lx, lz, lyaw, ly, opt) {
-    var p = this.w(lx, lz), o = Object.assign({ bld: this.idx }, opt || {});
+    var p = this.w(lx, lz), o = Object.assign({ bld: this.idx, lv: this.curLv || 0 }, opt || {});
     placeProp(type, p[0], this.y0 + (ly || 0), p[1], this.yaw(lyaw || 0), o);
   };
   Bld.prototype.floor = function (lx0, lx1, lz0, lz1, mk, col) {
@@ -740,6 +742,7 @@ LVS.City = (function () {
       door: { x: dp[0], z: dp[1] }, inside: { x: ip[0], z: ip[1] }, rooms: this.rooms || [],
       ox: this.x, oz: this.z, c: this.c, s: this.s, rot: this.rot };
     buildings.push(b);
+    this.bref = b;
     this.openings(b);
     places.push({ id: this.name, kind: this.kind, label: label, x: dp[0], z: dp[1], inside: b.inside, serves: serves || {}, building: b, rooms: b.rooms });
     mapRects.push({ x0: r[0], x1: r[1], z0: r[2], z1: r[3], col: this.mapCol || "#cbbfa9" });
@@ -756,6 +759,138 @@ LVS.City = (function () {
   var ROOMS = ["#f2ead9", "#e9efe6", "#efe4e4", "#e6ebf2", "#f4eedd", "#ece4d3"];
 
   /* ---------------- a home: living, kitchen, bath, two bedrooms ---------------- */
+  /* ---------------- 🏢 upstairs: storeys you walk into, outside stairs and a lift ----------------
+     A block of flats has 1–3 storeys over its ground floor. Each is a flat of its own you can walk
+     into: a door off the front walkway (to the lift) and one off the stair landing at the side.
+     The stairs run up the side in two lanes, one flight per storey, turning at each landing; the
+     lift stands at the front corner. Upstairs only that storey's walls, floor and furniture count
+     (js/03-physics.js lv); js/03m-storeys.js keeps track of which storey you're on and runs the lift. */
+  var pendingStoreys = [], storeys = [];
+  function freeAt(r, self) {
+    for (var i = 0; i < buildings.length; i++) {
+      var o = buildings[i]; if (o === self) continue;
+      if (r[0] < o.maxX + 0.5 && r[1] > o.minX - 0.5 && r[2] < o.maxZ + 0.5 && r[3] > o.minZ - 0.5) return false;
+    }
+    for (var j = 0; j < storeys.length; j++) { var q = storeys[j].area; if (r[0] < q[1] + 0.4 && r[1] > q[0] - 0.4 && r[2] < q[3] + 0.4 && r[3] > q[2] - 0.4) return false; }
+    return true;
+  }
+  function buildStoreys() {
+    pendingStoreys.forEach(function (ps) {
+      var B = ps.B, b = B.bref, up = ps.upper, ext = ps.ext, inn = ps.liv, sd = 0;
+      [1, -1].some(function (k) { if (freeAt(B.rect(6.1 * k, 8.25 * k, -7.1, 8.45), b)) { sd = k; return true; } return false; });
+      var open = sd !== 0, X = function (v) { return v * (sd || 1); };
+      function sol(x0, x1, z0, z1, lv) { var r = B.rect(x0, x1, z0, z1); PH.addRect(r[0], r[1], r[2], r[3], "building", 0, lv); }
+      function flo(x0, x1, z0, z1, y, lv) { var r = B.rect(x0, x1, z0, z1); PH.addFloor(r[0], r[1], r[2], r[3], y, lv); }
+      function lvY(L) { return B.y0 + L * WALL_H + 0.02; }
+      var wp = B.w(X(6.85), 6), g0 = Math.max(FLOOR, PH.groundY(wp[0], wp[1]));
+      // a wall of storey f along local x (at z) or z (at x), two skins, with doorways and windows
+      function wall(f, alongZ, at, gaps, wins) {
+        var y = B.y0 + f * WALL_H, sg = at > 0 ? 1 : -1, T = 0.08, lo = alongZ ? -7.05 : -6.05, hi = -lo, cuts = [];
+        gaps.forEach(function (g) { cuts.push(g); });
+        cuts.sort(function (p, q) { return p[0] - q[0]; });
+        function piece(u0, u1, v0, v1, solid) {
+          if (u1 - u0 < 0.01) return;
+          [[ext.col, "facade", 0, T * sg], [inn.col, inn.mk, -T * sg, 0]].forEach(function (sk) {
+            if (alongZ) B.box(at + Math.min(sk[2], sk[3]), at + Math.max(sk[2], sk[3]), y + v0, y + v1, u0, u1, sk[0], sk[1], true);
+            else B.box(u0, u1, y + v0, y + v1, at + Math.min(sk[2], sk[3]), at + Math.max(sk[2], sk[3]), sk[0], sk[1], true);
+          });
+          if (solid && open) { if (alongZ) sol(at - T, at + T, u0, u1, f); else sol(u0, u1, at - T, at + T, f); }
+        }
+        var u = lo;
+        cuts.forEach(function (g) { piece(u, g[0], 0.02, WALL_H, true); piece(g[0], g[1], 2.2, WALL_H, false); u = g[1]; });
+        piece(u, hi, 0.02, WALL_H, true);
+        // windows: dark glass on both faces
+        wins.forEach(function (w) {
+          [sg * (T + 0.02), -sg * (T + 0.02)].forEach(function (o) {
+            if (alongZ) B.box(at + o - 0.02, at + o + 0.02, y + 0.9, y + 2.25, w[0], w[1], "#4b5b66", "glass", true);
+            else B.box(w[0], w[1], y + 0.9, y + 2.25, at + o - 0.02, at + o + 0.02, "#4b5b66", "glass", true);
+          });
+        });
+      }
+      var wx0 = sd < 0 ? -6.15 : -2.2, wx1 = sd < 0 ? 0.2 : 6.15;       // the front walkway, door to lift
+      for (var f = 1; f <= up; f++) {
+        var y = B.y0 + f * WALL_H, FY = lvY(f);
+        B.curLv = f;
+        B.box(-6.05, 6.05, y - 0.12, y + 0.02, -7.05, 7.05, "#d6cfc2", "concrete", true, { bottom: true });
+        B.box(-5.9, 5.9, y + 0.02, y + 0.03, -6.9, 6.9, "#c9a27a", "wood", true);
+        var land = f % 2 ? [-6.3, -5.3] : [5.3, 6.3];                      // the stair landing's end
+        wall(f, false, 7, open ? [[-1.9, -0.9]] : [], [[-5, -3.2], [3, 5]]);
+        wall(f, false, -7, [], [[-5, -3.2], [-1.5, 0.5], [3, 5]]);
+        wall(f, true, X(6), open ? [land] : [], [[-4.6, -3], [3, 4.6]]);
+        wall(f, true, X(-6), [], [[-5, -3], [3, 5]]);
+        // the front walkway (a balcony when there's no lift)
+        var a0 = open ? wx0 : -2, a1 = open ? wx1 : 2;
+        B.box(a0, a1, y - 0.1, y + 0.05, 7.08, 8.25, "#cfc6b8", "concrete", true);
+        B.box(a0, a1, y + 0.05, y + 1.0, 8.18, 8.25, "#5a6068", "metal", true);
+        if (open) {
+          var cap = sd > 0 ? wx0 : wx1;
+          B.box(cap - 0.04, cap + 0.04, y + 0.05, y + 1.0, 7.08, 8.25, "#5a6068", "metal", true);
+          flo(-6, 6, -7, 7, FY, f);
+          flo(wx0, wx1, 7.0, 8.2, FY, f);
+          sol(wx0, wx1, 8.18, 8.32, f); sol(cap - 0.1, cap + 0.04 * (sd > 0 ? -1 : 1), 7.08, 8.25, f);
+          // a home upstairs: a bedroom at the back behind a half wall, a living room at the front
+          B.box(-6, 1.2, y + 0.02, y + WALL_H, -1.08, -0.92, inn.col, inn.mk, true); sol(-6, 1.2, -1.08, -0.92, f);
+          var ly = f * WALL_H + 0.02;
+          B.prop("bed", X(-3.2), -5.85, 0, ly);
+          B.prop("wardrobe", X(-5.65), -2.6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, ly);
+          B.prop("sofa", X(-5.45), 3.6, sd > 0 ? Math.PI / 2 : -Math.PI / 2, ly);
+          B.prop("coffee", X(-3.9), 3.6, 0, ly);
+          B.prop("plant", X(-5.5), 6.5, 0, ly);
+          B.prop("fan", -1, 3, 0, ly + WALL_H - 0.02);
+        }
+        B.curLv = 0;
+      }
+      if (!open) return;
+      // 🪜 the stairs: lane A carries the flights from storeys 0, 2 (front → back), lane B from 1, 3 (back → front)
+      var axX = B.c === 0, sgn = axX ? B.s : B.c;
+      for (var k = 0; k < up; k++) {
+        var lane = k % 2 ? [7.05, 7.95] : [6.15, 7.05], yA = k ? lvY(k) : g0, yB = lvY(k + 1), fwd = !(k % 2), n = 16;
+        for (var i = 0; i < n; i++) {
+          var t0 = i / n, t1 = (i + 1) / n, z0 = fwd ? 5 - 10 * t0 : -5 + 10 * t0, z1 = fwd ? 5 - 10 * t1 : -5 + 10 * t1, top = yA + (yB - yA) * t1;
+          B.box(X(lane[0]), X(lane[1]), top - 0.22, top, z0, z1, "#b9b2a6", "concrete");
+        }
+        var rr = B.rect(X(lane[0]), X(lane[1]), -5, 5);
+        PH.addRamp(rr[0], rr[1], rr[2], rr[3], axX ? "x" : "z", fwd ? -sgn : sgn, yA, yB, k, k + 1);
+      }
+      var topY = lvY(up);
+      for (var L = 0; L <= up; L++) {
+        var yL = L ? lvY(L) : g0, back = L % 2 === 1;
+        sol(X(7.95), X(8.08), -7.0, 6.95, L);                 // the cage on the outside
+        sol(X(7.03), X(7.07), -5, 5, L);                      // between the lanes
+        if (L === 0) sol(X(6.15), X(7.05), -5.12, -5.0, 0);   // under the first flight's top
+        if (L) {
+          var le = back ? [-6.85, -5] : [5, 6.85];
+          B.box(X(6.1), X(7.95), yL - 0.22, yL, le[0], le[1], "#b9b2a6", "concrete");
+          flo(X(6.0), X(7.95), le[0], le[1], yL, L);
+          if (back) { sol(X(6.1), X(8.08), -7.0, -6.85, L); sol(X(6.15), X(7.95), 5.0, 5.12, L); }
+          else { sol(X(6.1), X(8.08), 6.85, 6.95, L); sol(X(6.15), X(7.95), -5.12, -5.0, L); }
+        }
+      }
+      // the stairwell's cage, a canopy over it
+      B.box(X(7.95), X(8.02), g0, topY + 2.4, -6.95, 6.95, "#4d545c", "metal");
+      B.box(X(6.1), X(8.02), topY + 2.4, topY + 2.55, -6.95, 6.95, ext.col, "facade");
+      // 🛗 the lift shaft at the front corner, open towards the walkway
+      var sx0 = 6.15, sx1 = 7.55, sz0 = 7.05, sz1 = 8.25;
+      B.box(X(sx1), X(sx1 + 0.1), g0, topY + 2.7, sz0 - 0.1, sz1 + 0.1, ext.col, "facade");
+      B.box(X(sx0), X(sx1), g0, topY + 2.7, sz0 - 0.1, sz0, ext.col, "facade");
+      B.box(X(sx0), X(sx1), g0, topY + 2.7, sz1, sz1 + 0.1, ext.col, "facade");
+      B.box(X(sx0), X(sx1 + 0.1), topY + 2.7, topY + 2.9, sz0 - 0.1, sz1 + 0.1, "#cfc6b8", "concrete");
+      var ys = [g0];
+      for (var L2 = 0; L2 <= up; L2++) {
+        sol(X(sx1), X(sx1 + 0.1), sz0 - 0.1, sz1 + 0.1, L2); sol(X(sx0), X(sx1), sz0 - 0.1, sz0, L2); sol(X(sx0), X(sx1), sz1, sz1 + 0.1, L2);
+        if (L2) { ys.push(lvY(L2)); flo(X(sx0 - 0.1), X(sx1), sz0, sz1, lvY(L2), L2); }
+      }
+      var cr = B.rect(X(sx0), X(sx1), sz0, sz1), out = B.w(X(sx0 - 0.9), (sz0 + sz1) / 2);
+      // the storeys get drawn on their own too, shown up to the one you're on
+      b.upper = up; b.levels = [];
+      for (var f2 = 1; f2 <= up; f2++) { var gl = B.lvB[f2].toGroup(true); gl.userData.noEdit = true; gl.visible = false; root.add(gl); b.levels[f2] = gl; }
+      root.remove(b.roof); b.roof = B.roofB.toGroup(true); b.roof.userData.noEdit = true; b.roof.visible = false; root.add(b.roof);
+      storeys.push({ b: b, up: up, sd: sd, area: B.rect(X(6.1), X(8.25), -7.1, 8.45), ys: ys,
+        lift: { minX: cr[0], maxX: cr[1], minZ: cr[2], maxZ: cr[3], x: (cr[0] + cr[1]) / 2, z: (cr[2] + cr[3]) / 2, yaw: B.yaw(sd > 0 ? -Math.PI / 2 : Math.PI / 2), out: { x: out[0], z: out[1] } } });
+    });
+    pendingStoreys = [];
+  }
+
   function buildHome(B, seed, upper) {
     var ext = S(FACADES[seed % FACADES.length], "facade"), r = rng(seed);
     var liv = S(ROOMS[seed % ROOMS.length]), bed = S(ROOMS[(seed + 2) % ROOMS.length]), kit = S("#f6f0dc"), bath = S("#f4f7f8", "tiles");
@@ -827,29 +962,9 @@ LVS.City = (function () {
     // roof or upper floors
     var top = WALL_H;
     if (upper) {
-      for (var f = 1; f <= upper; f++) {
-        var y = B.y0 + f * WALL_H;
-        B.box(-6.05, 6.05, y - 0.12, y + 0.02, -7.05, 7.05, "#d6cfc2", "concrete", true, { bottom: true });
-        var ow = [win(-5, -3.2), win(-1.5, 0.5), win(3, 5)];
-        var oz = [win(-5, -3), win(3, 5)];
-        [[false, 7], [false, -7]].forEach(function (wv) {
-          B.box(-6.05, 6.05, y, y + WALL_H, wv[1] - 0.08, wv[1] + 0.08, ext.col, "facade", true);
-        });
-        [[true, -6], [true, 6]].forEach(function (wv) {
-          B.box(wv[1] - 0.08, wv[1] + 0.08, y, y + WALL_H, -7, 7, ext.col, "facade", true);
-        });
-        // windows (dark glass panes on the facade) and a balcony at the front
-        ow.forEach(function (o) {
-          B.box(o.a, o.b, y + o.y0, y + o.y1, 7.08, 7.12, "#4b5b66", "glass", true);
-          B.box(o.a, o.b, y + o.y0, y + o.y1, -7.12, -7.08, "#4b5b66", "glass", true);
-        });
-        oz.forEach(function (o) {
-          B.box(-6.12, -6.08, y + o.y0, y + o.y1, o.a, o.b, "#4b5b66", "glass", true);
-          B.box(6.08, 6.12, y + o.y0, y + o.y1, o.a, o.b, "#4b5b66", "glass", true);
-        });
-        B.box(-2, 2, y - 0.1, y + 0.05, 7.1, 8.2, "#cfc6b8", "concrete", true);
-        B.box(-2, 2, y + 0.05, y + 1.0, 8.15, 8.22, "#5a6068", "metal", true);
-      }
+      // the storeys upstairs, their stairs and lift are built once every building is placed
+      // (buildStoreys: the stairs go on whichever side has room)
+      pendingStoreys.push({ B: B, upper: upper, ext: ext, seed: seed, liv: liv, bed: bed });
       top = WALL_H * (upper + 1);
       B.box(-6.1, 6.1, B.y0 + top - 0.12, B.y0 + top + 0.02, -7.1, 7.1, "#d6cfc2", "concrete", true);
     }
@@ -1314,7 +1429,7 @@ LVS.City = (function () {
   /* ------------------------------------------------------------------ */
   /* build / update                                                      */
   /* ------------------------------------------------------------------ */
-  var inside = null;
+  var inside = null, lvShown = 0;
 
   function build(scene, state) {
     st = state; PH = LVS.Physics;
@@ -1327,6 +1442,7 @@ LVS.City = (function () {
     var ground = new Batch();
     buildStreets(ground);
     layout(ground);
+    buildStoreys();
     var gg = ground.toGroup(false); gg.children.forEach(function (m) { m.castShadow = false; });
     root.add(gg);
     Object.keys(shellBatches).forEach(function (k) {
@@ -1355,8 +1471,15 @@ LVS.City = (function () {
     var fc = state.focus;                 // watching someone (js/06c-cast.js): their building opens up
     if (fc) { px = fc.x; pz = fc.z; }
     // roofs lift off the building you're in
-    var b = p.inVehicle && !fc ? null : buildingAt(px, pz);
+    var b = p.inVehicle && !fc ? null : buildingAt(px, pz), lvNow = fc ? (fc.lv || 0) : (p.lv || 0);
+    if (b !== inside || lvNow !== lvShown) {
+      // 🏢 upstairs: the storeys up to the one you're on are drawn, the rest lift away with the roof
+      if (inside && inside.levels) inside.levels.forEach(function (g) { if (g) g.visible = false; });
+      if (b && b.levels) b.levels.forEach(function (g, f) { if (g) g.visible = f <= lvNow; });
+      if (b === inside) { lvShown = lvNow; lastRefresh.t = -1; }
+    }
     if (b !== inside) {
+      lvShown = lvNow;
       // the chunk's merged roofs give way to each building's own roof,
       // all but the one you're in
       if (inside) {
@@ -1388,6 +1511,7 @@ LVS.City = (function () {
     bounds: { minX: X_WEST_EDGE + 0.6, maxX: 54, minZ: -195, maxZ: 195 },
     _props: function () { return props; },
     openings: function () { return openings; },
+    storeys: function () { return storeys; },
     propOf: propOf, propGet: propGet, propSet: propSet
   };
 })();

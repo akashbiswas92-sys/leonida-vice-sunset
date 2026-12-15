@@ -83,6 +83,13 @@ LVS.Physics = (function () {
     }
     return null;
   }
+  /* the floor of storey lv under a point, or null */
+  function levelFloor(x, z, lv) {
+    var rp = rampAt(x, z, lv); if (rp) return rp.y;
+    var lf = fgrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL))), hy = null;
+    if (lf) for (var k = 0; k < lf.length; k++) { var q = lf[k]; if (q.lv === lv && x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && (hy === null || q.y > hy)) hy = q.y; }
+    return hy;
+  }
   function groundY(x, z, lv) {
     lv = lv || 0;
     if (lv || ramps.length) { var rp = rampAt(x, z, lv); if (rp) return rp.y; }
@@ -176,6 +183,6 @@ LVS.Physics = (function () {
     if (it.y !== undefined) { unlink(fgrid, it, it.minX, it.maxX, it.minZ, it.maxZ); var b = floors.indexOf(it); if (b >= 0) floors.splice(b, 1); return; }
     unlink(grid, it, it.minX, it.maxX, it.minZ, it.maxZ); var c = boxes.indexOf(it); if (c >= 0) boxes.splice(c, 1);
   }
-  return { setOff: function (cat, off) { OFF[cat] = !!off; }, isOff: function (cat) { return !!OFF[cat]; }, clear: clear, remove: remove, addBox: addBox, addRect: addRect, addCircle: addCircle, addFloor: addFloor, addRamp: addRamp, rampAt: rampAt, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
+  return { setOff: function (cat, off) { OFF[cat] = !!off; }, isOff: function (cat) { return !!OFF[cat]; }, clear: clear, remove: remove, addBox: addBox, addRect: addRect, addCircle: addCircle, addFloor: addFloor, addRamp: addRamp, rampAt: rampAt, levelFloor: levelFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
     _counts: function () { return { boxes: boxes.length, circles: circles.length, floors: floors.length }; } };
 })();

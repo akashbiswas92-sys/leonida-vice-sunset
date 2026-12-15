@@ -564,6 +564,17 @@ bathroom, bedroom, ward, classroom...). The new population (Phase 2) and
 daily routines (Phase 3) will use it: who lives where, going to work or
 school, cooking, bathing and sleeping at home.
 
+### 🏢 Upstairs: storeys, stairs and lifts (`js/03m-storeys.js`)
+
+The blocks of flats have 1–3 storeys over the ground floor, and every one of them can be walked into:
+
+- **🪜 Stairs** run up the outside of the building in two lanes, one flight per storey, turning at a landing on each floor. Climb past half way and you're on the next storey.
+- **🛗 Lift** at the front corner: step in and the floor buttons show (G, 1, 2, 3). You ride up with the cabin and step out onto that floor's front walkway.
+- **Doors upstairs**: one off the walkway (from the lift), one off the stair landing.
+- **Each storey is a home**: a bedroom at the back behind a half wall and a living room at the front, with its own furniture.
+- **Only the storey you're on counts.** Its walls, floor and furniture stop you; the rooms below and above don't (`js/03-physics.js`: walls, floors and stairs carry a storey number, `lv`). Inside, the storeys above lift away with the roof so the camera looks down into your floor.
+- The stairs go on whichever side of the block has room; a block squeezed between neighbours keeps its upper floors shut.
+
 ## The wider world: outskirts, sea link and islands (`js/03d-islands.js`)
 
 North of the city the seafront road runs on past the last block (z −212)
