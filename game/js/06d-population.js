@@ -524,8 +524,87 @@ LVS.Population = (function () {
       R.jit = (R.rnd() - 0.5) * 0.5;
       if (R.role === "kid") R.seat = kidN++;
     });
+    if (LVS.Society && LVS.Society.restore) try { LVS.Society.restore(); } catch (e) { if (window.console) console.warn("Society:", e.message); }
     // everyone starts where their day has them right now
     residents.forEach(function (R) { R.yaw = R.rnd() * Math.PI * 2; begin(R, wanted(R, clock.min / 60), true); });
+  }
+
+  /* ---------------- new people (js/06p-society.js): citizens you add, babies grown up ----------------
+     spec: { id, first, surname, kind, role, famId | home (a free home's id), famRole, seed } */
+  function freeHomes() {
+    var used = {}; families.forEach(function (f) { used[f.home.id] = 1; });
+    return LVS.City.places().filter(function (p) { return (p.kind === "house" || p.kind === "flat") && !used[p.id]; });
+  }
+  function addPerson(spec) {
+    var fam = spec.famId ? families.filter(function (f) { return f.id === spec.famId; })[0] : null;
+    if (!fam) {
+      var home = freeHomes().filter(function (h) { return !spec.home || h.id === spec.home; })[0] || freeHomes()[0];
+      if (!home) return null;
+      fam = { id: spec.newFam || ("nf" + Date.now().toString(36)), surname: spec.surname || "Kumar", home: home, members: [], skin: SKIN[(spec.seed || 7) % SKIN.length] };
+      families.push(fam); home.building.occ = home.building.occ || {};
+    }
+    var role = spec.role === "kid" || spec.role === "elder" ? spec.role : "adult";
+    var kind = role === "kid" ? (spec.kind === "woman" || spec.kind === "girl" ? "girl" : "boy") : (spec.kind === "woman" || spec.kind === "girl" ? "woman" : "man");
+    var R = person(fam, kind, role, spec.first || "Guest", spec.seed || (5000 + residents.length * 13));
+    R.id = spec.id; R.famRole = spec.famRole || null; R.added = true;
+    R.jit = (R.rnd() - 0.5) * 0.5;
+    if (role === "kid") {
+      R.seat = residents.filter(function (o) { return o.role === "kid"; }).length - 1;
+      R.washAt = 6.8 + fam.members.filter(function (o) { return o.role === "kid"; }).length * 0.15; R.bed = "kbed2";
+    } else {
+      var grown = fam.members.filter(function (o) { return o.role !== "kid"; }).length;
+      R.bed = grown === 1 ? "bedL" : grown === 2 ? "bedR" : "sofaBed";
+      R.bathAt = 6.0 + (grown - 1) * 0.42;
+    }
+    if (!fam.cook || fam.members.length === 1) fam.cook = R.role !== "kid" ? R : fam.cook || R;
+    if (ready) {
+      try { begin(R, wanted(R, hourNow()), true); } catch (e) {}
+      if (kinds[R.kind]) { try { template(R.kind, R.outfit); } catch (e) {} queue.push(R); }
+    }
+    return R;
+  }
+  function addFamily(spec) {
+    var ex = families.filter(function (f) { return f.id === spec.id; })[0]; if (ex) return ex;
+    var home = freeHomes().filter(function (h) { return !spec.home || h.id === spec.home; })[0] || (spec.home ? null : freeHomes()[0]);
+    if (!home) return null;
+    var fam = { id: spec.id, surname: spec.surname || "Kumar", home: home, members: [], skin: SKIN[(spec.seed || 3) % SKIN.length] };
+    families.push(fam); home.building.occ = home.building.occ || {};
+    return fam;
+  }
+  // a move to another household (newlyweds); a family left empty is gone and its home free
+  function movePerson(R, fam, famRole) {
+    var old = R.family; if (!fam || old === fam) return false;
+    var j = old.members.indexOf(R); if (j >= 0) old.members.splice(j, 1);
+    if (old.cook === R) old.cook = old.members.filter(function (o) { return o.role !== "kid"; })[0] || old.members[0] || null;
+    if (!old.members.length) { var k = families.indexOf(old); if (k >= 0) families.splice(k, 1); }
+    R.family = fam; fam.members.push(R); R.famRole = famRole || null;
+    R.name = R.first + " " + fam.surname;
+    var grown = fam.members.filter(function (o) { return o.role !== "kid"; });
+    R.bed = grown.length === 1 ? "bedL" : grown.length === 2 ? "bedR" : "sofaBed";
+    R.bathAt = 6.0 + (grown.length - 1) * 0.42;
+    if (!fam.cook || fam.cook.role === "kid") fam.cook = R;
+    if (ready && R.state !== "ride" && !R.played) try { begin(R, wanted(R, hourNow()), false); } catch (e) {}
+    return true;
+  }
+  // a new body of R's kind (a child grown up): the old one goes, the new one comes in the queue
+  function rebody(R) {
+    if (R.played) return false;
+    if (R.root && R.root.parent) R.root.parent.remove(R.root);
+    R.root = null; R.rig = null; R.body = null; R.meshes = null;
+    if (ready && kinds[R.kind]) { try { template(R.kind, R.outfit); } catch (e) {} queue.push(R); }
+    return true;
+  }
+  function removePerson(R) {
+    if (!R || R.played) return false;
+    release(R);
+    var q = queue.indexOf(R); if (q >= 0) queue.splice(q, 1);
+    var i = residents.indexOf(R); if (i >= 0) residents.splice(i, 1);
+    var fam = R.family, j = fam.members.indexOf(R); if (j >= 0) fam.members.splice(j, 1);
+    if (fam.cook === R) fam.cook = fam.members.filter(function (o) { return o.role !== "kid"; })[0] || fam.members[0] || null;
+    if (!fam.members.length) { var k = families.indexOf(fam); if (k >= 0) families.splice(k, 1); }
+    if (R.root && R.root.parent) R.root.parent.remove(R.root);
+    R.gone = true;
+    return true;
   }
 
   /* ---------------- the clock and the light ---------------- */
@@ -663,6 +742,8 @@ LVS.Population = (function () {
   function wanted(R, h) {
     var j = R.jit || 0, cook = R.family.cook === R;
     if (R.goHome) return "tv";                 // heading home to get dressed (js/06l-react.js, js/06k-brain.js)
+    var so = LVS.Society && LVS.Society.override ? LVS.Society.override(R, h) : null;   // an instructor's order, hunger, tiredness (js/06p-society.js)
+    if (so) return so;
     if (R.role !== "kid" && R.bathAt && within(h, R.bathAt, R.bathAt + 0.38)) return "bath";
     if (R.role === "kid") {
       if (h < 6.75 + j * 0.3 || h >= 21 + j) return "sleep";
@@ -686,7 +767,7 @@ LVS.Population = (function () {
     }
     if (cook && (within(h, 6.85, 7.7) || within(h, 19.2, 20.0) || (!R.job && within(h, 11.6, 12.7)))) return "cook";
     if (R.job) {
-      var J = JOB_HOURS[R.job.kind] || [9, 18];
+      var J = (R.job.custom && R.job.custom.hours) || JOB_HOURS[R.job.kind] || [9, 18];
       if (within(h, J[0] - 0.45, J[1])) return "work";
       if (within(h, 7.7, 8.1) && J[0] >= 8.6) return "eat";
       if (h < J[0]) return "idle";
@@ -722,6 +803,7 @@ LVS.Population = (function () {
       if (R.ride && A) return A.job ? (A.state === "carry" ? "driving a fare in auto " + A.plate : "driving auto " + A.plate + " to pick someone up") : "driving auto " + A.plate + ", looking for fares";
       return "waiting at the auto stand for the auto";
     }
+ if (R.job.custom) return R.job.custom.name.toLowerCase() + " at " + (R.job.place.label || "work") + (R.job.custom.floor ? ", floor " + R.job.custom.floor : "");
     return k === "shopkeeper" ? "minding the " + (R.job.place.label || "shop").toLowerCase()
       : k === "doctor" ? "on duty at the hospital" : k === "teacher" ? "teaching at the school" : "on duty at the police station";
   }
@@ -952,7 +1034,9 @@ LVS.Population = (function () {
       then = { act: act, at: fh, face: yawIn(fh, -Math.PI / 2), friend: fr };
       if (!teleport) pts = tripTo(R, fr.home, { pts: [{ x: fh.door.x, z: fh.door.z }, nodeW(fh, "hallIn"), end] });
     } else if (act === "errand") {
-      var shops = P.filter(function (pp) { return pp.kind === "shop"; }), shop = pick(r, shops);
+      var shops = P.filter(function (pp) { return pp.kind === "shop"; }), want = R.wantPlace || null;
+      if (!want && R.wantShop) want = shops.filter(function (pp) { return pp.shop === R.wantShop; })[0] || null;
+      var shop = want && want.building ? want : pick(r, shops);
       var ib3 = intoBuilding(shop.building, visitSpot(shop.building, r));
       then = { act: act, at: shop.building, exit: ib3.exit, face: ib3.face, stay: 15 + r() * 20, shop: shop };
       end = ib3.pts[ib3.pts.length - 1];
@@ -1345,5 +1429,5 @@ LVS.Population = (function () {
     hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
-    approachPath: approachPath, clock: clock, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
+    approachPath: approachPath, clock: clock, addPerson: addPerson, removePerson: removePerson, addFamily: addFamily, movePerson: movePerson, rebody: rebody, freeHomes: freeHomes, visitSpot: visitSpot, gameNow: gameNow, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };
 })();

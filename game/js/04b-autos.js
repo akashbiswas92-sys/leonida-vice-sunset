@@ -366,6 +366,7 @@ LVS.Autos = (function () {
     if (r.who === "player") {
       var fare = r.fare || 30;
       st.cash = Math.max(0, (st.cash || 0) - fare);
+      if (LVS.Society && a.driver) LVS.Society.earn(a.driver, fare);          // the driver's takings (js/06p-society.js)
       var cp = LVS.State.$("cash-pill"); if (cp) cp.textContent = "$" + st.cash.toLocaleString();
       window.showToast && window.showToast("🛺 " + (r.toName || "Arrived") + " — paid ₹" + fare + " to " + (a.driver ? a.driver.first : "the driver"));
       if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got off an auto-rickshaw at " + (r.toName || "the stop") + " and paid the fare", a.car.mesh.position.x, a.car.mesh.position.z, { r: 14 });

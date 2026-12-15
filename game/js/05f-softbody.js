@@ -22,7 +22,7 @@
 window.LVS = window.LVS || {};
 
 LVS.SoftBody = (function () {
-  var st = null, KEY = "lvs-soft", NS = 9;
+  var st = null, KEY = "lvs-soft", NS = 15;
   // regions: height from the feet and sideways offset as fractions of the body's height;
   // side: which surface the soft flesh sits under (front, back, or the middle of the limb)
   var REG = {
@@ -30,15 +30,19 @@ LVS.SoftBody = (function () {
     buttL: { y: 0.49, x: 0.048, side: -1, r: 0.066 }, buttR: { y: 0.49, x: -0.048, side: -1, r: 0.066 },
     belly: { y: 0.6, x: 0, side: 1, r: 0.068 },
     thighL: { y: 0.4, x: 0.055, side: 0, r: 0.06 }, thighR: { y: 0.4, x: -0.055, side: 0, r: 0.06 },
-    spotL: null, spotR: null
+    spotL: null, spotR: null, p1L: null, p1R: null, p2L: null, p2R: null, p3L: null, p3R: null
   };
-  var SLOT = { chestL: 0, chestR: 1, buttL: 2, buttR: 3, belly: 4, thighL: 5, thighR: 6, spotL: 7, spotR: 8 };
+  var SLOT = { chestL: 0, chestR: 1, buttL: 2, buttR: 3, belly: 4, thighL: 5, thighR: 6, spotL: 7, spotR: 8, p1L: 9, p1R: 10, p2L: 11, p2R: 12, p3L: 13, p3R: 14 };
   var GROUPS = [
     { id: "chest", name: "Chest", regs: ["chestL", "chestR"], adultOnly: true },
     { id: "butt", name: "Bottom", regs: ["buttL", "buttR"], adultOnly: true },
     { id: "belly", name: "Belly", regs: ["belly"] },
     { id: "thighs", name: "Thighs", regs: ["thighL", "thighR"] },
-    { id: "spot", name: "Your own spot", regs: ["spotL", "spotR"], custom: true }
+    { id: "spot", name: "Your own spot", regs: ["spotL", "spotR"], custom: true },
+    // 🖌 parts you paint on the body yourself
+    { id: "p1", name: "🖌 Painted part 1", regs: ["p1L", "p1R"], custom: true, painted: true },
+    { id: "p2", name: "🖌 Painted part 2", regs: ["p2L", "p2R"], custom: true, painted: true },
+    { id: "p3", name: "🖌 Painted part 3", regs: ["p3L", "p3R"], custom: true, painted: true }
   ];
   // k: spring stiffness, c: damping, m: how much the movement throws it, max: furthest it goes (x height)
   var FEEL = {
@@ -58,7 +62,10 @@ LVS.SoftBody = (function () {
       butt: { feel: woman ? "soft" : "off", amt: 1, ev: "none", evs: 0 },
       belly: { feel: woman ? "soft" : "off", amt: 0.5, ev: woman ? "breath" : "none", evs: 0.05 },
       thighs: { feel: woman ? "soft" : "off", amt: 0.5, ev: "none", evs: 0 },
-      spot: { feel: "off", amt: 1, ev: "none", evs: 0, y: 0.6, x: 0.05, side: 1, r: 0.05, mirror: true }
+      spot: { feel: "off", amt: 1, ev: "none", evs: 0, y: 0.6, x: 0.05, side: 1, r: 0.05, mirror: true },
+      p1: { feel: "off", amt: 1, ev: "none", evs: 0, y: 0.6, x: 0.05, side: 1, r: 0.05, mirror: false, painted: false },
+      p2: { feel: "off", amt: 1, ev: "none", evs: 0, y: 0.6, x: 0.05, side: 1, r: 0.05, mirror: false, painted: false },
+      p3: { feel: "off", amt: 1, ev: "none", evs: 0, y: 0.6, x: 0.05, side: 1, r: 0.05, mirror: false, painted: false }
     } };
   }
   function all() { try { return JSON.parse(localStorage.getItem(KEY) || "{}") || {}; } catch (e) { return {}; } }
@@ -138,9 +145,9 @@ LVS.SoftBody = (function () {
           // no extra vertex attributes (bodies with morph targets have no slots to spare): each
           // vertex's weight comes from its rest position in the skeleton's bind space
           sh.uniforms.uSoftB = this.userData.softU.uSoftB; sh.uniforms.uSoftS = this.userData.softU.uSoftS;
-          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uSoftO[9];\nuniform vec4 uSoftC[9];\nuniform vec4 uSoftB[9];\nuniform float uSoftS[9];")
+          sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform vec3 uSoftO[" + NS + "];\nuniform vec4 uSoftC[" + NS + "];\nuniform vec4 uSoftB[" + NS + "];\nuniform float uSoftS[" + NS + "];")
             .replace("#include <skinning_vertex>", "#include <skinning_vertex>\n#ifdef USE_SKINNING\n{ vec3 p0 = transformed; vec3 bp = (bindMatrix * vec4(position, 1.0)).xyz; vec3 add = vec3(0.0);\n" +
-              "for (int i = 0; i < 9; i++) { float r = uSoftB[i].w; if (r <= 0.0) continue; vec3 d = bp - uSoftB[i].xyz;\n" +
+              "for (int i = 0; i < " + NS + "; i++) { float r = uSoftB[i].w; if (r <= 0.0) continue; vec3 d = bp - uSoftB[i].xyz;\n" +
               "  float e = sqrt(d.x * d.x / 0.8 + d.y * d.y + d.z * d.z / 1.15) / r; if (e >= 1.0) continue;\n" +
               "  float w = smoothstep(0.0, 1.0, (1.0 - e) / 0.55); if (uSoftS[i] != 0.0) w *= smoothstep(0.0, 1.0, (d.z * uSoftS[i] / r + 0.35) / 0.6);\n" +
               "  add += w * (uSoftO[i] + (p0 - uSoftC[i].xyz) * uSoftC[i].w); }\n" +
@@ -163,7 +170,9 @@ LVS.SoftBody = (function () {
 
   /* ---------------- a soft body ---------------- */
   var bodies = [];       // { rig, who, cfg, M, regs, spr[], meshes[], body, anchors[], last }
-  function sig(cfg) { var g = cfg.parts.spot; return JSON.stringify([cfg.on, g.y, g.x, g.side, g.r, g.mirror, GROUPS.map(function (G) { return cfg.parts[G.id].feel === "off" ? 0 : 1; })]); }
+  function sig(cfg) {
+    return JSON.stringify([cfg.on, GROUPS.map(function (G) { var g = cfg.parts[G.id] || {}; return [g.feel === "off" ? 0 : 1, g.at || 0, G.custom ? [g.y, g.x, g.side, g.r, g.mirror] : 0]; })]);
+  }
   function regsFor(M, cfg, who) {
     var regs = new Array(NS);
     if (!cfg.on) return regs;
@@ -172,6 +181,7 @@ LVS.SoftBody = (function () {
       G.regs.forEach(function (k, j) {
         var R = REG[k];
         if (G.custom) { if (j === 1 && !pt.mirror) return; R = { y: pt.y, x: j === 0 ? pt.x : -pt.x, side: pt.side, r: pt.r }; }
+        else if (pt.at) R = { y: pt.at.y, x: G.regs.length > 1 ? (j === 0 ? Math.abs(pt.at.x) : -Math.abs(pt.at.x)) : pt.at.x, side: pt.at.side, r: pt.at.r };   // 🖌 painted where it belongs on this body
         var g = place(M, R); if (g) { g.group = G.id; regs[SLOT[k]] = g; }
       });
     });
@@ -348,6 +358,113 @@ LVS.SoftBody = (function () {
     bodies.slice().forEach(function (sb) { if (sb.who.key === key) { sb.cfg = cfgFor(sb.who); var ns = sig(sb.cfg); if (ns !== sb.sig) { sb.sig = ns; build(sb); } } });
   }
 
+  /* ---------------- 🖌 painting a part on the body ----------------
+     Drag over the character (the camera turns to face them): the touched
+     skin turns pink. ✔ Use fits a soft region to the painted skin —
+     its height, side, front or back and size — for a painted part of your
+     own, or moves a built-in part (chest, bottom, belly, thighs) to where
+     it really is on this body. Grown-up bodies only, like every soft part. */
+  var paint = null;        // { g, body, M, idx: {}, list: [], scr: null, dots, brush, cam }
+  function bodyFor(rig) {
+    var meshes = skinned(rig.root, rig.skeleton); if (!meshes.length) return null;
+    var body = bodyOf(meshes); tmp();
+    return { body: body, M: body.userData.softM || (body.userData.softM = measure(body)) };
+  }
+  function startPaint(g) {
+    var w = playerWho(), p = st.player; if (!w || w.kid || !p.rig || !p.rig.skeleton) return;
+    var b = bodyFor(p.rig); if (!b) return;
+    paint = { g: g, body: b.body, M: b.M, idx: {}, list: [], scr: null, dots: null, brush: paint ? paint.brush : 22, cam: st.camMode };
+    if (st.camMode !== 2 && st.camMode !== 4) st.camMode = 2;            // face them
+    if (LVS.Controls && LVS.Controls.syncCam) try { LVS.Controls.syncCam(); } catch (e) {}
+    render();
+  }
+  function endPaint(use) {
+    if (!paint) return;
+    var pp = paint; paint = null;
+    if (pp.dots && pp.dots.parent) pp.dots.parent.remove(pp.dots);
+    if (pp.cam !== undefined) st.camMode = pp.cam;
+    if (use && pp.list.length >= 3) applyPaint(pp);
+    else if (use && window.showToast) window.showToast("Paint a little more of the body first");
+    render();
+  }
+  // the screen positions of a sample of the skin, as the body stands now
+  function sampleScreen(pp) {
+    var body = pp.body, n = pp.M.n, step = Math.max(1, Math.ceil(n / 7000)), v = new THREE.Vector3(), cam = st.camera;
+    var w = window.innerWidth, h = window.innerHeight, out = [];
+    body.updateMatrixWorld(true);
+    for (var i = 0; i < n; i += step) {
+      body.boneTransform(i, v); v.applyMatrix4(body.matrixWorld);
+      var wx = v.x, wy = v.y, wz = v.z, dist = v.distanceTo(cam.position); v.project(cam);
+      if (v.z > 1 || v.z < -1) continue;
+      out.push({ i: i, x: (v.x + 1) / 2 * w, y: (1 - v.y) / 2 * h, z: dist, w: [wx, wy, wz] });
+    }
+    pp.scr = out;
+  }
+  function brushAt(cx, cy) {
+    var pp = paint; if (!pp) return;
+    if (!pp.scr) sampleScreen(pp);
+    var r = pp.brush, hit = pp.scr.filter(function (q) { return Math.abs(q.x - cx) < r && Math.abs(q.y - cy) < r && Math.hypot(q.x - cx, q.y - cy) < r; });
+    if (!hit.length) return;
+    var zmin = Math.min.apply(null, hit.map(function (q) { return q.z; }));
+    var added = false;
+    var H = 0.06;          // metres: the near skin only: within a few centimetres of the nearest point under the brush
+    hit.forEach(function (q) { if (q.z < zmin + H && !pp.idx[q.i]) { pp.idx[q.i] = 1; pp.list.push(q); added = true; } });   // the near skin only
+    if (added) drawDots(pp);
+  }
+  function drawDots(pp) {
+    var pos = new Float32Array(pp.list.length * 3);
+    pp.list.forEach(function (q, k) { pos[k * 3] = q.w[0]; pos[k * 3 + 1] = q.w[1]; pos[k * 3 + 2] = q.w[2]; });
+    if (!pp.dots) {
+      pp.dots = new THREE.Points(new THREE.BufferGeometry(), new THREE.PointsMaterial({ color: 0xff4fa3, size: 0.018, depthTest: false, transparent: true, opacity: 0.85 }));
+      pp.dots.renderOrder = 999; st.scene.add(pp.dots);
+    }
+    pp.dots.geometry.setAttribute("position", new THREE.BufferAttribute(pos, 3));
+    pp.dots.geometry.computeBoundingSphere();
+    var el = panel && panel.querySelector("[data-paintn]"); if (el) el.textContent = pp.list.length;
+  }
+  // fit a region to the painted skin (bind space, as fractions of the body's height)
+  function fitPaint(pp) {
+    var M = pp.M, P = M.pts, cx = 0, cy = 0, cz = 0, n = pp.list.length;
+    pp.list.forEach(function (q) { cx += P[q.i * 3]; cy += P[q.i * 3 + 1]; cz += P[q.i * 3 + 2]; });
+    cx /= n; cy /= n; cz /= n;
+    var dl = pp.list.map(function (q) { return Math.hypot(P[q.i * 3] - cx, P[q.i * 3 + 1] - cy, P[q.i * 3 + 2] - cz); }).sort(function (a, b) { return a - b; });
+    var rr = dl[Math.floor(dl.length * 0.85)] * 1.1;
+    // front, back or the middle of a limb: where the painted skin sits in its slice of the body
+    var slab = 0.035 * M.H, lo = 1e9, hi = -1e9, pz = cz * M.fwd;
+    for (var i = 0; i < M.n; i++) {
+      if (Math.abs(P[i * 3 + 1] - cy) > slab || Math.abs(P[i * 3] - cx) > slab * 0.8) continue;
+      var z = P[i * 3 + 2] * M.fwd; if (z < lo) lo = z; if (z > hi) hi = z;
+    }
+    var side = 0;
+    if (hi > lo) { var t = (pz - lo) / (hi - lo); side = t > 0.62 ? 1 : t < 0.38 ? -1 : 0; }
+    return { y: (cy - M.minY) / M.H, x: (cx - M.cx) / M.H, side: side, r: Math.max(0.015, Math.min(0.15, rr / M.H * 0.95)) };
+  }
+  function applyPaint(pp) {
+    var f = fitPaint(pp), G = GROUPS.filter(function (x) { return x.id === pp.g; })[0]; if (!G) return;
+    edit(function (c) {
+      var pt = c.parts[pp.g];
+      if (G.custom) { pt.y = f.y; pt.x = f.x; pt.side = f.side; pt.r = f.r; pt.painted = true; if (pt.feel === "off") pt.feel = "soft"; }
+      else { pt.at = { y: f.y, x: G.regs.length > 1 ? Math.abs(f.x) : f.x, side: f.side, r: f.r }; if (pt.feel === "off") pt.feel = "soft"; }
+    });
+    if (window.showToast) window.showToast("🖌 " + G.name.replace(/^🖌 /, "") + ": painted — " + (f.side > 0 ? "front" : f.side < 0 ? "back" : "middle") + ", size " + f.r.toFixed(3), 2400);
+  }
+  var painting = false;
+  function hookPaint() {
+    if (hookPaint.done) return; hookPaint.done = true;
+    var canvas = function () { return st.renderer && st.renderer.domElement; };
+    window.addEventListener("pointerdown", function (e) {
+      if (!paint || e.target !== canvas()) return;
+      e.stopImmediatePropagation(); e.preventDefault();
+      painting = true; paint.scr = null; brushAt(e.clientX, e.clientY);
+    }, true);
+    window.addEventListener("pointermove", function (e) {
+      if (!paint || !painting) return;
+      e.stopImmediatePropagation(); brushAt(e.clientX, e.clientY);
+    }, true);
+    window.addEventListener("pointerup", function (e) { if (painting) { painting = false; if (paint) e.stopImmediatePropagation(); } }, true);
+    ["touchstart", "touchmove"].forEach(function (ev) { window.addEventListener(ev, function (e) { if (paint && e.target === canvas()) e.stopImmediatePropagation(); }, { capture: true, passive: true }); });
+  }
+
   /* ---------------- the panel ---------------- */
   var panel = null, open = false;
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"]/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]; }); }
@@ -365,10 +482,24 @@ LVS.SoftBody = (function () {
     if (w.kid) { panel.innerHTML = h + '<div style="opacity:.85">' + esc(w.name) + " is a child. Children's bodies are never given soft or bouncy parts.</div>"; return; }
     var c = cfgFor(w);
     h += '<div style="opacity:.75;font-size:11px;margin-bottom:6px">' + esc(w.name) + ': how each part of the body moves. Soft and bouncy flesh lags and wobbles as you move; stiff hardly moves; curvable swings and bends the most. A part can also change shape during an event.</div>';
+    if (paint) {
+      var pg = GROUPS.filter(function (x) { return x.id === paint.g; })[0];
+      h += '<div style="margin:6px 0;padding:8px;border-radius:12px;background:rgba(255,79,163,0.18);border:1px solid rgba(255,79,163,0.6)"><b>🖌 Painting: ' + esc(pg ? pg.name.replace(/^🖌 /, "") : "") + '</b>' +
+        '<div style="font-size:11px;opacity:.85;margin:3px 0">Drag over the body where this part is. <b data-paintn>' + paint.list.length + '</b> points painted.</div>' +
+        '<label style="font-size:12px">Brush <input type="range" data-a2="brush" min="8" max="60" step="1" value="' + paint.brush + '"></label><div>' +
+        '<button data-a="puse" style="' + BTN + 'background:rgba(39,120,90,0.95)">✔ Use this</button><button data-a="pclear" style="' + BTN + '">🧽 Clear</button><button data-a="pcancel" style="' + BTN + '">✖ Cancel</button></div></div>';
+    }
     h += '<button data-a="onoff" style="' + BTN + (c.on ? "background:rgba(39,120,90,0.95)" : "") + '">' + (c.on ? "✔ Soft body ON" : "Soft body OFF") + '</button> <button data-a="kick" style="' + BTN + '">🔔 Shake test</button>';
     GROUPS.forEach(function (G) {
       var pt = c.parts[G.id];
-      h += '<div style="margin-top:8px;padding:7px 8px;border-radius:12px;background:rgba(255,255,255,0.06)"><b>' + G.name + "</b><div>" +
+      if (G.painted && !pt.painted && pt.feel === "off") {
+        h += '<div style="margin-top:8px;padding:7px 8px;border-radius:12px;background:rgba(255,255,255,0.06)"><b>' + G.name + '</b> <button data-a="paint" data-g="' + G.id + '" style="' + BTN + '">🖌 Paint it on the body</button></div>';
+        return;
+      }
+      h += '<div style="margin-top:8px;padding:7px 8px;border-radius:12px;background:rgba(255,255,255,0.06)"><b>' + G.name + "</b>" +
+        ' <button data-a="paint" data-g="' + G.id + '" style="' + BTN + 'padding:2px 7px" title="Paint where this part is on the body">🖌 ' + (G.painted ? "Repaint" : "Paint where") + '</button>' +
+        (!G.custom && pt.at ? '<button data-a="unpaint" data-g="' + G.id + '" style="' + BTN + 'padding:2px 7px" title="Back to the usual place">↺</button>' : '') +
+        (G.painted ? '<button data-a="pdel" data-g="' + G.id + '" style="' + BTN + 'padding:2px 7px">🗑</button>' : '') + "<div>" +
         Object.keys(FEEL).map(function (f) { return '<button data-g="' + G.id + '" data-feel="' + f + '" style="' + BTN + (pt.feel === f ? "background:rgba(224,69,123,0.85);" : "") + '">' + (f === "off" ? "Off" : FEEL[f].label) + "</button>"; }).join("") + "</div>";
       if (pt.feel !== "off") {
         h += sl(G.id, "amt", "Amount", pt.amt, 0.2, 2, 0.1, "×") +
@@ -376,9 +507,11 @@ LVS.SoftBody = (function () {
           (pt.ev !== "none" ? sl(G.id, "evs", "Swell (+) / tighten (−)", pt.evs, -0.4, 0.6, 0.01, "") : "") +
           (/^rel_/.test(pt.ev) ? sl(G.id, "evt", "When the feeling is above (0–1)", isFinite(pt.evt) ? pt.evt : 0.5, 0, 1, 0.05, "") +
             '<div style="font-size:10px;opacity:.6">Towards anyone within 8 m — set feelings in 👥 Cast → 💞 Relations. ' + (w.R ? "" : "Only residents have feelings: this works while you play a resident.") + "</div>" : "");
-        if (G.custom) h += sl(G.id, "y", "Height on the body", pt.y, 0.05, 0.98, 0.005, "") + sl(G.id, "x", "Out to the side", pt.x, 0, 0.2, 0.005, "") + sl(G.id, "r", "Size", pt.r, 0.015, 0.15, 0.005, "") +
+        if (G.custom && !G.painted) h += sl(G.id, "y", "Height on the body", pt.y, 0.05, 0.98, 0.005, "") + sl(G.id, "x", "Out to the side", pt.x, 0, 0.2, 0.005, "") + sl(G.id, "r", "Size", pt.r, 0.015, 0.15, 0.005, "") +
           '<div><button data-g="spot" data-side="1" style="' + BTN + (pt.side === 1 ? "background:rgba(224,69,123,0.85);" : "") + '">Front</button><button data-g="spot" data-side="-1" style="' + BTN + (pt.side === -1 ? "background:rgba(224,69,123,0.85);" : "") + '">Back</button><button data-g="spot" data-side="0" style="' + BTN + (pt.side === 0 ? "background:rgba(224,69,123,0.85);" : "") + '">Inside the limb</button>' +
           '<button data-g="spot" data-a="mirror" style="' + BTN + (pt.mirror ? "background:rgba(39,120,90,0.95);" : "") + '">🪞 Both sides</button></div>';
+        if (G.painted) h += sl(G.id, "r", "Size", pt.r, 0.015, 0.15, 0.005, "") +
+          '<div><button data-g="' + G.id + '" data-a="mirror" style="' + BTN + (pt.mirror ? "background:rgba(39,120,90,0.95);" : "") + '">🪞 Mirror to the other side</button></div>';
       }
       h += "</div>";
     });
@@ -405,10 +538,18 @@ LVS.SoftBody = (function () {
     }
     if (t.dataset.feel) { edit(function (c) { c.parts[g].feel = t.dataset.feel; }); render(); return; }
     if (t.dataset.side !== undefined && g) { edit(function (c) { c.parts[g].side = +t.dataset.side; }); render(); return; }
-    if (a === "mirror") { edit(function (c) { c.parts.spot.mirror = !c.parts.spot.mirror; }); render(); return; }
+    if (a === "mirror") { edit(function (c) { c.parts[g || "spot"].mirror = !c.parts[g || "spot"].mirror; }); render(); return; }
+    if (a === "paint") { hookPaint(); startPaint(g); return; }
+    if (a === "puse") { endPaint(true); return; }
+    if (a === "pcancel") { endPaint(false); return; }
+    if (a === "pclear") { if (paint) { paint.idx = {}; paint.list = []; drawDots(paint); } return; }
+    if (a === "unpaint") { edit(function (c) { delete c.parts[g].at; }); render(); return; }
+    if (a === "pdel") { edit(function (c) { var pt = c.parts[g]; pt.feel = "off"; pt.painted = false; }); render(); return; }
   }
   function onInput(e) {
-    var t = e.target, g = t.dataset.g, k = t.dataset.k; if (!g || !k) return;
+    var t = e.target, g = t.dataset.g, k = t.dataset.k;
+    if (t.dataset.a2 === "brush" && paint) { paint.brush = +t.value; return; }
+    if (!g || !k) return;
     edit(function (c) { c.parts[g][k] = k === "ev" ? t.value : +t.value; });
     if (e.type === "change") render();
     else { var b = t.parentNode.querySelector("b"); if (b) b.textContent = (+t.value).toFixed(+t.step < 0.01 ? 3 : 2) + (k === "amt" ? "×" : ""); }
@@ -422,8 +563,9 @@ LVS.SoftBody = (function () {
       document.body.appendChild(panel);
     }
     if (panel) { panel.style.cssText = css(); panel.style.display = open ? "block" : "none"; }
+    if (!open && paint) endPaint(false);
     if (open) render();
   }
   function init(state) { st = state; }
-  return { init: init, update: update, poke: poke, toggle: toggle, isOpen: function () { return open; }, bodies: function () { return bodies; }, FEEL: FEEL, GROUPS: GROUPS, _who: playerWho };
+  return { init: init, update: update, poke: poke, toggle: toggle, _paint: function () { return paint; }, _brushAt: brushAt, _startPaint: function (g) { hookPaint(); startPaint(g); }, _endPaint: endPaint, _fit: fitPaint, isOpen: function () { return open; }, bodies: function () { return bodies; }, FEEL: FEEL, GROUPS: GROUPS, _who: playerWho };
 })();

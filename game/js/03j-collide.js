@@ -46,7 +46,7 @@ LVS.Collide = (function () {
     if (!p.inVehicle) out.push({ who: "player", x: p.x, z: p.z, r: 0.33, mover: true, set: function (x, z) { p.x = x; p.z = z; if (p.root) { p.root.position.x = x; p.root.position.z = z; } } });
     var P = LVS.Population && LVS.Population.ready && LVS.Population.ready() ? LVS.Population : null;
     if (P) P.residents().forEach(function (R) {
-      if (!R.root || !R.root.visible || R.inCar || R.driving || R.grabbed) return;
+      if (!R.root || !R.root.visible || R.inCar || R.driving || R.ride || R.state === "ride" || R.grabbed) return;      // riding in an auto: part of it, never run over by it
       if (Math.abs(R.x - p.x) > R0 || Math.abs(R.z - p.z) > R0) return;
       var pair = R.gest && (R.gest.pair || R.gest.target);
       out.push({ who: R, x: R.x, z: R.z, r: 0.26, mover: R.state === "walk" && !pair, fixed: !!(R.lie || R.seat !== undefined && R.state === "stay" || R.bathing || pair),

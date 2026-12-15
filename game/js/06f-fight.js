@@ -288,6 +288,7 @@ LVS.Fight = (function () {
     try { P._begin(R, P._wanted(R, hour()), false); } catch (e) {}
   }
   function hitResident(R, dmg, px, pz) {
+    if (R.ride) return;          // in an auto's seat (driving it, or a fare): never hit, knocked down or sent running there
     lastTarget = R; lastTargetT = now();
     var fresh = !R.ctl;
     if (fresh) {
@@ -316,7 +317,7 @@ LVS.Fight = (function () {
     var said = 0, kidSaid = 0;
     function say(O, t, kid) { if (kid ? kidSaid++ < 1 : said++ < 3) shout(O, t); }
     P.residents().forEach(function (O) {
-      if (O === V || !O.root || O.ctl || O.bathing || (O.lie && O.state === "stay")) return;
+      if (O === V || !O.root || O.ctl || O.ride || O.bathing || (O.lie && O.state === "stay")) return;
       var d = Math.hypot(O.x - V.x, O.z - V.z);
       if (O.role === "kid") { if (d < 18) { take(O, "flee"); if (d < 10) say(O, O.family === V.family ? (V.kind === "man" ? "Papa!" : "Mummy!") : "Run!", true); } return; }
       if (O.family === V.family && d < 22 && O.role === "adult" && brave(O) > 0.45) {
@@ -592,8 +593,8 @@ LVS.Fight = (function () {
   }
 
   // an AI brain decided to start a fight (js/06k-brain.js)
-  function provoke(R) { if (!R || R.role === "kid" || R.ctl) return; take(R, "fight"); }
-  function flee(R) { if (!R || R.ctl) return; take(R, "flee"); }
+  function provoke(R) { if (!R || R.role === "kid" || R.ctl || R.ride) return; take(R, "fight"); }
+  function flee(R) { if (!R || R.ctl || R.ride) return; take(R, "flee"); }
   return { init: init, update: update, punch: punch, act: act, playerAnim: playerAnim, provoke: provoke, flee: flee,
     _me: me, _fighters: function () { return fighters; }, _hitResident: hitResident, _hurtPlayer: hurtPlayer };
 })();

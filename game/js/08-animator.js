@@ -332,7 +332,38 @@ LVS.Animator = (function () {
       var sw = (exList[e].sway !== undefined ? exList[e].sway : 0.35) * swayAmp;
       applyRestAndDelta(rig, (rig.nFixed || 23) + e, Math.sin(t * 7 + e) * sw, Math.cos(t * 5 + e) * sw * 0.6, 0, restPose);
     }
+    applyStretch(rig, f);
     if (rig.skeleton) rig.skeleton.update();
+  }
+
+  /* 🫳 Stretch (js/10b-keystudio.js): sArmL/R and sLegL/R lengthen a whole
+     limb like elastic (each bone along its own length; the hand or foot at
+     the end keeps its size), sSpine the body, sHead the head's size. 0 is
+     as built; the bones go back to normal when a clip has no stretch. */
+  var STRETCH = { sArmL: [4, 5], sArmR: [7, 8], sLegL: [9, 10], sLegR: [11, 12], sSpine: [1], sHead: [2] };
+  var END = { sArmL: 13, sArmR: 14 };
+  function lengthAxis(b) {
+    if (b.userData.lenAx) return b.userData.lenAx;
+    var c = null; for (var i = 0; i < b.children.length; i++) if (b.children[i].isBone) { c = b.children[i]; break; }
+    var ax = "y";
+    if (c) { var q = c.position, x = Math.abs(q.x), y = Math.abs(q.y), z = Math.abs(q.z); ax = x > y && x > z ? "x" : z > y ? "z" : "y"; }
+    return (b.userData.lenAx = ax);
+  }
+  function applyStretch(rig, f) {
+    var any = false, k;
+    for (k in STRETCH) if (f[k]) { any = true; break; }
+    if (!any && !rig._stretched) return;
+    rig._stretched = any;
+    for (k in STRETCH) {
+      var v = Math.max(0.3, 1 + (f[k] || 0)), list = STRETCH[k];
+      for (var j = 0; j < list.length; j++) {
+        var b = rig.bones[list[j]]; if (!b) continue;
+        if (k === "sHead") { b.scale.setScalar(v); continue; }
+        b.scale.set(1, 1, 1); b.scale[lengthAxis(b)] = v;
+      }
+      var e = END[k] !== undefined ? rig.bones[END[k]] : null;
+      if (e) { e.scale.set(1, 1, 1); if (v !== 1) e.scale[lengthAxis(rig.bones[list[list.length - 1]])] = 1 / (v * v); }
+    }
   }
 
   /* One of the model's own clips by name (its extra actions, js/06i-actions.js). */

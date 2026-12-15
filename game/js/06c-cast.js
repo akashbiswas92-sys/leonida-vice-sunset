@@ -603,7 +603,7 @@ LVS.Cast = (function () {
     if (!st) return;
     if (st.watch) {
       var R = st.watch, p = st.player;
-      if (R.played || (watchFrom && Math.hypot(p.x - watchFrom.x, p.z - watchFrom.z) > 0.3) || p.inVehicle) stopWatch();
+      if (R.played || R.gone || (watchFrom && Math.hypot(p.x - watchFrom.x, p.z - watchFrom.z) > 0.3) || p.inVehicle) stopWatch();
       else {
         st.focus.x = R.x; st.focus.z = R.z; st.focus.y = R.y || LVS.Physics.groundY(R.x, R.z);
         if (watchEl && (!watchEl._t || st.elapsed - watchEl._t > 0.5)) {
@@ -753,6 +753,59 @@ LVS.Cast = (function () {
     renderPanel();
   }
 
+  /* ---------------- 🏠 a 3D character moves into the city (js/06p-society.js) ----------------
+     A new citizen with a home of their own, a new member of a family, or
+     someone who takes a resident's place for good (a lasting swap). */
+  var moveFor = null;
+  function moveView() {
+    var P = POP(), r = recs[moveFor], S = LVS.Society; if (!P || !r || !S) { moveFor = null; return ""; }
+    var inp = 'style="padding:6px 8px;border-radius:8px;border:1px solid rgba(255,255,255,.2);background:#24202f;color:#fff;font:12px system-ui;box-sizing:border-box"';
+    var free = P.freeHomes().length;
+    var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:15px">🏠 ' + esc(r.name) + ' moves into the city</b>' +
+      '<button type="button" data-c="mv-close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px">Name <input id="mv-name" value="' + esc(r.name) + '" maxlength="20" ' + inp + ' size="10"> Surname <input id="mv-sur" placeholder="(family\'s)" maxlength="20" ' + inp + ' size="9"></div>' +
+      '<div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;font-size:12px;margin-top:6px">Age <input id="mv-age" type="number" min="1" max="99" value="28" ' + inp + ' style="width:60px"> ' +
+      '<select id="mv-g" ' + inp + '><option value="woman">Female</option><option value="man">Male</option></select>' +
+      '<span style="opacity:.6;font-size:11px">under 18 = a child · 60+ = an elder</span></div>' +
+      '<div style="margin-top:8px;font-size:12px"><b>Where they live</b></div><select id="mv-where" ' + inp + ' style="width:100%;margin-top:3px">' +
+      '<option value="new"' + (free ? '' : ' disabled') + '>🏠 A home of their own (' + free + ' empty)</option>' +
+      P.families().map(function (f) { return '<option value="' + f.id + '">👪 Join the ' + esc(f.surname) + ' family (' + f.members.length + ')</option>'; }).join("") + '</select>' +
+      '<div style="font-size:12px;margin-top:5px">In the family, as <select id="mv-as" ' + inp + '><option value="relative">a relative (brother, sister, cousin)</option><option value="child">a son or daughter</option>' +
+      '<option value="spouse">husband or wife (if one grown-up is single)</option><option value="parent">a grandparent (60+)</option></select></div>' +
+      '<div style="margin-top:8px;font-size:12px"><b>Job</b> <select id="mv-job" ' + inp + '><option value="">none</option>' +
+      S.jobs().map(function (j) { return '<option value="' + j.id + '">' + esc((j.icon || "") + " " + j.name) + '</option>'; }).join("") + '</select> <span style="opacity:.6;font-size:11px">(make jobs in 🏛 Society)</span></div>' +
+      '<div style="opacity:.7;font-size:11px;margin-top:6px">' + (LVS.Brain && LVS.Brain.on() ? "🤖 Their AI mind gives them a personality, likes and a dream." : "Turn on 🤖 AI minds to give them a personality of their own.") +
+      ' A child always lives with a family, and every child rule holds for them.</div>' +
+      bigBtn("mv-go", "🏠 Move in", "#5ce1ff", "#111").replace("flex:1;", "width:100%;margin-top:8px;") +
+      '<div style="margin-top:12px;border-top:1px solid rgba(255,255,255,.15);padding-top:8px;font-size:12px"><b>…or take a resident\'s place for good</b><br><select id="mv-repl" ' + inp + ' style="width:100%;margin-top:3px"><option value="">—</option>' +
+      P.all().filter(function (R) { return !R.played && !R.bodyOf; }).map(function (R) { return '<option value="' + R.id + '">' + esc(R.name) + (R.role === "kid" ? " (child)" : "") + '</option>'; }).join("") + '</select>' +
+      '<div style="opacity:.65;font-size:11px;margin-top:3px">They live that person\'s life — family, home, job, memories — in ' + esc(r.name) + '\'s body, and stay so on the next visit. ↩ Own body in their card undoes it.</div></div>';
+    return h;
+  }
+  function moveIn() {
+    var id = moveFor, q = function (s) { return panel.querySelector(s); }, P = POP();
+    if (!id || !P) return;
+    var repl = q("#mv-repl").value;
+    if (repl) {
+      var RR = residentById(repl);
+      if (RR && swapFromPicker(RR, id)) { moveFor = null; renderPanel(); toast("🏠 " + recs[id].name + " now lives " + RR.first + "'s life", 2600); }
+      return;
+    }
+    var where = q("#mv-where").value, R = LVS.Society.addCitizen({ first: q("#mv-name").value.trim() || recs[id].name, surname: q("#mv-sur").value.trim(), age: +q("#mv-age").value,
+      kind: q("#mv-g").value, famId: where === "new" ? null : where, famRole: q("#mv-as").value, job: q("#mv-job").value });
+    if (!R) return;
+    moveFor = null; renderPanel();
+    toast("🏠 " + R.name + " moved in at " + R.family.home.label, 2600);
+    // into the character's body as soon as theirs has arrived
+    var tries = 0, t = setInterval(function () {
+      if (R.gone || ++tries > 120) { clearInterval(t); return; }
+      if (!R.root) return;
+      clearInterval(t);
+      if (recs[id] && recs[id].ped && !recs[id].ped.off && recs[id].ped.cust) swap(R, id);
+      else if (id === active && !st.player.resident) { swapFromPicker(R, id); }
+    }, 500);
+  }
+
   /* ---------------- the panel ---------------- */
   var BTN = "padding:5px 10px;border-radius:13px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);color:#fff;font:600 12px system-ui;cursor:pointer;";
   var openRes = null, swapPick = false, fileInp = null;
@@ -777,7 +830,7 @@ LVS.Cast = (function () {
       if (!panel || panel.style.display === "none") { clearInterval(panelTimer); panelTimer = 0; return; }
       var typing = document.activeElement && panel.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) ||
         (LVS.Brain && LVS.Brain.editing && LVS.Brain.editing());        // ✏️ a mind open for editing keeps what you typed
-      if (!loadState && !animFor && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
+      if (!loadState && !animFor && !moveFor && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
     }, 1000);
   }
   var panelTimer = 0, touchedAt = 0, lastHtml = "";
@@ -803,6 +856,9 @@ LVS.Cast = (function () {
     if (c === "ld-play") { finishLoad(true); return; }
     if (c === "an-close") { animFor = null; animMap = null; animPad = null; renderPanel(); return; }
     if (c === "an-save") { saveAnims(); return; }
+    if (c === "movein") { moveFor = b.dataset.id; renderPanel(); return; }
+    if (c === "mv-close") { moveFor = null; renderPanel(); return; }
+    if (c === "mv-go") { moveIn(); return; }
     if (c === "anims") { animFor = b.dataset.id; animMap = null; animPad = null; renderPanel(); return; }
     if (c === "retry") { var dd = DEFS.filter(function (x) { return x.id === b.dataset.id; })[0]; if (dd) tryLoad(dd); return; }
     if (c === "rm") { if (confirm("Remove " + recs[b.dataset.id].name + " from the city?")) removeCharacter(b.dataset.id); return; }
@@ -843,6 +899,7 @@ LVS.Cast = (function () {
     if (!panel || panel.style.display === "none") return;
     if (loadState) { if (!keepForm) readLoadForm(); var sc0 = panel.scrollTop; panel.innerHTML = loadView(); panel.scrollTop = sc0; return; }
     if (animFor) { var sc1 = panel.scrollTop; panel.innerHTML = animView(); panel.scrollTop = sc1; return; }
+    if (moveFor) { if (!keepForm) { var sc2 = panel.scrollTop; panel.innerHTML = moveView(); panel.scrollTop = sc2; } return; }
     if (LVS.Relations && LVS.Relations.isOpen()) { if (!timed) LVS.Relations.openIn(panel); return; }      // 💞 (js/06o-relations.js)
     var p = st.player, P = POP(), sc = panel.scrollTop;
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px">' +
@@ -858,6 +915,7 @@ LVS.Cast = (function () {
         '<span style="min-width:0"><b>' + esc(r.name) + '</b> <span style="opacity:.6;font-size:11px">' + where + (na && na.clips.length ? " · 🎞 " + na.clips.length : "") + '</span></span><span style="white-space:nowrap">' +
         (na && na.clips.length ? '<button type="button" data-c="anims" data-id="' + id + '" title="Animations" style="' + BTN + 'margin-right:4px">🎞</button>' : '') +
         (r.added && !me ? '<button type="button" data-c="rm" data-id="' + id + '" title="Remove" style="' + BTN + 'margin-right:4px">🗑</button>' : '') +
+        (!me && !r.inResident && LVS.Society && POP() ? '<button type="button" data-c="movein" data-id="' + id + '" title="Move into the city: a home, a family, a job" style="' + BTN + 'margin-right:4px">🏠</button>' : '') +
         (me ? '<span style="color:#5ce1ff;font-weight:700">Playing</span>'
           : '<button type="button" data-c="play" data-id="' + id + '" style="' + BTN + 'border:none;background:linear-gradient(90deg,#ff3e8a,#ff8a3d)"' + (r.inResident ? " disabled" : "") + '>Play</button>') +
         '</span></div>';

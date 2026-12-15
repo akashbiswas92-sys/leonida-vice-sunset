@@ -467,6 +467,42 @@ Pick how each part of the character you're playing moves:
   or anyone played as one, has none, and the panel offers none.
 - Saved per character on this device (`lvs-soft`); resident women share one
   setting.
+- **🖌 Paint a part.** Each part has **🖌 Paint where**: the camera turns
+  to face your character and you drag over the body (a brush slider sets
+  its size). The touched skin turns pink. **✔ Use this** fits the part to
+  what you painted — its height, side, front/back/middle and size — so the
+  chest, bottom, belly or thighs sit exactly where they are on *this* body
+  (**↺** puts a part back in its usual place). **🖌 Painted part 1–3** are
+  new parts of your own: paint one anywhere, pick a feel, and it moves like
+  the others (🪞 mirrors it to the other side). Grown-up bodies only, like
+  every soft part.
+
+### 🎞 Keyframe Studio (`js/10b-keystudio.js`)
+
+🎛 Studios → 🎞 Keyframe Studio makes an animation by hand, on the character you play:
+
+- **Pose** with sliders: hips, body, head, each arm and leg, elbows, knees, wrists, fingers, ankles.
+- **◆ Set key** at the time on the timeline, move the time, pose again, ◆ again. ▶ plays it, eased smoothly between keys; ✖ removes the key at that time; 🪞 copies the left side onto the right.
+- **🫳 Stretch** channels make a limb elastic: an arm can shoot out to 3× its length and spring back (the hand keeps its size); legs, body and head size stretch too.
+- **💾 Save as an action**: it joins 🤝 Your actions in the Action Studio, so it can go on A / B / X / Y and get pins, grabs and hits. 📂 Open brings a saved one back to change it.
+
+### 💇 Hair Studio (`js/05g-hairstudio.js`)
+
+🎛 Studios → 💇 Hair Studio, for the character you play:
+
+- **Bun & hair beyond the head**: 0 takes a bun, a ponytail or a high top
+  right back to the scalp (**✂ Remove the bun** does it in one tap), 1 is
+  as it was, more makes it bigger. **Volume** makes the whole head of hair
+  fuller or flatter. *Only the back and top* (on by default) keeps the face
+  and fringe as they are. It works on whatever is skinned to the head bone,
+  so also on hair that is part of the body mesh (Mixamo, Meshy).
+- **Hair meshes** (named hair, bun, ponytail, braid, fringe…): 👁 show or
+  🙈 hide each, and tint them a **colour**. **📌 Fix** pins a hair mesh that
+  isn't skinned (it floats, or doesn't turn with the head) to the head.
+- **➕ Load hair or an object** (.glb / .gltf): it goes on the head, sized to
+  about 25 cm; pick **any bone** (head, neck, spine, hips, shoulders, arms,
+  hands, legs, feet) and move, turn and size it.
+- Saved per character on this device; it comes back whenever you play them.
 
 ## The city district (`js/03b-city.js`)
 
@@ -773,6 +809,16 @@ free auto drives to the nearest road point and waits; walk up to it
 rounded to ₹5) is paid when you arrive. **🚪 Get off here** stops the ride
 (no fare for a short hop). An auto with no driver at the stand is yours to
 drive like any car.
+
+**Riding is safe for the driver.** The people sitting in an auto (its
+driver and its fares) are part of it: the auto never "runs them over"
+(js/03j-collide.js), and nobody in an auto's seat can be hit, knocked down
+or sent running by the fight code (js/06f-fight.js). (Before, while you
+rode, each speed-up counted as your auto hitting its own driver: he
+shouted "Stop! Please!", fell into the knocked-down pose and then ran,
+all while the auto held him in his seat; and the street then saw you as
+the attacker.) On a steep bank the auto now tilts at most ~17° and rests
+on its wheels, instead of standing on its nose.
 
 ## The world map (`js/11c-worldmap.js`)
 
@@ -1809,6 +1855,35 @@ name, height and starting outfit).
 **Which NPCs can change clothes?** Only the hero, Zia and Ria. The crowd
 are Rocketbox avatars whose clothes are part of the mesh and texture.
 There is no bare body under them, so they can't be re-dressed.
+
+## 🏛 Society (`js/06p-society.js`)
+
+The **🏛 Society** button opens five tabs. Everything is saved
+(`lvs-society`) and comes back on the next visit.
+
+| Tab | What it does |
+|---|---|
+| 🏢 **Jobs** | **➕ New job**: a name and icon, a **building** (any shop, the hospital, school, police station or a home — **📍 Nearest to me** picks the one you're at), a **floor**, the **hours** and the **wage** (₹/hour). Tick the people who do it. They go there on its hours, work there, and are paid for it. One job each; a person taken off a job goes back to what they did before. Grown-ups only: a child's job is school. Auto drivers stay drivers. |
+| 💰 **Money & needs** | Everyone has their own **cash**, and a **bank account** once the city has a bank (make a job whose name has "bank" in it: then wages go to the bank, savings above ₹3,000 are banked each night and cash is drawn when low). Wages per hour worked, ₹300 a day pension for elders, fares go to the auto driver. Meals at the café (₹60), groceries at the grocer (₹45 a person), medicine at the chemist: the money goes to whoever keeps that shop. **Hunger 🍛, thirst 💧, energy ⚡** drop through the day: home meals come from the family's **pantry 🥫** (the cook buys more when it runs low), water at home is free, sleep restores energy. A hungry grown-up with nothing at home eats out; a tired one naps. **Children are always fed** — at home, the school's midday meal, or the neighbours' kitchen when the pantry is empty. |
+| 🎂 **Life** | Everyone has an age; a **year passes every 12 game days** (change it). Children **grow up at 18** (a grown-up body, a sofa bed at home, they stay the family's son or daughter). Two **single grown-ups who aren't family** and love each other (love ≥ 70 and trust ≥ 40 both ways, in 💞 Relations) **marry** and move into an empty home together. A married couple may have a **baby** (a family record until the child is 5, then they join the city and start school). **Elders may pass away** — off until you tick it. A diary lists what happened. |
+| 🎓 **Instructor** | **No main character**: your character vanishes and you move about unseen. **Tap anyone** (or pick them from the list) and type what they should do, or tap a quick order. It comes to them **as their own thought** (it goes into their thoughts and memories; with 🤖 AI minds on, their AI decides what to do with it, in character). They can go home, sleep, nap, eat, cook, go to work or school, the park, play, study, visit, shop, eat out, bathe/wash, go to the temple, go to any named building, or do any solo gesture. **If they can't, they wish they could** ("I wish I knew how to fly a kite") and the wish goes on the 🧩 list. Orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused. |
+| 🧩 **Missing** | What the city lacks: **buildings** (bank, restaurant, offices, market, fire station, cinema, …, those not yet there), **skills** (what people wished for), **animations** (eating, drinking, paying, phoning, sweeping, …, those not in the gesture library yet — make them in 🎥 MoCap → 🤝 Your actions). **🤖 Ask the AI** sends a short summary of the city to your AI key and lists what it thinks is missing. |
+
+### 🏠 A 3D character moves into the city (👥 Cast)
+
+Each 3D character in 👥 Cast has a **🏠** button:
+
+- **A home of their own.** Name, surname, age (under 18 is a child, 60+
+  an elder), female or male, an optional job. They get an empty home and
+  live a resident's day — in the character's body.
+- **Join a family** as a relative, a son or daughter, a husband or wife
+  (only where one grown-up is single) or a grandparent. The AI mind
+  knows who they are to each other: a relative or a grown son is never
+  taken for a husband or wife (and attraction within a family stays 0).
+- **…or take a resident's place for good**: a lasting swap — that
+  person's family, home, job and memories, in the character's body.
+- A child always joins a family, and every child rule holds for them.
+- With 🤖 AI minds on, the AI writes their personality, likes and dream.
 
 ## Self-learning NPCs (`js/06b-minds.js`)
 

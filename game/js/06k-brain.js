@@ -133,15 +133,21 @@ LVS.Brain = (function () {
   /* ---------------- who they are ---------------- */
   function P() { return LVS.Population; }
   function fem(R) { return R.kind === "woman" || R.kind === "girl"; }
-  function ageWord(R) { return R.role === "kid" ? (R.kind === "boy" ? "boy, about 9" : "girl, about 9") : R.role === "elder" ? (fem(R) ? "grandmother, in her 70s" : "grandfather, in his 70s") : (fem(R) ? "woman, 30s-40s" : "man, 30s-40s"); }
+  function ageWord(R) { if (R.age) return (R.role === "kid" ? (fem(R) ? "girl" : "boy") : fem(R) ? "woman" : "man") + ", " + Math.floor(R.age) + " years old"; return R.role === "kid" ? (R.kind === "boy" ? "boy, about 9" : "girl, about 9") : R.role === "elder" ? (fem(R) ? "grandmother, in her 70s" : "grandfather, in his 70s") : (fem(R) ? "woman, 30s-40s" : "man, 30s-40s"); }
   function jobWord(R) {
     if (!R.job) return R.role === "kid" ? "goes to the school down the road" : R.role === "elder" ? "retired" : "runs the home";
+    if (R.job.custom) return R.job.custom.name + " at " + (R.job.place.label || "work");
     if (R.job.kind === "shopkeeper") return "shopkeeper at " + (R.job.place.label || "a shop");
     return { doctor: "doctor at the City Hospital", teacher: "teacher at the school", police: "police officer at the station" }[R.job.kind] || R.job.kind;
   }
   function relation(R, O) {
     if (R.family !== O.family) return null;
     var f = fem(O);
+    // people who joined a family (js/06p-society.js): a grown son or daughter, or a relative, is never a husband or wife
+    if (O.famRole === "child" && O.role !== "kid") return R.role === "kid" ? (f ? "sister" : "brother") : R.famRole === "child" || R.famRole === "relative" ? (f ? "sister" : "brother") : (f ? "daughter" : "son");
+    if (R.famRole === "child" && R.role !== "kid") return O.role === "kid" ? (f ? "sister" : "brother") : O.role === "elder" ? (f ? "grandmother" : "grandfather") : O.famRole === "relative" ? (f ? "aunt" : "uncle") : (f ? "mother" : "father");
+    if (O.famRole === "relative") return R.role === "kid" ? (f ? "aunt" : "uncle") : (f ? "sister" : "brother");
+    if (R.famRole === "relative") return O.role === "kid" ? (f ? "niece" : "nephew") : O.role === "elder" ? (f ? "mother" : "father") : (f ? "sister" : "brother");
     if (O.role === "kid") return R.role === "elder" ? (f ? "granddaughter" : "grandson") : R.role === "kid" ? (f ? "sister" : "brother") : (f ? "daughter" : "son");
     if (O.role === "elder") return R.role === "kid" ? (f ? "grandmother" : "grandfather") : (f ? "mother" : "father");
     if (R.role === "kid") return f ? "mother" : "father";

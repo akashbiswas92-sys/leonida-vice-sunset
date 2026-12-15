@@ -127,6 +127,21 @@ relative to `game/`.
 | `js/03j-collide.js:106-107` | A car brushing a child never deals damage; the child cries. |
 | `js/06o-relations.js:156` | A relation rule or prediction never makes an adult push a child. |
 
+## 6b. Society: jobs, money, the years, instructor (`js/06p-society.js`, new)
+
+| File:line | Rule |
+|---|---|
+| `js/06p-society.js:108` | A job is never given to a child (the job form lists grown-ups only, and the code skips children anyway). |
+| `js/06p-society.js:180` | A child is always fed: when the family pantry is empty, the child still eats. |
+| `js/06p-society.js:257` | Only grown-ups of 21+ count as single for marriage. |
+| `js/06p-society.js:266` | Never a marriage within a family. |
+| `js/06p-society.js:320` | Hunger never sends a child out alone to buy food. |
+| `js/06p-society.js:351` | Instructor orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused, before any AI sees them. |
+| `js/06p-society.js:389` | Grown-up-only orders (cook, work, bath, temple) are refused for a child; "bath" becomes "wash". |
+| `js/06p-society.js:568` | A child added from 👥 Cast (🏠 Move in) always joins a family; never lives alone. |
+| `js/06k-brain.js:147` | A grown son, daughter or relative who joins a family is never taken for a husband or wife, so attraction inside the family stays 0. |
+| `js/06d-population.js:996` | A child is never given a bath (they wash). |
+
 ## 7. What a child can still do
 
 - Children go to school, play, eat, watch cartoons, chat with family and

@@ -608,8 +608,9 @@ LVS.Vehicles = (function () {
   function settle(c, dt) {
     var m = c.mesh.position, PH = LVS.Physics, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     var gy = PH.groundY(m.x, m.z), gf = PH.groundY(m.x + fx * 1.2, m.z + fz * 1.2), gb = PH.groundY(m.x - fx * 1.2, m.z - fz * 1.2);
-    m.y += (gy - m.y) * Math.min(1, dt * 12);
-    var pitch = Math.atan2(gb - gf, 2.4);
+    m.y += (Math.max(gy, (gf + gb) / 2) - m.y) * Math.min(1, dt * 12);
+    // a wheelbase reads the slope; a kerb, a bank or a ledge under one end never tips it on its nose
+    var pitch = Math.max(-0.3, Math.min(0.3, Math.atan2(gb - gf, 2.4)));
     c.mesh.rotation.x += (pitch - c.mesh.rotation.x) * Math.min(1, dt * 8);
     c.mesh.rotation.order = "YXZ";
   }

@@ -173,6 +173,8 @@ LVS.Main = (function () {
     if (LVS.FaceStudio && LVS.FaceStudio.isOpen()) LVS.FaceStudio.toggle(false);
     if (LVS.WorldStudio && LVS.WorldStudio.isOpen()) LVS.WorldStudio.toggle(false);
     if (LVS.SoftBody && LVS.SoftBody.isOpen()) LVS.SoftBody.toggle(false);
+    if (LVS.HairStudio && LVS.HairStudio.isOpen()) LVS.HairStudio.toggle(false);
+    if (LVS.KeyStudio && LVS.KeyStudio.isOpen()) LVS.KeyStudio.toggle(false);
     if (LVS.Collide && LVS.Collide.isOpen()) LVS.Collide.toggle(false);
     if (LVS.ActionStudio && LVS.ActionStudio.isOpen()) LVS.ActionStudio.toggle(false);
   }
@@ -184,9 +186,15 @@ LVS.Main = (function () {
     { id: "soft", label: "🫧 Soft Body", note: "soft, bouncy, stiff, curvable parts", need: "rig",
       go: function () { var on = LVS.SoftBody.isOpen(); closeSideStudios(); if (!on) LVS.SoftBody.toggle(true); },
       on: function () { return LVS.SoftBody && LVS.SoftBody.isOpen(); } },
+    { id: "hair", label: "💇 Hair Studio", note: "trim buns, volume, colour, add hair to any bone", need: "rig",
+      go: function () { var on = LVS.HairStudio.isOpen(); closeSideStudios(); if (!on) LVS.HairStudio.toggle(true); },
+      on: function () { return LVS.HairStudio && LVS.HairStudio.isOpen(); } },
     { id: "actions", label: "🤝 Action Studio", note: "moves that pick up, grab, react", need: "rig",
       go: function () { var on = LVS.ActionStudio.isOpen(); closeSideStudios(); if (!on) LVS.ActionStudio.toggle(true); },
       on: function () { return LVS.ActionStudio && LVS.ActionStudio.isOpen(); } },
+    { id: "keys", label: "🎞 Keyframe Studio", note: "pose by hand, keys on a timeline, elastic stretch", need: "rig",
+      go: function () { var on = LVS.KeyStudio.isOpen(); closeSideStudios(); if (!on) LVS.KeyStudio.toggle(true); },
+      on: function () { return LVS.KeyStudio && LVS.KeyStudio.isOpen(); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
       go: function () { closeSideStudios(); openMoCap("game"); } },
     { id: "fashion", label: "👠 Fashion Studio", note: "clothes, nails, makeup", need: "rig",
@@ -636,7 +644,9 @@ LVS.Main = (function () {
       var xa = !fa && LVS.ActionStudio ? LVS.ActionStudio.playerAnim(moving) : null;   // 🤝 your own actions (js/06n-actionstudio.js)
       var ac = !fa && !xa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
       var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
-      if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
+      var ks = LVS.KeyStudio && LVS.KeyStudio.pose ? LVS.KeyStudio.pose() : null;     // 🎞 posing in the Keyframe Studio (js/10b-keystudio.js)
+      if (ks) LVS.Animator.update(p.rig, "pose", ks.t, p.restPose, { pose: ks.clip });
+      else if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
       else if (fa && fa.clips && moving && mode !== "jump" && fa.clips.pose) LVS.Animator.update(p.rig, "pose", 0, p.restPose, LVS.Animator.withLegs(fa.clips.pose, fa.t, st.elapsed, mode === "sprint"));
       else if (fa && fa.clips) LVS.Animator.update(p.rig, "pose", fa.t, p.restPose, fa.clips);
       else if (fa) LVS.Animator.update(p.rig, mode, st.elapsed, p.restPose, st.mocapClips);
@@ -747,10 +757,13 @@ LVS.Main = (function () {
     if (LVS.Settlements) LVS.Settlements.init(st.scene, st); // their buildings and people (js/03h-settlements.js)
     if (LVS.WorldStudio) LVS.WorldStudio.init(st);
     if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)
+    if (LVS.HairStudio) LVS.HairStudio.init(st);
+    if (LVS.KeyStudio) LVS.KeyStudio.init(st);              // 🎞 animations by hand (js/10b-keystudio.js)            // 💇 trim, recolour, add hair (js/05g-hairstudio.js)
     if (LVS.Collide) LVS.Collide.init(st);
     if (LVS.Doors) LVS.Doors.init(st);
     if (LVS.Reflect) LVS.Reflect.init(st);           // 🪞 reflective glass and mirrors (js/03l-reflect.js)              // 🚪 doors and windows that open, shut and lock (js/03k-doors.js)
     if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
+    if (LVS.Society) LVS.Society.init(st);                  // 🏛 jobs, money, needs, the years, instructor mode (js/06p-society.js)
     if (LVS.ActionStudio) LVS.ActionStudio.init(st);        // your own actions with objects and people (js/06n-actionstudio.js)
     try { var mcs = JSON.parse(localStorage.getItem("lvs-mocap-clips") || "{}"); Object.keys(mcs).forEach(function (k) { if (mcs[k] && mcs[k].frames) st.mocapClips[k] = mcs[k]; }); } catch (e) {}   // MoCap captures survive a reload                  // what's solid, how hard it hits, see-through (js/03j-collide.js)          // what you build yourself (js/11d-worldstudio.js)
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
@@ -859,6 +872,7 @@ LVS.Main = (function () {
           if (LVS.WorldStudio) LVS.WorldStudio.update(dt);
           if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
           if (LVS.Relations) LVS.Relations.update(dt);
+          if (LVS.Society) LVS.Society.update(dt);
           if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.Doors) LVS.Doors.update(dt);
           if (LVS.Reflect) LVS.Reflect.update(dt);
