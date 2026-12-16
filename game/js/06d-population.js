@@ -1194,6 +1194,11 @@ LVS.Population = (function () {
         if (think) R.inside = LVS.City.buildingAt(R.x, R.z);
         continue;
       }
+      // nobody ends up out at sea (a shove, a fight, a bad path): back to their front door
+      if (think && !R.ride && !R.trip && !R.swim && !R.ctl && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(R.x, R.z)) {
+        var hd = R.family.home.building.door;
+        if (hd) { R.x = hd.x; R.z = hd.z; R.path = []; R.state = "stay"; try { begin(R, wanted(R, h), false); } catch (e) {} }
+      }
       var dxp = R.x - px, dzp = R.z - pz, d2 = dxp * dxp + dzp * dzp, near = d2 < 3600;
       // --- the schedule: change what they're doing when the clock says so
       if (think && !R.talk && !R.ctl && !R.gest) {

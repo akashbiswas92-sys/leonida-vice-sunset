@@ -463,6 +463,7 @@ LVS.Society = (function () {
     if (ins.on) {
       if (p.inVehicle) { toast("Get out of the vehicle first"); ins.on = st.instructor = false; return; }
       ins.sel = null; ins.last = null; unseen();
+      if (LVS.Fight && LVS.Fight.calmAll) LVS.Fight.calmAll();        // any fight with you ends: you're not there
       if (p.root) p.root.visible = false;
       toast("🎓 Instructor: you're unseen now. Tap anyone to tell them what to do.", 3200);
     } else {
@@ -483,8 +484,8 @@ LVS.Society = (function () {
     unseen();
     if (ins.sel && (ins.sel.gone || !residentById(ins.sel.id))) ins.sel = null;
     if (ins.last && (ins.last.gone || ins.last.played)) ins.last = null;
-    // while you watch the one you instructed, you go along with them
-    if (ins.last && st.watch === ins.last) standBy(ins.last, false);
+    // (the camera follows the one you watch: st.focus, js/06c-cast.js. Your unseen self stays put
+    //  until you stop instructing, and then comes back beside the last one you told.)
     if (ins.box && ins.box.style.display !== "none" && ins.sel) {
       var el = ins.box.querySelector("[data-doing]"); if (el) el.textContent = ins.sel.doing || "";
     }

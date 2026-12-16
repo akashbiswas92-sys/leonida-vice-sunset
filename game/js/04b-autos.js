@@ -166,7 +166,7 @@ LVS.Autos = (function () {
   function onDuty(a) { return a.driver && !a.offDuty; }
   function dispatch() {
     requests.forEach(function (r) {
-      if (r.status !== "wait") return;
+      if (r.status !== "wait" || r.claimed) return;          // (claimed: you're coming for them in your auto)
       var best = null, bd = 1e18;
       autos.forEach(function (a) {
         if (!onDuty(a) || a.job || a.car.isPlayer || (a.state !== "idle" && a.state !== "cruise")) return;
@@ -318,11 +318,12 @@ LVS.Autos = (function () {
   function update(dt) {
     if (!st || !autos.length) return;
     dt = Math.min(dt, 0.05);
+    claimFare();                                     // you first, when you're driving one and they're near
     dispatch();
     var p = st.player;
     autos.forEach(function (a) {
       var c = a.car, m = c.mesh.position, ox = m.x, oz = m.z;
-      if (c.isPlayer) { a.state = "parked"; }               // you're driving it (js/04-vehicles.js does the driving)
+      if (c.isPlayer) { a.state = "parked"; if (p.inVehicle === c) placeDriverPlayer(a); }   // you're driving it (js/04-vehicles.js does the driving)
       else if (a.driver) {
         if (a.state === "idle") {
           c.speed *= Math.pow(0.05, dt); LVS.Vehicles.settle(c, dt);
@@ -359,6 +360,122 @@ LVS.Autos = (function () {
       seatPeople(a);
     });
     if (playerReq) playerStatus();
+    dutyTick(dt);
+  }
+
+  /* ---------------- 🛺 you, the auto driver ----------------
+     Take an auto off the stand and you drive it from the handlebar, in plain sight. While you
+     drive one you're on duty: someone waiting for an auto (a resident off to the temple or the
+     islands) is your fare. The map tracks them; pull up next to them and stop, they climb in the
+     back; take them where they're going and stop there, and the fare is yours. When nobody's
+     waiting, now and then somebody decides to go out. Get out on the way and they're left looking
+     for another auto: no fare. */
+  var duty = null, dutyIdle = 0;
+  function playerAuto() { var c = st.player.inVehicle; if (!c || !c.auto || !c.isPlayer) return null; return autos.filter(function (a) { return a.car === c; })[0] || null; }
+  function placeDriverPlayer(a) {
+    var p = st.player, w = seatWorld(a, DRIVER);
+    p.x = w.x; p.z = w.z; p.y = w.y - DRIVER.y; p.yaw = a.car.yaw;
+    if (!p.root || p.humanRig) return;
+    p.root.visible = !st.instructor;
+    p.root.position.set(w.x, p.y, w.z); p.root.rotation.set(0, a.car.yaw, 0);
+    if (p.rig && LVS.Population && LVS.Population.rideClip) {
+      var clips = LVS.Population.rideClip(p.rig, p.root.scale.y, "drive", DRIVER.y);
+      if (clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, clips);
+    }
+  }
+  function toast(t, ms) { if (window.showToast) window.showToast(t, ms || 2600); }
+  function wp(x, z, name) { if (LVS.WorldMap && LVS.WorldMap.setWaypoint) try { LVS.WorldMap.setWaypoint(x, z, name); } catch (e) {} }
+  function placeName(node) {
+    var key = null, S = I().stops(); for (var k in S) if (S[k] === node) key = k;
+    var nm = { temple: "the temple", stand: "the auto stand" }[key];
+    if (nm) return nm;
+    var pl = key && I().place ? I().place(key) : null;
+    if (pl && pl.name) return pl.name;
+    var n = I().nodes()[node];
+    return key ? key : (I().areaAt ? I().areaAt(n.x, n.z) : "the stop");
+  }
+  function dropDuty(why) {
+    var d = duty; duty = null; if (!d) return;
+    var r = d.r, a = d.a;
+    wp(null);
+    if (LVS.WorldMap && LVS.WorldMap.track) try { LVS.WorldMap.track(null); } catch (e) {}
+    if (r.status === "done") return;
+    if (d.stage === "pickup") {                       // they go back to waiting for any auto
+      r.claimed = null; r.status = "wait"; r.auto = null; if (a.job === r) a.job = null;
+      if (why === "left") toast("🛺 You left the auto: " + r.who.first + " will wait for another");
+      return;
+    }
+    // they were in the back: out they get, and ask for another auto
+    alight(a, r.seat); cancel(r);
+    if (r.cb.gaveUp) r.cb.gaveUp();
+    toast("🛺 " + r.who.first + " got out, grumbling. No fare.");
+  }
+  function dutyTick(dt) {
+    var a = playerAuto(), p = st.player;
+    if (!a) { if (duty) dropDuty("left"); return; }
+    if (duty && duty.r.status === "done") { duty = null; wp(null); }
+    var c = a.car, m = c.mesh.position, slow = Math.abs(c.speed) < 1.2;
+    if (!duty) { if ((dutyIdle += dt) > 35) { dutyIdle = 0; someoneGoesOut(m); } return; }
+    var r = duty.r, R = r.who;
+    if (duty.stage === "pickup") {
+      var dR = Math.hypot(R.x - m.x, R.z - m.z);
+      if (dR < 25 && slow && r.status === "wait") { r.status = "coming"; r.auto = a; a.job = r; }      // they walk over (js/06d-population.js)
+      var seat = freeSeat(a);
+      if (dR < 3.4 && slow && seat >= 0) {
+        r.seat = seat; board(a, R, seat); r.status = "riding";
+        if (r.cb.boarded) r.cb.boarded(a);
+        duty.stage = "carry";
+        var n = I().nodes()[r.to];
+        if (LVS.WorldMap && LVS.WorldMap.track) try { LVS.WorldMap.track(null); } catch (e) {}
+        wp(n.x, n.z, R.first + " → " + placeName(r.to));
+        toast("🛺 " + R.first + " is in. To " + placeName(r.to) + ", please: follow the map pin.", 3400);
+        if (LVS.Talk && LVS.Talk.shout) try { LVS.Talk.shout(R, ["Chalo bhaiya, " + placeName(r.to) + ".", "To " + placeName(r.to) + ", and not too fast!", "Thank you! " + placeName(r.to) + ", please."][Math.floor(Math.random() * 3)]); } catch (e) {}
+      }
+      return;
+    }
+    // carrying them: stop at the place and they pay
+    var to = I().nodes()[r.to];
+    if (Math.hypot(to.x - m.x, to.z - m.z) < 14 && slow) {
+      var fare = duty.fare;
+      st.cash = (st.cash || 0) + fare;
+      var cp = LVS.State.$("cash-pill"); if (cp) cp.textContent = "$" + st.cash.toLocaleString();
+      alight(a, r.seat);
+      r.status = "done"; requests = requests.filter(function (q) { return q !== r; }); a.job = null;
+      if (r.cb.arrived) r.cb.arrived(a);
+      if (LVS.Society && LVS.Society.earn && p.resident) try { LVS.Society.earn(p.resident, fare); } catch (e) {}
+      if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} drove " + R.name + " to " + placeName(r.to) + " in an auto, and was paid ₹" + fare, m.x, m.z, { r: 14 });
+      if (LVS.Talk && LVS.Talk.shout) try { LVS.Talk.shout(R, ["Shukriya! Here's ₹" + fare + ".", "₹" + fare + ", keep the change.", "Good driving! ₹" + fare + "."][Math.floor(Math.random() * 3)]); } catch (e) {}
+      toast("💰 +₹" + fare + " fare from " + R.first, 2600);
+      duty = null; wp(null);
+    }
+  }
+  // the nearest person waiting for an auto (within 400 m) who nobody's coming for yet
+  function claimFare() {
+    if (duty) return;
+    var a = playerAuto(); if (!a) return;
+    var m = a.car.mesh.position, best = null, bd = 400;
+    requests.forEach(function (r) {
+      if (r.who === "player" || r.status !== "wait" || r.claimed || !r.who.root) return;
+      var d = Math.hypot(r.who.x - m.x, r.who.z - m.z); if (d < bd) { bd = d; best = r; }
+    });
+    if (!best) return;
+    best.claimed = a;
+    duty = { a: a, r: best, stage: "pickup", fare: fareFor(routeMetres(best.from, best.to)) };
+    toast("🛺 Fare! " + best.who.first + " wants to go to " + placeName(best.to) + " (₹" + duty.fare + "). Pick them up: they're on the map.", 4200);
+    if (LVS.WorldMap && LVS.WorldMap.track) try { LVS.WorldMap.track(best.who, best.who.first + " (your fare)"); } catch (e) {}
+    dutyIdle = 0;
+  }
+  // quiet roads: an adult with nothing much on decides on an outing (they walk to the stand and wait)
+  function someoneGoesOut(m) {
+    var P = LVS.Population; if (!P || !P.residents) return;
+    var h = P.hourNow ? P.hourNow() : 12; if (h < 7 || h > 20) return;
+    var pick = null, bd = 1e9;
+    P.residents().forEach(function (R) {
+      if (R.role !== "adult" || R.played || R.ride || R.trip || R.ctl || R.talk || R.bathing || !R.root) return;
+      if (!/^(tv|idle|visit|park)$/.test(R.act || "")) return;
+      var d = Math.hypot(R.x - m.x, R.z - m.z); if (d < bd) { bd = d; pick = R; }
+    });
+    if (pick) try { P.begin(pick, "outing", false); } catch (e) {}
   }
   function arrive(a, r) {
     a.car.speed = 0;

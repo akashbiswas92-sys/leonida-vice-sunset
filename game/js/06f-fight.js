@@ -155,7 +155,7 @@ LVS.Fight = (function () {
   ];
 
   /* ================= the player ================= */
-  function canAct() { var p = st.player; return st.appMode === "game" && !p.inVehicle && !me.down && p.onGround !== false; }
+  function canAct() { var p = st.player; return st.appMode === "game" && !st.instructor && !p.inVehicle && !me.down && p.onGround !== false; }   // 🎓 unseen: no fists
   function punch() {
     if (!canAct()) return;
     if (me.move) { if (me.move.t > me.move.def.hitAt) me.queued = "combo"; return; }
@@ -361,7 +361,8 @@ LVS.Fight = (function () {
       move(R, ax, az, R.role === "elder" ? 2.2 : 3.6, dt);
       return;
     }
-    // fight
+    // fight (🎓 there's nobody to fight while you're unseen: they calm down at once)
+    if (st.instructor) { R.ctlClip = null; return release(R); }
     if (p.inVehicle || me.down || d > (c.police ? 60 : 30)) {
       c.calm += dt;
       R.ctlClip = null;
@@ -400,7 +401,8 @@ LVS.Fight = (function () {
     // blocked by a wall for a while: give up
     var c = R.ctl;
     if (c) { if (Math.hypot(R.x - ox, R.z - oz) < spd * dt * 0.3) c.stuck = (c.stuck || 0) + dt; else c.stuck = 0; if (c.stuck > 2.5) { release(R); return; } }
-    var so = PH.separate(R.x, R.z, 0.25, st.player.x, st.player.z, 0.35); if (so) { R.x = so.x; R.z = so.z; }
+    var so = st.instructor ? null : PH.separate(R.x, R.z, 0.25, st.player.x, st.player.z, 0.35); if (so) { R.x = so.x; R.z = so.z; }
+    if (LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(R.x, R.z)) { R.x = ox; R.z = oz; }      // never off into the sea
     R.face = Math.atan2(ax, az);
     R.ctlMove = true; R.ctlSpeed = spd; R.ctlClip = null;
   }
@@ -595,6 +597,6 @@ LVS.Fight = (function () {
   // an AI brain decided to start a fight (js/06k-brain.js)
   function provoke(R) { if (!R || R.role === "kid" || R.ctl || R.ride) return; take(R, "fight"); }
   function flee(R) { if (!R || R.ctl || R.ride) return; take(R, "flee"); }
-  return { init: init, update: update, punch: punch, act: act, playerAnim: playerAnim, provoke: provoke, flee: flee,
+  return { init: init, update: update, punch: punch, act: act, playerAnim: playerAnim, provoke: provoke, flee: flee, calmAll: function () { fighters.slice().forEach(function (R) { release(R); }); },
     _me: me, _fighters: function () { return fighters; }, _hitResident: hitResident, _hurtPlayer: hurtPlayer };
 })();

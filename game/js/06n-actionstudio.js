@@ -174,6 +174,7 @@ LVS.ActionStudio = (function () {
   var grip = null;           // { R, part, hand, local (Vector3 in the palm bone's frame), react }
   var slides = [];           // { R, vx, vz, t }
   function start(id) {
+    if (st && st.instructor) return false;                     // 🎓 unseen: you can't grab or move anyone
     var a = typeof id === "object" ? id : get(id); if (!a) return false;
     // the same action again while you hold someone with it: let them go
     if (grip && grip.act === a.id && !run) { release(1.4, false); return true; }
