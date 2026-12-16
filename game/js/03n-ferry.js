@@ -148,7 +148,7 @@ LVS.Ferry = (function () {
       model.scale.setScalar(S); model.position.y = -WL * S;
       model.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; cutDoorways(o); } });
       root.add(model);
-      buildGates(); buildSkipper();
+      buildGates(); buildSkipper(); buildGlass();
     }, null, function (e) { loading = false; if (window.console) console.warn("Ferry: model failed", e && e.message); });
   }
   /* 🚪 the end doors. The model is one solid mesh, end walls and all: the middle of each end wall
@@ -156,6 +156,33 @@ LVS.Ferry = (function () {
      in that gap. At a pier the gate on that side lowers outwards onto the pier as the ramp; before
      she sails it swings back up and shuts. Cars and people only cross it while it's down. */
   var uInv = { value: new THREE.Matrix4() }, gates = [], GATE_H = 2.1;
+  /* 🪟 the wheelhouse windows (measured off the model, in the ferry's own frame): three across the
+     front, two down each side. Their painted panes are cut out and real glass put in, so you see
+     the skipper at the wheel, and out from inside. Each: [x0, x1, y0, y1, z0, z1] of the pane; the
+     front ones stand in the plane x = 4.62, the sides follow their slightly slanted walls. */
+  var WIN_FRONT = [[1.32, 2.28], [-0.28, 0.68], [-1.88, -0.89]], WIN_Y = [9.64, 10.54];
+  var WIN_PZ = [[2.32, 3.18], [3.69, 4.31]], WIN_NZ = [[2.5, 3.18], [3.66, 4.38]];
+  function zPZ(x) { return 3.12 - (x - 2.7) * 0.092; }
+  function zNZ(x) { return -2.66 + (x - 2.9) * 0.14; }
+  function windowCuts() {
+    var c = [], v = function (n) { return n.toFixed(3); }, box = function (a, b) { c.push("  if (all(greaterThan(vFerryL, vec3(" + a.map(v).join(", ") + "))) && all(lessThan(vFerryL, vec3(" + b.map(v).join(", ") + ")))) discard;"); };
+    WIN_FRONT.forEach(function (w) { box([4.4, WIN_Y[0], w[0]], [4.8, WIN_Y[1], w[1]]); });
+    WIN_PZ.forEach(function (w) { box([w[0], WIN_Y[0] - 0.05, 2.8], [w[1], WIN_Y[1], 3.35]); });
+    WIN_NZ.forEach(function (w) { box([w[0], WIN_Y[0], -2.9], [w[1], WIN_Y[1] + 0.05, -2.3]); });
+    return c.join("\n");
+  }
+  function buildGlass() {
+    var mat = new THREE.MeshStandardMaterial({ color: 0xa9d3de, transparent: true, opacity: 0.16, roughness: 0.05, metalness: 0.2, side: THREE.DoubleSide, depthWrite: false, envMapIntensity: 0.8 });
+    var pos = [], idx = [];
+    function quad(a, b, c, d) { var n = pos.length / 3; pos.push.apply(pos, a.concat(b, c, d)); idx.push(n, n + 1, n + 2, n, n + 2, n + 3); }
+    var y0 = WIN_Y[0] - 0.02, y1 = WIN_Y[1] + 0.02;
+    WIN_FRONT.forEach(function (w) { quad([4.62, y0, w[0] - 0.02], [4.62, y0, w[1] + 0.02], [4.62, y1, w[1] + 0.02], [4.62, y1, w[0] - 0.02]); });
+    WIN_PZ.forEach(function (w) { var a = w[0] - 0.02, b = w[1] + 0.02; quad([a, y0, zPZ(a)], [b, y0, zPZ(b)], [b, y1, zPZ(b)], [a, y1, zPZ(a)]); });
+    WIN_NZ.forEach(function (w) { var a = w[0] - 0.02, b = w[1] + 0.02; quad([a, y0, zNZ(a)], [b, y0, zNZ(b)], [b, y1, zNZ(b)], [a, y1, zNZ(a)]); });
+    var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals();
+    var m = new THREE.Mesh(g, mat); m.name = "ferry-glass"; m.renderOrder = 3; m.userData.noEdit = true;
+    root.add(m);
+  }
   function cutDoorways(mesh) {
     var m = mesh.material = mesh.material.clone();
     m.onBeforeCompile = function (sh) {
@@ -163,9 +190,9 @@ LVS.Ferry = (function () {
       sh.vertexShader = "uniform mat4 uFerryInv;\nvarying vec3 vFerryL;\n" + sh.vertexShader.replace("#include <project_vertex>",
         "#include <project_vertex>\n  vFerryL = (uFerryInv * modelMatrix * vec4(transformed, 1.0)).xyz;");
       sh.fragmentShader = "varying vec3 vFerryL;\n" + sh.fragmentShader.replace("void main() {",
-        "void main() {\n  if (abs(vFerryL.x) > 17.3 && abs(vFerryL.z) < 2.95 && vFerryL.y > 2.42 && vFerryL.y < 4.6) discard;");
+        "void main() {\n  if (abs(vFerryL.x) > 17.3 && abs(vFerryL.z) < 2.95 && vFerryL.y > 2.42 && vFerryL.y < 4.6) discard;\n" + windowCuts());
     };
-    m.customProgramCacheKey = function () { return "ferry-doorways"; };
+    m.customProgramCacheKey = function () { return "ferry-doorways-windows"; };
     m.needsUpdate = true;
   }
   function buildGates() {

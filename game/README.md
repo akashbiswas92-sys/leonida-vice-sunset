@@ -1089,6 +1089,7 @@ on the world map, in the auto stops list and known to the residents.
   and you climb it on your own (arms reaching up in turn); walk back into its
   head to climb down.
 - **⚓ The skipper** stands at the ship's wheel in the wheelhouse.
+- **🪟 Wheelhouse glass**: the three front and four side windows of the wheelhouse are clear, tinted glass, so you can see the skipper at the wheel from the deck and look out to sea from inside.
 - **⚓ Take the helm:** climb up to the wheel and press ⚓ TAKE HELM (the
   vehicle button). You shove the skipper aside and steer her: push the stick toward either pier to sail that way, let go
   to slow down. She only goes along her crossing line, between the two
