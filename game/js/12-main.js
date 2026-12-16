@@ -166,7 +166,7 @@ LVS.Main = (function () {
      residents, the islands, the vehicles and every model and texture that was on its way
      (and nothing new asked for over the last 1.5 s). */
   function waitForWorld() {
-    var st = LVS.State.state, pill = LVS.State.$("engine-status"), btn = LVS.State.$("btn-enter"), t0 = performance.now(), calm = 0;
+    var st = LVS.State.state, btn = LVS.State.$("btn-enter"), t0 = performance.now(), calm = 0;
     var iv = setInterval(function () {
       var p = st.player, busy = window.LVSLoading ? window.LVSLoading() : 0, todo = [];
       if (!(p.root && p.rig)) todo.push("the hero");
@@ -175,15 +175,22 @@ LVS.Main = (function () {
       if (LVS.Autos && LVS.Autos.autos && !LVS.Autos.autos().length) todo.push("the autos");
       if (busy) todo.push(busy + " model" + (busy > 1 ? "s" : ""));
       calm = todo.length ? 0 : calm + 1;
+      // the green bar: each part that's ready fills its share; files loading fill the rest as they arrive
+      if (window.LVSBar) {
+        var dt = window._lvsLoadDT, files = dt && dt[1] ? dt[0] / dt[1] : (busy ? 0.5 : 1);
+        var f = 0.08 + (p.root && p.rig ? 0.12 : 0) + (!LVS.Population || LVS.Population.ready() ? 0.22 : 0) +
+          (!LVS.Islands || !LVS.Islands.ready || LVS.Islands.ready() ? 0.14 : 0) + (todo.indexOf("the autos") < 0 ? 0.04 : 0) + 0.3 * files;
+        window.LVSBar(Math.min(calm ? 0.97 + calm * 0.01 : 0.96, f));
+      }
       var late = performance.now() - t0 > 240000;          // never stuck on the title screen for ever
       if (calm >= 3 || late) {
         clearInterval(iv);
         window._worldReady = true;
-        if (pill) { pill.className = "status-pill ready"; pill.textContent = late && todo.length ? "✅ Ready (still loading " + todo.join(", ") + ")" : "✅ All loaded"; }
-        if (btn) btn.style.display = "";
+        if (window.LVSBar) window.LVSBar(1);
+        // the bar full, then it gives way to the button
+        setTimeout(function () { var lb = LVS.State.$("load-bar"); if (lb) lb.style.display = "none"; if (btn) btn.style.display = ""; }, 650);
         return;
       }
-      if (pill) pill.textContent = "⏳ Loading " + (todo.length ? todo.join(", ") : "…") + "…";
     }, 500);
   }
   function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
@@ -528,30 +535,28 @@ LVS.Main = (function () {
     });
   }
 
-  /* A small "Loading 12/31" pill fed by three's default loading manager
+  /* A thin green strip (no text) fed by three's default loading manager
      (every texture, GLB and FBX goes through it). It hides itself when the
      queue empties and comes back if more assets start loading. */
   function loadingPill() {
+    // models still streaming in: a thin green strip along the top edge filling up (no text);
+    // on the title screen the big green bar shows it instead (waitForWorld)
     var mgr = THREE.DefaultLoadingManager, el = null, hideT = 0;
     function show(done, total) {
-      if (!el) {
-        el = document.createElement("div");
-        el.id = "load-pill";
-        el.style.cssText = "position:fixed;left:50%;bottom:58px;transform:translateX(-50%);z-index:2100;" +
-          "background:rgba(27,30,39,0.82);color:#fff;border-radius:16px;padding:6px 14px;" +
-          "font:600 12px system-ui;pointer-events:none;transition:opacity .4s;";
-        document.body.appendChild(el);
-      }
+      window._lvsLoadDT = [done, total];
+      if (window.LVSOnTitle && window.LVSOnTitle()) return;
+      if (!el) { el = document.createElement("div"); el.id = "load-strip"; document.body.appendChild(el); }
       clearTimeout(hideT);
       el.style.opacity = "1";
-      el.textContent = "Loading city " + done + "/" + total;
+      el.style.width = (total ? Math.round(done / total * 100) : 0) + "%";
     }
     mgr.onStart = function (u, done, total) { show(done, total); };
     mgr.onProgress = function (u, done, total) { show(done, total); };
     mgr.onLoad = function () {
+      window._lvsLoadDT = null;
       if (!el) return;
-      el.textContent = "Ready";
-      hideT = setTimeout(function () { el.style.opacity = "0"; }, 700);
+      el.style.width = "100%";
+      hideT = setTimeout(function () { el.style.opacity = "0"; el.style.width = "0"; }, 600);
     };
   }
 

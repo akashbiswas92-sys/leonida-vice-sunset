@@ -602,9 +602,14 @@ Pick how each part of the character you're playing moves:
 **▶ ENTER VICE CITY** appears only once the whole game is in: the hero,
 the residents, the islands, the autos, and every model and texture that was
 on its way, with nothing new asked for over the last 1.5 s. Until then the
-status line says what it's still loading ("⏳ Loading the residents, 6
-models…"). (After 4 minutes it shows the button anyway, saying what is
-still loading, so a very slow phone is never stuck on the title screen.)
+title shows only a **green bar filling up**, no text: each part that's ready
+(the engine, the hero, the residents, the islands, the autos) fills its
+share and the files fill the rest as they arrive; it never goes backwards.
+Messages ("Reading model…") and the file counter are held back while it
+loads. Full, the bar gives way to the button. (After 4 minutes the button
+shows anyway, so a very slow phone is never stuck on the title screen.)
+In the game, models still streaming in show as a thin green strip along the
+top edge (no text). An engine error still shows its message.
 Things that are only loaded when you go near them (the temple, the ferry)
 aren't waited for.
 

@@ -5,9 +5,19 @@ window._pendingAction = null;
 window._lastScriptErr = "";
 window._errRetryMode = false;
 
+// the title screen's green loading bar: only ever fills, never goes back
+window._lvsBarF = 0;
+window.LVSBar = function (f) {
+  f = Math.max(window._lvsBarF, Math.min(1, f || 0)); window._lvsBarF = f;
+  var el = document.getElementById("load-fill"); if (el) el.style.width = Math.max(2, f * 100).toFixed(1) + "%";
+};
+function lvsOnTitle() { var t = document.getElementById("title-screen"); return !!t && t.style.display !== "none" && getComputedStyle(t).display !== "none"; }
+window.LVSOnTitle = lvsOnTitle;
+
 window.showToast = function (msg, ms) {
   var el = document.getElementById("toast");
   if (!el) return;
+  if (!window._worldReady && lvsOnTitle()) return;        // while loading, the title shows only the green bar
   el.textContent = msg;
   el.style.display = "block";
   clearTimeout(window._toastTimer);
@@ -240,6 +250,7 @@ LVS.ensureFBXLoader = function () {
 
 window._bootThree = function (forceRetry) {
   if (window._engineReady && !forceRetry) return;
+  window.LVSBar(0.04);
   raceThreeMirrors(!!forceRetry).then(
     function onThreeLoaded() {
       if (LVS.Main && typeof LVS.Main.boot === "function") {
