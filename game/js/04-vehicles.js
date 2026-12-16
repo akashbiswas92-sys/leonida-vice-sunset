@@ -652,6 +652,7 @@ LVS.Vehicles = (function () {
   function toggleEnterExit(st) {
     if (st.player.inVehicle && LVS.Traffic && LVS.Traffic.leaving(st)) return;    // a bus passenger: off at a stop (js/04d-traffic.js)
     if (!st.player.inVehicle && LVS.Traffic && LVS.Traffic.tryBus(st)) return;      // on a bus at a stop: a ticket, not a hijack
+    if (!st.player.inVehicle && st.player.ferry && LVS.Ferry && LVS.Ferry.helm(st)) return;   // on the ferry's deck: ⚓ the wheel (js/03n-ferry.js)
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
@@ -677,14 +678,16 @@ LVS.Vehicles = (function () {
       return;
     }
     var best = null, bestD = 36;
-    st.cars.forEach(function (c) {
-      if (!c.enterable) return;
+    st.cars.concat(st.police || []).forEach(function (c) {
+      // free to take, or someone at the wheel you'll pull out: a traffic car, bus or police jeep, an auto
+      var driven = c.auto && LVS.Autos && LVS.Autos.list().some(function (a) { return a.car === c && a.driver; });
+      if ((!c.enterable && !driven) || c.onFerry || (st.player.riding && st.player.riding.auto && st.player.riding.auto.car === c)) return;
       var dx = c.mesh.position.x - st.player.x, dz = c.mesh.position.z - st.player.z;
       var d = dx * dx + dz * dz;
       if (d < bestD) { bestD = d; best = c; }
     });
-    if (!best) { window.showToast("Walk closer to a car!"); return; }
-    if (best.traffic && LVS.Traffic) LVS.Traffic.jack(best);          // someone at the wheel: you pull them out (js/04d-traffic.js)
+    if (!best) { window.showToast("Walk closer to a vehicle!"); return; }
+    if ((best.traffic || best.auto) && LVS.Traffic) LVS.Traffic.jack(best);   // someone at the wheel: you pull them out (js/04d-traffic.js)
     best.isPlayer = true; best.speed = 0;
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into the " + best.desc + " and took it", best.mesh.position.x, best.mesh.position.z, { r: 18 });
     st.player.inVehicle = best;
@@ -718,7 +721,7 @@ LVS.Vehicles = (function () {
       var s = I.step(ox, oz, m.x, m.z, m.y, 0.7);
       if (!s.ok) c.speed *= Math.pow(0.05, dt);
       m.x = s.x; m.z = s.z;
-      if (m.z > -211 && m.x < 56) { m.x = Math.max(-150, Math.min(15, m.x)); m.z = Math.max(-195, m.z); }
+      if (m.z > -195 && m.z < 195 && m.x < 56) m.x = Math.max(-150, Math.min(15, m.x));   // the city strip: off the beach. Beyond it the islands' ground decides (I.step)
     } else { m.x = Math.max(-150, Math.min(15, m.x)); m.z = Math.max(-195, Math.min(195, m.z)); }
     settle(c, dt);
   }
@@ -732,6 +735,32 @@ LVS.Vehicles = (function () {
     c.mesh.rotation.order = "YXZ";
   }
 
+  // the vehicle you're driving (a car, an auto, a bus, a police jeep): your keys / stick
+  function driveMine(c, dt, st) {
+    var playerSpeeding = false;
+    var fwd = (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) - (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - st.joyY;
+    var turn = (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) - (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - st.joyX;
+    c.speed += fwd * 22 * dt;
+    c.speed *= Math.pow(0.25, dt);
+    c.speed = Math.max(-14, Math.min(34, c.speed));
+    if (Math.abs(c.speed) > 0.3) c.yaw += turn * 2.0 * dt * (c.speed >= 0 ? 1 : -1);
+    c.mesh.rotation.y = c.yaw;
+    var ox = c.mesh.position.x, oz = c.mesh.position.z;
+    moveWithCollision(c, dt);
+    carStep(c, ox, oz, dt);
+    st.player.x = c.mesh.position.x; st.player.z = c.mesh.position.z; st.player.yaw = c.yaw;
+    var sp = LVS.State.$("speed-pill"); if (sp) sp.textContent = Math.round(Math.abs(c.speed) * 2.5) + " KMPH";
+    if (Math.abs(c.speed) > 22) {
+      playerSpeeding = true;
+      if (LVS.Brain && LVS.Brain.note && !(c.noteT > st.elapsed)) { c.noteT = st.elapsed + 8; LVS.Brain.note("car", "the " + c.desc + " came racing past at " + Math.round(Math.abs(c.speed) * 2.5) + " km/h, {you} driving", c.mesh.position.x, c.mesh.position.z, { r: 28 }); }
+      if (st.wanted < 3) {
+        st.wantedTimer += dt;
+        if (st.wantedTimer > 3.5) { st.wanted = Math.min(3, st.wanted + 1); st.wantedTimer = 0; }
+      }
+    }
+    return playerSpeeding;
+  }
+
   function update(dt, st) {
     var px = st.player.inVehicle ? st.player.inVehicle.mesh.position.x : st.player.x;
     var pz = st.player.inVehicle ? st.player.inVehicle.mesh.position.z : st.player.z;
@@ -740,26 +769,7 @@ LVS.Vehicles = (function () {
     st.cars.forEach(function (c) {
       if (c.onFerry) return;          // carried across the bay (js/03n-ferry.js)
       if (c.isPlayer) {
-        var fwd = (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) - (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - st.joyY;
-        var turn = (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) - (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - st.joyX;
-        c.speed += fwd * 22 * dt;
-        c.speed *= Math.pow(0.25, dt);
-        c.speed = Math.max(-14, Math.min(34, c.speed));
-        if (Math.abs(c.speed) > 0.3) c.yaw += turn * 2.0 * dt * (c.speed >= 0 ? 1 : -1);
-        c.mesh.rotation.y = c.yaw;
-        var ox = c.mesh.position.x, oz = c.mesh.position.z;
-        moveWithCollision(c, dt);
-        carStep(c, ox, oz, dt);
-        st.player.x = c.mesh.position.x; st.player.z = c.mesh.position.z; st.player.yaw = c.yaw;
-        var sp = LVS.State.$("speed-pill"); if (sp) sp.textContent = Math.round(Math.abs(c.speed) * 2.5) + " KMPH";
-        if (Math.abs(c.speed) > 22) {
-          playerSpeeding = true;
-          if (LVS.Brain && LVS.Brain.note && !(c.noteT > st.elapsed)) { c.noteT = st.elapsed + 8; LVS.Brain.note("car", "the " + c.desc + " came racing past at " + Math.round(Math.abs(c.speed) * 2.5) + " km/h, {you} driving", c.mesh.position.x, c.mesh.position.z, { r: 28 }); }
-          if (st.wanted < 3) {
-            st.wantedTimer += dt;
-            if (st.wantedTimer > 3.5) { st.wanted = Math.min(3, st.wanted + 1); st.wantedTimer = 0; }
-          }
-        }
+        if (driveMine(c, dt, st)) playerSpeeding = true;
       } else if (!c.auto && !c.traffic) {           // (the autos drive themselves: js/04b-autos.js; owned cars and buses: js/04d-traffic.js)
         // NPC traffic: cruise in lane, brake behind anything ahead
         var ahead = c.speed >= 0 ? 1 : -1;
@@ -806,6 +816,7 @@ LVS.Vehicles = (function () {
     var starsEl = LVS.State.$("stars-pill");
     if (starsEl) starsEl.textContent = "★★★★★".slice(0, st.wanted) + "☆☆☆☆☆".slice(st.wanted);
     st.police.forEach(function (p) {
+      if (p.isPlayer) { if (driveMine(p, dt, st)) playerSpeeding = true; return; }      // you took it (js/04d-traffic.js)
       var flash = Math.floor(st.elapsed * 8) % 2 === 0;
       if (p.mesh.userData.lb1) p.mesh.userData.lb1.visible = st.wanted > 0 && flash;
       if (p.mesh.userData.lb2) p.mesh.userData.lb2.visible = st.wanted > 0 && !flash;

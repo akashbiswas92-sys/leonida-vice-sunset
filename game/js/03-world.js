@@ -509,7 +509,7 @@ LVS.World = (function () {
       wallSeg.position.set(15.8, 0.42, wz);
       wallSeg.castShadow = true; wallSeg.receiveShadow = true;
       scene.add(wallSeg);
-      PH.addBox(15.8, wz, 0.6, 3.6);
+      PH.addBox(15.8, wz, 0.6, 3.6, "prop", 0.9);     // 0.85 m: low enough to jump (a jump clears 1.36 m)
     }
     // tetrapods (Marine Drive!) scattered past the wall
     var tetGeo = new THREE.TetrahedronGeometry(0.9);
@@ -521,7 +521,7 @@ LVS.World = (function () {
       tet.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
       tet.castShadow = true; tet.receiveShadow = true;
       scene.add(tet);
-      PH.addCircle(tet.position.x, tzz, 0.75);
+      PH.addCircle(tet.position.x, tzz, 0.75, "prop", 1.1);   // you can hop over (and the tide can't take you)
     }
 
     var beach = new THREE.Mesh(

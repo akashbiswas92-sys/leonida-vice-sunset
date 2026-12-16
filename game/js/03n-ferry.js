@@ -195,14 +195,47 @@ LVS.Ferry = (function () {
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("ferry", "{you} bought a ferry ticket and went aboard at " + place(F.side), tx, tz, { r: 20 });
     return true;
   }
+  // ⚓ taking the helm (the 🚗 button on deck, js/04-vehicles.js): you shove the skipper aside and sail
+  // her yourself, to and fro along the crossing. Let go beside a pier and she ties up there; out on
+  // the water the skipper takes over again and finishes the crossing.
+  function helmLabel() {
+    var bc = st && LVS.State.$("btn-car"); if (!bc) return;
+    var t = !st.player.ferry ? null : F.state === "helm" ? "⚓ LEAVE HELM" : "⚓ TAKE HELM";
+    if (t && bc.textContent !== t) bc.textContent = t;
+  }
+  function helm(st0) {
+    var p = st.player; if (!p.ferry || p.inVehicle) return false;
+    if (F.state !== "helm") {
+      F.state = "helm"; F.speed = F.speed || 0; F.throttle = 0;
+      st.wanted = Math.max(st.wanted || 0, 1);
+      toast("⚓ You shove the skipper aside and take the wheel — push the stick towards either shore. ⚓ again to let go");
+      if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("ferry", "{you} shoved the skipper aside and took the ferry's wheel", F.x, Z, { r: 40 });
+      helmLabel(); return true;
+    }
+    var side = Math.abs(F.x - dockX("c")) < 4 ? "c" : Math.abs(F.x - dockX("i")) < 4 ? "i" : null;
+    if (side && Math.abs(F.speed) < 2) { F.dest = side; F.to = dockX(side); arrive(); toast("⚓ You bring her alongside " + place(side) + " and let the skipper have the wheel"); }
+    else {
+      var to = Math.abs(F.speed) > 0.5 ? (F.speed > 0 ? "i" : "c") : (Math.abs(F.x - dockX("c")) < Math.abs(F.x - dockX("i")) ? "c" : "i");
+      F.state = "sail"; F.from = F.x; F.to = dockX(to); F.dest = to; F.prog = 0; F.T = Math.abs(F.to - F.from) / SPEED + 6;
+      toast("⚓ The skipper takes the wheel back, glaring, and heads for " + place(to));
+    }
+    helmLabel(); return true;
+  }
   function disembark(p) {
     var side = F.side, x = side === "c" ? CP.x1 - 0.8 : IP.x0 + 0.8;
     p.ferry = null; p.x = x; p.z = Math.max(Z - 2.5, Math.min(Z + 2.5, p.z)); p.y = pierY(x, p.z) || DECK; p.vy = 0; p.onGround = true;
+    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
     toast("⛴ " + place(side));
   }
   // in js/12-main.js updatePlayer, while you're on deck: moves you; returns true
   function walk(st0, p, dt, ix, iz, mag, spd) {
     var P = p.ferry;
+    helmLabel();
+    if (F.state === "helm") {                                     // ⚓ at the wheel: the stick sails her along the crossing
+      F.throttle = mag > 0.08 ? Math.max(-1, Math.min(1, Math.sin(Math.atan2(ix, iz) + st.camYaw) * Math.min(1, mag) * 1.4)) : 0;
+      var hw = toWorld(P.lx, 0, P.lz); p.x = hw.x; p.y = hw.y; p.z = hw.z; p.yaw = F.speed >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      return true;
+    }
     if (mag > 0.08 && spd > 0) {
       var yaw = Math.atan2(ix, iz) + st.camYaw; p.yaw = yaw;
       var nx = P.lx + Math.sin(yaw) * spd * dt, nz = P.lz + Math.cos(yaw) * spd * dt;
@@ -417,6 +450,12 @@ LVS.Ferry = (function () {
       F.wait -= dt; F.speed = 0;
       if (F.side === "c") boardResidents();
       if (F.wait <= 0) depart();
+    } else if (F.state === "helm") {
+      if (!st.player.ferry) { F.state = "sail"; F.from = F.x; F.dest = F.speed >= 0 ? "i" : "c"; F.to = dockX(F.dest); F.prog = 0; F.T = Math.abs(F.to - F.from) / SPEED + 6; }   // you went over the side
+      F.speed += ((F.throttle || 0) * 8 - F.speed) * Math.min(1, dt * 0.6);       // a heavy boat: slow to answer
+      F.x += F.speed * dt;
+      var lo = dockX("c"), hi = dockX("i");
+      if (F.x < lo) { F.x = lo; F.speed = 0; } else if (F.x > hi) { F.x = hi; F.speed = 0; }
     } else {
       F.prog += dt / F.T;
       F.x = F.from + (F.to - F.from) * ease(F.prog);
@@ -440,6 +479,7 @@ LVS.Ferry = (function () {
     }
     var p = st.player;
     if (p.inVehicle && p.ferry) p.ferry = null;
+    if (!p.ferry && !p.inVehicle) { var bc = LVS.State.$("btn-car"); if (bc && bc.textContent.indexOf("⚓") === 0) bc.textContent = "🚗 ENTER CAR"; }
     // your car aboard, or driving up to the ramp while she's in
     st.cars.forEach(function (c) { if (c.onFerry) placeCar(c, dt); });
     var car = p.inVehicle;
@@ -460,7 +500,7 @@ LVS.Ferry = (function () {
   }
 
   return {
-    init: init, update: update, pierY: pierY, hull: hull, board: board, walk: walk, stepOut: stepOut,
+    init: init, update: update, pierY: pierY, hull: hull, board: board, walk: walk, stepOut: stepOut, helm: helm,
     enqueue: enqueue, unqueue: unqueue, ready: function () { return !!root; },
     state: function () { return { x: F.x, z: Z, state: F.state, side: F.side, wait: F.wait, prog: F.prog, speed: F.speed, model: !!model, riders: riders.length, queue: queue.length, deco: deco.length, island: IP }; },
     // the ghat on the city side, for people walking there (js/06d-population.js)

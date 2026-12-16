@@ -316,6 +316,36 @@ LVS.Islands = (function () {
     return deckTex;
   }
   function roadClone() { var t = roadTex().clone(); roadCopies.push(t); return t; }
+  // the city road's own material (scanned asphalt: colour, normal and roughness maps, js/03c-worldassets.js),
+  // tiled every ~5 m like the city's, onto a mesh once those maps have loaded: the road outside the
+  // city looks exactly like the road inside it. rx, ry: tiles across and along (null: the mesh's UVs tile)
+  function cityAsphalt(mesh, rx, ry, extra) {
+    var tries = 0, iv = setInterval(function () {
+      var src = st && st.worldRefs && st.worldRefs.road && st.worldRefs.road.material;
+      if ((!src || !src.normalMap || !src.map || !src.map.image) && ++tries < 240) return;
+      clearInterval(iv);
+      if (!src || !src.map) return;
+      var m = src.clone();
+      ["map", "normalMap", "roughnessMap"].forEach(function (k) {
+        if (!src[k]) return;
+        var t = src[k].clone(); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx || 1, ry || 1); t.needsUpdate = true; m[k] = t;
+      });
+      if (extra) Object.keys(extra).forEach(function (k) { m[k] = extra[k]; });
+      m.needsUpdate = true;
+      var old = mesh.material; mesh.material = m;
+      if (old && old.dispose) old.dispose();
+    }, 500);
+  }
+  // white lane dashes like the city's (js/03-world.js), along a straight stretch
+  function dashes(g, x0, z0, x1, z1, offs) {
+    var mat = new THREE.MeshBasicMaterial({ color: 0xcfd2d8 }), geo = new THREE.PlaneGeometry(0.16, 3.2);
+    var L = Math.hypot(x1 - x0, z1 - z0), ux = (x1 - x0) / L, uz = (z1 - z0) / L, yaw = Math.atan2(ux, uz);
+    for (var d = 2; d < L - 1; d += 9) offs.forEach(function (o) {
+      var m = new THREE.Mesh(geo, mat);
+      m.rotation.order = "YXZ"; m.rotation.set(-Math.PI / 2, yaw, 0);          // turned to the road, then laid flat
+      m.position.set(x0 + ux * d + uz * o, 0.02, z0 + uz * d - ux * o); g.add(m);
+    });
+  }
 
   function buildOutskirts() {
     var g = new THREE.Group(); g.name = "outskirts";
@@ -328,13 +358,15 @@ LVS.Islands = (function () {
     var sand = new THREE.Mesh(new THREE.PlaneGeometry(44, 262), sandMat);
     sand.rotation.x = -Math.PI / 2; sand.position.set(40, -0.04, -339); sand.receiveShadow = true; g.add(sand);
     // the seafront road runs on north, then west to the temple gate
-    var rm = new THREE.MeshStandardMaterial({ map: roadClone(), roughness: 0.94 });
-    rm.map.needsUpdate = true; rm.map.repeat.set(4, 6);
-    var r1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 52), rm);
+    // (the city's own asphalt and lane dashes: the road doesn't change where the city ends)
+    var r1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 52), new THREE.MeshStandardMaterial({ color: 0x45474c, roughness: 0.94 }));
     r1.rotation.x = -Math.PI / 2; r1.position.set(0, 0.0, -235); r1.receiveShadow = true; g.add(r1);
-    var r2m = rm.clone(); r2m.map = roadClone(); r2m.map.needsUpdate = true; r2m.map.repeat.set(1, 8);
-    var r2 = new THREE.Mesh(new THREE.PlaneGeometry(64, 9), r2m);
+    cityAsphalt(r1, 3.6, 52 / 5);
+    dashes(g, 0, -209, 0, -252, [-4.4, 4.4]);
+    var r2 = new THREE.Mesh(new THREE.PlaneGeometry(64, 9), new THREE.MeshStandardMaterial({ color: 0x45474c, roughness: 0.94 }));
     r2.rotation.x = -Math.PI / 2; r2.position.set(-23, 0.004, -256); r2.receiveShadow = true; g.add(r2);
+    cityAsphalt(r2, 64 / 5, 9 / 5);
+    dashes(g, -9, -256, -54, -256, [0]);
     // a paved forecourt before the gate
     var pv = new THREE.Mesh(new THREE.PlaneGeometry(46, 8), new THREE.MeshStandardMaterial({ color: 0xc9b89c, roughness: 0.9 }));
     pv.rotation.x = -Math.PI / 2; pv.position.set(-48, 0.006, -264); pv.receiveShadow = true; g.add(pv);
@@ -463,18 +495,21 @@ LVS.Islands = (function () {
         var a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
         var nx = -dz / l, nz = dx / l;
         if (i) along += Math.hypot(pt.x - P[i - 1].x, pt.z - P[i - 1].z);
-        [-1, 1].forEach(function (s) {
+        // five points across, each lifted over the land under it, so a hillside can't poke through the middle
+        [-1, -0.5, 0, 0.5, 1].forEach(function (s) {
           var x = pt.x + nx * W * s, z = pt.z + nz * W * s, y = ground(x, z);
           if (y === null) y = ground(pt.x, pt.z) || 0;
-          pos.push(x, y + 0.25, z); uv.push(s < 0 ? 0 : 1, along / 12);
+          pos.push(x, y + 0.3, z); uv.push((s + 1) / 2, along / (W * 2));
         });
-        if (i) { var c = base + (i - 1) * 2; idx.push(c, c + 1, c + 2, c + 1, c + 3, c + 2); }
+        if (i) for (var j = 0; j < 4; j++) { var c = base + (i - 1) * 5 + j; idx.push(c, c + 1, c + 5, c + 1, c + 6, c + 5); }
       });
     });
     var g = new THREE.BufferGeometry();
     g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
     g.setIndex(idx); g.computeVertexNormals();
     var mesh = new THREE.Mesh(g, mat); mesh.receiveShadow = true; mesh.name = "island-tracks";
+    // asphalt like the city's (not a blurry packed-earth strip), as soon as its maps are in
+    if (!trackMesh) cityAsphalt(mesh, 1, 1, { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 });
     if (trackMesh) { scene.remove(trackMesh); trackMesh.geometry.dispose(); }
     trackMesh = mesh;
     scene.add(mesh);

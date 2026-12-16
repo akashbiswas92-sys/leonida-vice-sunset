@@ -216,6 +216,27 @@ LVS.Autos = (function () {
     }
   }
 
+  /* 🚗 you take an auto someone is driving (js/04-vehicles.js → js/04d-traffic.js): the fare is off,
+     the passengers get out and go home put out, the driver is pulled out beside it. Returns the driver. */
+  function jack(c) {
+    var a = autos.filter(function (q) { return q.car === c; })[0];
+    if (!a || !a.driver) return null;
+    a.pax.forEach(function (who, k) {
+      if (!who || who === "player") return;
+      alight(a, k);
+      var PP = LVS.Population; if (!PP) return;
+      if (who.trip && PP.tripHome) PP.tripHome(who); else if (PP.resume) PP.resume(who);
+    });
+    if (a.job) cancel(a.job);
+    var R = a.driver, m = c.mesh.position, yaw = c.yaw;
+    a.driver = null; a.state = "parked"; a.path = []; a.offDuty = false; a.job = null;
+    c.enterable = true; c.speed = 0; a.jackedBy = R;
+    var x = m.x + Math.cos(yaw) * 1.4, z = m.z - Math.sin(yaw) * 1.4;           // out on the driver's side
+    if (LVS.Islands && !LVS.Islands.stand(x, z)) { x = m.x - Math.cos(yaw) * 1.4; z = m.z + Math.sin(yaw) * 1.4; }
+    R.ride = null; R.x = x; R.z = z; R.state = "stay"; R.pose = null; R.seatH = 0; R.path = [];
+    return R;
+  }
+
   /* ---------------- drivers (js/06d-population.js) ---------------- */
   function autoOf(R) { return autos[R.job && R.job.auto !== undefined ? R.job.auto : -1] || null; }
   // where a driver walks to start the shift: beside their auto at the stand
@@ -228,6 +249,8 @@ LVS.Autos = (function () {
     var a = autoOf(R); if (!a) return false;
     if (a.car.isPlayer) return false;                       // you have it out
     var p = a.car.mesh.position;
+    if (a.jackedBy === R && Math.hypot(R.x - p.x, R.z - p.z) > 4) return false;   // taken from them: they walk back to it first
+    a.jackedBy = null;
     if (Math.hypot(p.x - a.stand.x, p.z - a.stand.z) > 30 && (!st.player || Math.hypot(st.player.x - a.stand.x, st.player.z - a.stand.z) > 60)) {
       // you left it somewhere: it was brought back while nobody looked
       p.set(a.stand.x, LVS.Physics.groundY(a.stand.x, a.stand.z), a.stand.z); a.car.yaw = 0; a.car.mesh.rotation.y = 0;
@@ -612,7 +635,7 @@ LVS.Autos = (function () {
   }
 
   return {
-    build: build, update: update, request: request, cancel: cancel, boardDriver: boardDriver, endShift: endShift, driverSpot: driverSpot,
+    build: build, update: update, request: request, cancel: cancel, jack: jack, boardDriver: boardDriver, endShift: endShift, driverSpot: driverSpot,
     autos: function () { return autos; }, list: function () { return autos; }, count: N, callAuto: callAuto, goTo: goTo, toggleUI: toggleUI,
     fareFor: fareFor, routeMetres: routeMetres, playerRequest: function () { return playerReq; }
   };

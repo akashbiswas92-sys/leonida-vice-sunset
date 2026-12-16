@@ -126,8 +126,8 @@ Keys and buttons combine:
 - **Walk and do your own action** (🤝 Action Studio / the pad): the
   action plays on the arms and body, the legs walk.
 - **Walk or sprint and jump** over low things: benches, kerb boxes, road
-  dividers, rocks and anything you place in 🏗 World Studio that's lower
-  than 1.1 m. While your feet are above it, it doesn't stop you
+  dividers, rocks, the seafront sea wall, the tetrapods on the shore and
+  anything you place in 🏗 World Studio that's lower than 1.1 m. While your feet are above it, it doesn't stop you
   (`h` on a collider, `js/03-physics.js`).
 - **Move and turn the camera:** the joystick's finger never turns the
   camera; only a finger that starts on the city does, and two fingers
@@ -622,8 +622,11 @@ aren't waited for.
   out to 170 m, and the blob beyond that to 300 m. All the distances scale
   with the ⚙ Quality setting.
 - **Roads:** outside the city, the outskirts roads, the temple road and the
-  sea link's deck were a plain drawn texture. They now use the same scanned
-  asphalt as the city, with the markings painted on top.
+  sea link's deck were a plain drawn texture. They now use the city road's
+  own material (its scanned colour, normal and roughness maps at the same
+  ~5 m tiling) with the city's white lane dashes, so the road looks the same
+  past the seafront. The islands' roads are the same asphalt too, laid five
+  points across so a hillside never shows through the middle.
 
 ## The city district (`js/03b-city.js`)
 
@@ -1026,8 +1029,9 @@ their stop (and ride back the same way). **You** can ride too: stand by the
 door of a bus at a stop and press 🚗 ENTER CAR (F). You pay, sit down and are
 seen through the windows; press 🔔 GET OFF and you get off at the next stop.
 
-**Taking a car.** Press 🚗 ENTER CAR (F) by a car someone is driving and you
-pull them out and take the wheel. What they do depends on who they are (their
+**Taking a vehicle.** Press 🚗 ENTER CAR (F) by a car, auto-rickshaw, bus or
+police jeep someone is driving and you pull them out and take the wheel (the
+ferry works differently: see ⚓ below). What they do depends on who they are (their
 AI brain's bravery, or their nature; men and police are bolder, the elderly
 less so):
 
@@ -1038,7 +1042,11 @@ less so):
 - **The timid run.** They run off shouting for help, and you're wanted (★).
   Later they come back for the car once you've left it.
 
-Taking a bus throws its passengers off. Bus passengers and drivers are never
+Taking a bus or an auto throws its passengers off (an auto's riders head home
+or carry on with their day). Taking a police jeep, even one chasing you, makes
+you wanted at once (★★). A car you take can be driven anywhere on the road
+network, out of the city onto the outskirts and the temple road too.
+Bus passengers and drivers are never
 run over by their own vehicle.
 
 ## ⛴ The ferry (`js/03n-ferry.js`)
@@ -1061,6 +1069,11 @@ on the world map, in the auto stops list and known to the residents.
   drives aboard onto the car deck. Stay in it, or 🚪 get out and walk the
   deck (🚗 to get back in). At the far side your car is put on the pier,
   facing the shore: drive off.
+- **⚓ Take the helm:** on deck, press ⚓ TAKE HELM (the vehicle button) and
+  you steer her: push the stick toward either pier to sail that way, let go
+  to slow down. She only goes along her crossing line, between the two
+  piers. Taking her makes you wanted (★). ⚓ LEAVE HELM at a pier docks her
+  there; leave it out in the bay and she sails on to the next pier herself.
 - **People and cars aboard, where you can see them:** residents on an
   outing sometimes go by ferry: they walk up the seafront to the ghat,
   queue on the pier, walk aboard when she comes in and stand at the rail,

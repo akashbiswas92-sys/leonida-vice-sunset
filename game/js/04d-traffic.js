@@ -66,7 +66,7 @@ LVS.Traffic = (function () {
     var v = { i: V.length, c: c, kind: kind, owner: null, driver: null, path: [], pi: 0, state: "parked", park: park, pax: [], wait: 0,
       steerA: 0, horn: 0, blockT: 0, nudgeT: 0, lane: kind === "car" && V.length % 2 ? 5.6 : 2.2, fresh: true, jacked: null,
       line: kind === "bus" ? LINES[V.filter(function (o) { return o.kind === "bus"; }).length % LINES.length] : null, stop: 0, dir: 1 };
-    c.traffic = v; c.enterable = kind !== "police"; c.speed = 0;
+    c.traffic = v; c.enterable = true; c.speed = 0;
     c.yaw = Math.PI; placeAt(v, park.x, park.z, Math.PI);
     V.push(v);
   }
@@ -362,25 +362,34 @@ LVS.Traffic = (function () {
   }
   function shout(R, t) { if (LVS.Talk && LVS.Talk.shout) try { LVS.Talk.shout(R, t); } catch (e) {} }
   function pick(a) { return a[(Math.random() * a.length) | 0]; }
+  var XJ = [];                                              // autos taken from their drivers (js/04b-autos.js)
   function jack(c) {
-    var v = c.traffic; if (!v) return;
-    // passengers get off (a bus's riders scatter)
-    unloadAll(v, false);
-    var R = v.driver; v.state = "jacked"; v.path = [];
-    if (!R) return;
-    v.driver = null;
-    var w = world(v, { x: seatOf(v).x - (v.kind === "bus" ? 1.9 : 1.5), z: seatOf(v).z });
-    if (LVS.Islands && !LVS.Islands.stand(w.x, w.z)) w = world(v, { x: -seatOf(v).x + 1.5, z: seatOf(v).z });
-    R.ride = null; R.x = w.x; R.z = w.z; R.state = "stay"; R.pose = null; R.seatH = 0; R.path = [];
-    var brave = braveOf(R) > 0.75;
+    var v = c.traffic, R, w;
+    if (!v) {
+      if (!c.auto || !LVS.Autos || !LVS.Autos.jack) return;
+      R = LVS.Autos.jack(c); if (!R) return;
+      v = { c: c, kind: "auto", board: function (Q) { return LVS.Autos.boardDriver(Q); } };
+      XJ.push(v); w = { x: R.x, z: R.z };
+    } else {
+      // passengers get off (a bus's riders scatter)
+      unloadAll(v, false);
+      R = v.driver; v.state = "jacked"; v.path = [];
+      if (!R) return;
+      v.driver = null;
+      w = world(v, { x: seatOf(v).x - (v.kind === "bus" ? 1.9 : 1.5), z: seatOf(v).z });
+      if (LVS.Islands && !LVS.Islands.stand(w.x, w.z)) w = world(v, { x: -seatOf(v).x + 1.5, z: seatOf(v).z });
+      R.ride = null; R.x = w.x; R.z = w.z; R.state = "stay"; R.pose = null; R.seatH = 0; R.path = [];
+    }
+    var brave = braveOf(R) > 0.75, what = v.kind === "auto" ? "auto" : v.kind === "bus" ? "bus" : v.kind === "police" ? "jeep" : "car";
     v.jacked = { R: R, mode: brave ? "chase" : "flee", t: 0 };
+    if (v.kind === "police") st.wanted = Math.max(st.wanted || 0, 2);      // a stolen police jeep: they all come for you
     note("{you} pulled " + R.name + " out of " + (R.kind === "woman" ? "her" : "his") + " " + c.desc + " and took it", w.x, w.z, { r: 35, who: R });
     if (LVS.Relations && st.player.resident) try { LVS.Relations.hurt(R, st.player.resident); } catch (e) {}
     if (brave) {
-      shout(R, pick(["Hey! That's my car! Get out!", "Thief! Give it back!", "Get out of my seat!"]));
+      shout(R, v.kind === "police" ? pick(["Stop! That's a police vehicle!", "Out of the jeep, now!"]) : pick(["Hey! That's my " + what + "! Get out!", "Thief! Give it back!", "Get out of my seat!"]));
       toast("😠 " + R.first + " won't let it go — they're coming after you");
     } else {
-      shout(R, pick(["Help! Police! He took my car!", "Bachao! Thief!", "Don't hurt me! Take it!"]));
+      shout(R, pick(["Help! Police! They took my " + what + "!", "Bachao! Thief!", "Don't hurt me! Take it!"]));
       if (LVS.Fight && LVS.Fight.flee) LVS.Fight.flee(R);
       st.wanted = Math.max(st.wanted || 0, 1);
       toast("😱 " + R.first + " runs off shouting for the police");
@@ -400,8 +409,8 @@ LVS.Traffic = (function () {
       if (R.ctl) return;                                    // fighting you (you got out)
       if (!c.isPlayer && p.inVehicle !== c) {
         // you got out: if you're near, they go for you; else they get back in
-        if (Math.hypot(p.x - R.x, p.z - R.z) < 6 && !st.instructor && LVS.Fight && LVS.Fight.provoke && !J.fought) { J.fought = true; run(R, false); LVS.Fight.provoke(R); shout(R, "You think you can steal my car?!"); return; }
-        if (d < 2.5) { boardDriver(R); shout(R, "Mine! Don't you dare."); return; }
+        if (Math.hypot(p.x - R.x, p.z - R.z) < 6 && !st.instructor && LVS.Fight && LVS.Fight.provoke && !J.fought) { J.fought = true; run(R, false); LVS.Fight.provoke(R); shout(R, "You think you can steal from me?!"); return; }
+        if (d < 2.5) { (v.board || boardDriver)(R); shout(R, "Mine! Don't you dare."); return; }
         R.path = [world(v, { x: seatOf(v).x - 1.5, z: seatOf(v).z })]; R.state = "walk"; R.then = { act: R.act };
         return;
       }
@@ -409,9 +418,9 @@ LVS.Traffic = (function () {
       if (d < 2.6 && Math.abs(c.speed) < 1.2) {
         LVS.Vehicles.toggleEnterExit(st);                     // you're out on the road
         p.vy = 3; p.onGround = false;
-        boardDriver(R);
+        (v.board || boardDriver)(R);
         shout(R, pick(["Out! This is my car!", "Get lost, thief!", "Nobody takes my car!"]));
-        toast("💢 " + R.first + " hauled you out and took " + (R.kind === "woman" ? "her" : "his") + " car back");
+        toast("💢 " + R.first + " hauled you out and took " + (R.kind === "woman" ? "her" : "his") + " " + (v.kind === "auto" ? "auto" : v.kind === "bus" ? "bus" : v.kind === "police" ? "jeep" : "car") + " back");
         note(R.name + " dragged {you} out of the stolen car and took it back", m.x, m.z, { r: 35, who: R });
         return;
       }
@@ -430,7 +439,7 @@ LVS.Traffic = (function () {
       R.path = [world(v, { x: seatOf(v).x - 1.5, z: seatOf(v).z })]; R.state = "walk"; R.then = { act: R.act, drive: true };
       J.mode = "back";
     }
-    if (J.mode === "back" && d < 2.5 && !c.isPlayer) boardDriver(R);
+    if (J.mode === "back" && d < 2.5 && !c.isPlayer) (v.board || boardDriver)(R);
   }
 
   /* ---------------- each frame ---------------- */
@@ -439,6 +448,7 @@ LVS.Traffic = (function () {
     dt = Math.min(dt, 0.05);
     var p = st.player;
     thinkT += dt; var think = thinkT > 1; if (think) thinkT = 0;
+    XJ = XJ.filter(function (v) { if (v.jacked) stepJacked(v, dt); return !!v.jacked; });
     V.forEach(function (v) {
       var c = v.c;
       if (c.onFerry) { seatPeople(v, dt); return; }       // carried across (js/03n-ferry.js)
