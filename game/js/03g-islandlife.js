@@ -151,12 +151,17 @@ LVS.IslandLife = (function () {
   function merge(parts) {
     var byMat = [], order = [];
     parts.forEach(function (p) { var i = order.indexOf(p.mat); if (i < 0) { order.push(p.mat); byMat.push([]); i = order.length - 1; } byMat[i].push(p.geo.index ? p.geo.toNonIndexed() : p.geo); });
-    var pos = [], nor = [], uv = [], groups = [], start = 0;
+    var pos = [], nor = [], uv = [], col = [], groups = [], start = 0;
+    var anyCol = byMat.some(function (list) { return list.some(function (g) { return !!g.attributes.color; }); });
     byMat.forEach(function (list, mi) {
       var cnt = 0;
       list.forEach(function (g) {
         var P = g.attributes.position.array, N = g.attributes.normal.array, U = g.attributes.uv ? g.attributes.uv.array : null, n = P.length / 3;
-        for (var i = 0; i < n; i++) { pos.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); nor.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); uv.push(U ? U[i * 2] : 0, U ? U[i * 2 + 1] : 0); }
+        var C = anyCol && g.attributes.color ? g.attributes.color : null;
+        for (var i = 0; i < n; i++) {
+          pos.push(P[i * 3], P[i * 3 + 1], P[i * 3 + 2]); nor.push(N[i * 3], N[i * 3 + 1], N[i * 3 + 2]); uv.push(U ? U[i * 2] : 0, U ? U[i * 2 + 1] : 0);
+          if (anyCol) { if (C) col.push(C.getX(i), C.getY(i), C.getZ(i)); else col.push(1, 1, 1); }
+        }
         cnt += n;
       });
       groups.push([start, cnt, mi]); start += cnt;
@@ -165,6 +170,7 @@ LVS.IslandLife = (function () {
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
     geo.setAttribute("normal", new THREE.Float32BufferAttribute(nor, 3));
     geo.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+    if (anyCol) geo.setAttribute("color", new THREE.Float32BufferAttribute(col, 3));
     groups.forEach(function (g) { geo.addGroup(g[0], g[1], g[2]); });
     geo.computeBoundingSphere();
     return { geo: geo, mats: order };
@@ -295,6 +301,94 @@ LVS.IslandLife = (function () {
     g.computeVertexNormals(); g.translate(0, 0.3, 0);
     return merge([{ geo: g, mat: mats.rock }]);
   }
+  /* ---------------- your own plant models (assets/veg/, made light by tools/prepare-veg.mjs) ----------------
+     palm and coconut: the coconut palms; woodland and tropical: tree clusters for the forests (a small
+     tropical cluster is the bush); grass, sod and golden meadow: the grasses. Each has a near model and
+     (the trees) a far one; every plant gets its own turn, size and shade. Until they're in (or if one
+     can't load), the drawn plants below stand in. */
+  var VEG = { palm: { h: 10.5, sway: 0.012 }, coconut: { h: 8.8, sway: 0.012 }, woodland: { w: 13 }, tropical: { w: 14 },
+    meadow: { h: 1.05, sway: 0.18 }, grass: { w: 0.95, sway: 0.15 }, sod: { w: 1.5, sink: 0.33 } };
+  var vegState = 0, veg = {};
+  function sway(m, k) {
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.uTime = timeU;
+      sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\nuniform float uTime;")
+        .replace("#include <begin_vertex>", ["#include <begin_vertex>", "#ifdef USE_INSTANCING", "vec2 ip = instanceMatrix[3].xz;", "#else", "vec2 ip = vec2(0.0);", "#endif",
+          "float sw = " + k.toFixed(3) + " * max(0.0, position.y);",
+          "transformed.x += sin(uTime * 1.3 + ip.x * 0.21 + ip.y * 0.17) * sw;", "transformed.z += cos(uTime * 1.1 + ip.x * 0.13 - ip.y * 0.19) * sw * 0.7;"].join("\n"));
+    };
+    m.customProgramCacheKey = function () { return "lvs-veg-" + k; };
+  }
+  function vegProto(root, sp) {
+    root.updateMatrixWorld(true);
+    var lods = {};
+    ["near", "far"].forEach(function (nm) {
+      var node = root.getObjectByName(nm); if (!node) return;
+      var parts = [];
+      node.traverse(function (o) {
+        if (!o.isMesh) return;
+        var g = o.geometry.clone(); g.applyMatrix4(o.matrixWorld);
+        if (!g.attributes.normal) g.computeVertexNormals();
+        var m = o.material; m.side = THREE.DoubleSide; if (g.attributes.color) m.vertexColors = true; m.metalness = 0; if (m.roughness < 0.7) m.roughness = 0.85;
+        if (sp.sway && !m.userData.sway) { m.userData.sway = true; sway(m, sp.sway); }
+        parts.push({ geo: g, mat: m });
+      });
+      if (parts.length) lods[nm] = merge(parts);
+    });
+    if (!lods.near) throw new Error("no near model");
+    // stand it on the ground at the origin, at its real size
+    var bb = new THREE.Box3().setFromBufferAttribute(lods.near.geo.attributes.position), sz = bb.getSize(new THREE.Vector3());
+    var k = sp.h ? sp.h / sz.y : sp.w / Math.max(sz.x, sz.z);
+    var mtx = new THREE.Matrix4().makeScale(k, k, k).multiply(new THREE.Matrix4().makeTranslation(-(bb.min.x + bb.max.x) / 2, -bb.min.y - (sp.sink || 0) / k, -(bb.min.z + bb.max.z) / 2));
+    Object.keys(lods).forEach(function (nm) { lods[nm].geo.applyMatrix4(mtx); lods[nm].geo.computeBoundingSphere(); });
+    // where its trunks meet the ground (for the colliders): the lowest metre and a half, clustered
+    var P = lods.near.geo.attributes.position, cells = {}, trunks = [];
+    for (var i = 0; i < P.count; i++) {
+      if (P.getY(i) > 1.5) continue;
+      var key = Math.round(P.getX(i) / 1.4) + "," + Math.round(P.getZ(i) / 1.4), c = cells[key] || (cells[key] = [0, 0, 0]);
+      c[0] += P.getX(i); c[1] += P.getZ(i); c[2]++;
+    }
+    Object.keys(cells).forEach(function (key) { var c = cells[key]; if (c[2] >= 12) trunks.push([c[0] / c[2], c[1] / c[2]]); });
+    return { near: lods.near, far: lods.far || null, trunks: trunks, k: k };
+  }
+  function scaled(pr, f) {           // the same plant, smaller (a shrub from a tree cluster)
+    var g = pr.geo.clone(); g.scale(f, f, f); g.computeBoundingSphere();
+    return { geo: g, mats: pr.mats };
+  }
+  function loadVeg() {
+    vegState = 1;
+    var names = Object.keys(VEG), left = names.length, base = LVS.assetBase ? LVS.assetBase() : "";
+    var give = setTimeout(function () { vegState = 2; }, 45000);          // never wait on them for ever
+    function one() { if (--left === 0) { clearTimeout(give); vegState = 2; } }
+    LVS.ensureGLTFLoader().then(function () {
+      var L = new THREE.GLTFLoader();
+      names.forEach(function (n) {
+        L.load(base + "assets/veg/" + n + ".glb", function (gl) {
+          try { veg[n] = vegProto(gl.scene, VEG[n]); } catch (e) { if (window.console) console.warn("IslandLife: " + n + ": " + e.message); }
+          one();
+        }, null, function () { one(); });
+      });
+    }).catch(function () { clearTimeout(give); vegState = 2; });
+  }
+  function useVeg() {
+    function pick(list, lod) { return list.filter(function (n) { return veg[n]; }).map(function (n) { return lod === "far" ? (veg[n].far || veg[n].near) : veg[n].near; }); }
+    var t = pick(["woodland", "tropical"]), tf = pick(["woodland", "tropical"], "far");
+    if (t.length) { protos.tree = t; protos.treeFar = tf; protos.pine = t; protos.pineFar = tf; }
+    var pl = pick(["palm", "coconut"]), pf = pick(["palm", "coconut"], "far");
+    if (pl.length) { protos.palm = pl; protos.palmFar = pf; }
+    if (veg.tropical) protos.bush = [scaled(veg.tropical.near, 0.3), scaled(veg.tropical.near, 0.22)];
+    var gr = pick(["grass", "sod", "grass"]);
+    if (gr.length) protos.grass = gr;
+    if (veg.meadow) protos.dry = [veg.meadow.near];
+  }
+  // a plant's trunks in the world (its collider circles): its own model's, turned and sized with it
+  function trunksOf(kind, it) {
+    var names = kind === "palm" ? ["palm", "coconut"] : (kind === "tree" || kind === "pine") ? ["woodland", "tropical"] : null;
+    if (!names) return null;
+    var have = names.filter(function (n) { return veg[n]; }); if (!have.length) return null;
+    var V = veg[have[it.v % have.length]], c = Math.cos(it.yaw), sn = Math.sin(it.yaw);
+    return V.trunks.map(function (t) { var x = t[0] * it.s, z = t[1] * it.s; return [it.x + x * c + z * sn, it.z - x * sn + z * c]; });
+  }
   function makeProtos() {
     protos.tree = [broadleaf(11), broadleaf(23), broadleaf(37)];
     protos.treeFar = [broadleaf(11, true), broadleaf(23, true), broadleaf(37, true)];
@@ -303,14 +397,15 @@ LVS.IslandLife = (function () {
     protos.pine = [pine(3)]; protos.pineFar = [pine(3, true)];
     protos.bush = [bush(4), bush(8)];
     protos.fern = [fern(13), fern(29)];
+    useVeg();
     protos.grass = [tuft(mats.grass)]; protos.dry = [tuft(mats.dry)];
     protos.rock = [rock(2), rock(6)];
   }
   // near/far, how far each kind is drawn, whether it casts a shadow
   var KINDS = {
-    tree: { far: "treeFar", near: 240, max: 1100, shadow: true, col: true },
-    palm: { far: "palmFar", near: 240, max: 1100, shadow: true },
-    pine: { far: "pineFar", near: 240, max: 1100, shadow: true },
+    tree: { far: "treeFar", near: 160, max: 1100, shadow: true, col: true },
+    palm: { far: "palmFar", near: 200, max: 1100, shadow: true },
+    pine: { far: "pineFar", near: 160, max: 1100, shadow: true },
     bush: { near: 160, max: 160 },
     fern: { near: 90, max: 90 },
     grass: { near: 70, max: 70 },
@@ -443,7 +538,8 @@ LVS.IslandLife = (function () {
     var I = LVS.Islands, r = I.mapRect, R = rnd(1234), lists = {};
     Object.keys(KINDS).forEach(function (k) { lists[k] = []; });
     var oasis = I.place("desert"), forest = I.place("forest");
-    function put(kind, x, z, s, yaw, v) { var y = I.islandY(x, z); if (y === null) return; lists[kind].push({ x: x, y: y - 0.05, z: z, s: s, yaw: yaw, v: v }); }
+    var thin = { tree: veg.woodland || veg.tropical ? 0.16 : 1, pine: veg.woodland || veg.tropical ? 0.25 : 1, grass: veg.grass ? 0.5 : 1 }, RT = rnd(77);
+    function put(kind, x, z, s, yaw, v) { if (thin[kind] < 1 && RT() > thin[kind]) return; if (veg.grass && kind === "grass") v = Math.floor(RT() * 3); var y = I.islandY(x, z); if (y === null) return; lists[kind].push({ x: x, y: y - 0.05, z: z, s: s, yaw: yaw, v: v }); }
     function slope(x, z) { var a = I.islandY(x + 1.5, z), b = I.islandY(x, z + 1.5), c = I.islandY(x, z); if (a === null || b === null || c === null) return 9; return Math.hypot(a - c, b - c) / 1.5; }
     var STEP = 4.5;
     for (var x = r.x0; x < r.x1; x += STEP) for (var z = r.z0; z < r.z1; z += STEP) {
@@ -591,6 +687,8 @@ LVS.IslandLife = (function () {
     if (built) return;
     var I = LVS.Islands; if (!I || !I.ready() || !I.grid || !LVS.WorldMap || !LVS.WorldMap.islandImage) return;
     var img = LVS.WorldMap.islandImage(); if (!img) return;
+    if (vegState === 0) loadVeg();
+    if (vegState < 2) return;                 // the plant models first (they're small, and never waited on past 45 s)
     built = true;
     var t0 = performance.now();
     G = I.grid();
@@ -607,7 +705,13 @@ LVS.IslandLife = (function () {
     var lists = scatter(), n = buildChunks(lists);
     // trunks are solid (the collision setup, js/03j-collide.js, can make trees passable)
     var TR = { tree: 0.32, palm: 0.22, pine: 0.26 }, nt = 0;
-    Object.keys(TR).forEach(function (k) { (lists[k] || []).forEach(function (it) { LVS.Physics.addCircle(it.x, it.z, TR[k] * Math.max(0.6, it.s), "tree"); nt++; }); });
+    Object.keys(TR).forEach(function (k) {
+      (lists[k] || []).forEach(function (it) {
+        var ts = trunksOf(k, it);
+        if (ts) ts.forEach(function (t) { LVS.Physics.addCircle(t[0], t[1], 0.3 * Math.max(0.7, it.s), "tree"); nt++; });
+        else { LVS.Physics.addCircle(it.x, it.z, TR[k] * Math.max(0.6, it.s), "tree"); nt++; }
+      });
+    });
     groundDetail();
     if (LVS.WorldMap.worldChanged) LVS.WorldMap.worldChanged();
     if (LVS.Settlements && LVS.Settlements.build) LVS.Settlements.build(api);

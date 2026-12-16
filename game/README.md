@@ -159,6 +159,15 @@ foam along the waterline; its colour follows a smoothed seabed so the shallows s
 Coconut palms lean out over the beaches with rounded boulders at the shore, ferns grow under the
 forest canopy, and bark and rock use scanned textures.
 
+🌴 Your plant models (`assets/veg/`, `tools/prepare-veg.mjs`): the island palms, coconut trees,
+forests, meadow grass and grass tufts are the supplied low-poly models (two palms, a woodland and a
+tropical tree cluster, golden meadow grass, a grass cluster and a sod block). Each is drawn at random,
+turned, sized and shaded a little differently, so no two stands look alike; small shrubs are the
+tropical cluster scaled down. `tools/prepare-veg.mjs` bakes each model's texture into vertex
+colours and writes a near and a far level of detail (1.1 MB for all seven), and the forest
+colliders are taken from where each model's own trunks meet the ground. If they fail to load,
+the hand-built plants are used instead.
+
 🌉 The Sagar Setu sea link has twin cable-stayed towers like Mumbai's sea link: an inverted Y whose
 legs stand clear of the deck either side, rising as one tall mast with two fans of real cables down
 to the deck edges, concrete crash barriers with a steel rail, hammerhead piers. Over the seafront
@@ -1956,6 +1965,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 |---|---|---|
 | Sky HDRI, asphalt, pavers, plaster, sand, concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
 | Nature scans (`assets/nature/`): damp beach sand, leafy grass, forest floor, rock face, coastal rocks, palm and brown bark (`tools/fetch-nature.mjs`) | [Poly Haven](https://polyhaven.com) | CC0 |
+| Palm, coconut, woodland, tropical, meadow grass, grass cluster and sod models (`assets/veg/`) | Supplied by the project owner | Their own |
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
 | District residents (`assets/people/base/`) | MakeHuman base mesh and targets | CC0 |
