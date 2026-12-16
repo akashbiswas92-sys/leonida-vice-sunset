@@ -4,21 +4,24 @@
      background so a new deploy is picked up on the next visit.
    - Pages and scripts (html/js/css): network first, cache as fallback, so
      code updates are never stuck behind an old copy. */
-var CACHE = "lvs-cache-v91";
+var CACHE = "lvs-cache-v92";
+// models and textures keep their own cache across updates (refreshed in the background), so a
+// new version doesn't make a phone download every model again
+var ASSETS = "lvs-assets-v1";
 var CDN = /^https:\/\/(cdnjs\.cloudflare\.com|cdn\.jsdelivr\.net|unpkg\.com)\//;
 
 self.addEventListener("install", function () { self.skipWaiting(); });
 self.addEventListener("activate", function (e) {
   e.waitUntil(caches.keys().then(function (keys) {
-    return Promise.all(keys.filter(function (k) { return k.indexOf("lvs-cache-") === 0 && k !== CACHE; })
+    return Promise.all(keys.filter(function (k) { return k.indexOf("lvs-cache-") === 0 && k !== CACHE || k.indexOf("lvs-assets-") === 0 && k !== ASSETS; })
       .map(function (k) { return caches.delete(k); }));
   }).then(function () { return self.clients.claim(); }));
 });
 
-function put(req, res) {
+function put(req, res, name) {
   if (res && (res.ok || res.type === "opaque")) {
     var copy = res.clone();
-    caches.open(CACHE).then(function (c) { c.put(req, copy); });
+    caches.open(name || CACHE).then(function (c) { c.put(req, copy); });
   }
   return res;
 }
@@ -36,7 +39,7 @@ self.addEventListener("fetch", function (e) {
   } else if (sameOrigin && url.pathname.indexOf("/assets/") >= 0) {
     // stale-while-revalidate
     e.respondWith(caches.match(req).then(function (hit) {
-      var net = fetch(req).then(function (res) { return put(req, res); });
+      var net = fetch(req).then(function (res) { return put(req, res, ASSETS); });
       if (hit) { e.waitUntil(net.catch(function () {})); return hit; }
       return net;
     }));

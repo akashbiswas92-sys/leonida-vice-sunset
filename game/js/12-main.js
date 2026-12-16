@@ -166,7 +166,7 @@ LVS.Main = (function () {
      residents, the islands, the vehicles and every model and texture that was on its way
      (and nothing new asked for over the last 1.5 s). */
   function waitForWorld() {
-    var st = LVS.State.state, btn = LVS.State.$("btn-enter"), t0 = performance.now(), calm = 0;
+    var st = LVS.State.state, btn = LVS.State.$("btn-enter"), t0 = performance.now(), calm = 0, filesOnly = 0;
     var iv = setInterval(function () {
       var p = st.player, busy = window.LVSLoading ? window.LVSLoading() : 0, todo = [];
       if (!(p.root && p.rig)) todo.push("the hero");
@@ -175,6 +175,9 @@ LVS.Main = (function () {
       if (LVS.Autos && LVS.Autos.autos && !LVS.Autos.autos().length) todo.push("the autos");
       if (busy) todo.push(busy + " model" + (busy > 1 ? "s" : ""));
       calm = todo.length ? 0 : calm + 1;
+      // only models still downloading (a slow phone connection): after 12 s of that, let the player in;
+      // the rest streams in while they play (the thin green strip at the top)
+      if (todo.length && todo.every(function (t) { return / models?$/.test(t); })) filesOnly = filesOnly || performance.now(); else filesOnly = 0;
       // the green bar: each part that's ready fills its share; files loading fill the rest as they arrive
       if (window.LVSBar) {
         var dt = window._lvsLoadDT, files = dt && dt[1] ? dt[0] / dt[1] : (busy ? 0.5 : 1);
@@ -182,7 +185,7 @@ LVS.Main = (function () {
           (!LVS.Islands || !LVS.Islands.ready || LVS.Islands.ready() ? 0.14 : 0) + (todo.indexOf("the autos") < 0 ? 0.04 : 0) + 0.3 * files;
         window.LVSBar(Math.min(calm ? 0.97 + calm * 0.01 : 0.96, f));
       }
-      var late = performance.now() - t0 > 240000;          // never stuck on the title screen for ever
+      var late = performance.now() - t0 > 150000 || (filesOnly && performance.now() - filesOnly > 12000);          // never stuck on the title screen for ever
       if (calm >= 3 || late) {
         clearInterval(iv);
         window._worldReady = true;
