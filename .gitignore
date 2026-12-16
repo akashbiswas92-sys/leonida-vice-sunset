@@ -31,3 +31,6 @@ node_modules/
 # the population base bodies (MakeHuman CC0)
 !game/assets/people/base/*.glb
 dist/
+
+# island plants (supplied models, prepared by tools/prepare-veg.mjs)
+!game/assets/veg/*.glb
