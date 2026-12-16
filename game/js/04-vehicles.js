@@ -691,7 +691,7 @@ LVS.Vehicles = (function () {
         var lookZ = c.mesh.position.z + ahead * (c.radius + 5.5);
         var blocked = false;
         // player (on foot or driving) ahead in my lane?
-        if (Math.abs(px - c.lane) < 1.6 && (lookZ - pz) * ahead > -6 && Math.abs(lookZ - pz) < 7) blocked = true;
+        if (!st.instructor && Math.abs(px - c.lane) < 1.6 && (lookZ - pz) * ahead > -6 && Math.abs(lookZ - pz) < 7) blocked = true;
         // people crossing in my lane (drivers see them late, so near misses happen)
         if (!blocked && st.peds) {
           for (var q = 0; q < st.peds.length; q++) {

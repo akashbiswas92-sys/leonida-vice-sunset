@@ -340,7 +340,7 @@ LVS.Minds = (function () {
     var inCar = !!st.player.inVehicle;
     var pv = inCar ? st.player.inVehicle : null;
     var px = inCar ? pv.mesh.position.x : st.player.x, pz = inCar ? pv.mesh.position.z : st.player.z;
-    var dpx = p.x - px, dpz = p.z - pz, dPlayer = Math.sqrt(dpx * dpx + dpz * dpz);
+    var dpx = p.x - px, dpz = p.z - pz, dPlayer = st.instructor ? 1e9 : Math.sqrt(dpx * dpx + dpz * dpz);   // 🎓 unseen: you aren't there
 
     // needs grow; walking tires you
     NEEDS.forEach(function (n) { m.needs[n] = Math.min(1, m.needs[n] + GROW[n] * dt * (n === "rest" && m.state === "go" ? 1.6 : 1)); });

@@ -316,7 +316,7 @@ LVS.Brain = (function () {
       if (O.bathing) return "nothing (in the bath)";
       if (O.personal && O.personal.customSrc && LVS.Main.currentOutfit) {
         o = LVS.Main.currentOutfit(O.personal.customSrc);
-        if (!o && (!O.body || O.body === O.personal)) return NAKED;        // their own (bare) body, undressed
+        if (!o && (!O.body || O.body === O.personal) && O.personal.customSrc.userData && O.personal.customSrc.userData.baseBody) return NAKED;   // their own bare body, undressed (a loaded model keeps its own clothes)
       }
       else if (P().residentOutfits) {
         if (!O._look || O._look.i !== O.outfit) O._look = { i: O.outfit, o: P().residentOutfits(O)[O.outfit] };

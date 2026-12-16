@@ -1005,9 +1005,13 @@ game minute, so a day lasts 24 minutes. A new game starts at 07:20.
   beds; a third adult sleeps on the sofa.
 - **Cooking:** the family cook stands at the stove and the counter.
 - **Bathing:** adults take turns in their own bathroom. One person uses it
-  at a time; the next waits in the living room. They shower behind the
-  frosted screen on their smooth base body, with running water. Children
-  only wash up at the basin, fully dressed.
+  at a time; the next waits in the living room. In the bathroom they **shut
+  and lock the door first** (`LVS.Doors.occupy`, js/03k-doors.js). Only once it's
+  shut do they undress, whatever body they're in: their base body, their own
+  3D body, or a 3D character's body they live in. Then they shower with
+  running water. While they're in there the door stays shut for everyone:
+  family, you, and the 🔒 L key. When they're done they dress first, then the
+  door unlocks. Children only wash up at the basin, fully dressed.
 
 ## Faces and speech (`js/06e-talk.js`)
 
@@ -1643,10 +1647,22 @@ button; the clock speed and 🔊 Voices are here too). Tap someone to open:
   (they move over). The resident you're playing can be swapped too.
 
 
-**Left undressed?** A 3D character you stop playing (you swap to someone else) who
-has no clothes on, or only underwear, notices within a few seconds, says so, and
-puts their outfit back on: the one they last wore, else their own default
-(`dressLeftBodies`, js/06c-cast.js). Residents do the same at home (js/06l-react.js).
+**Left undressed?** You might stop playing a 3D character (swap to someone else)
+while they have no clothes on, or only underwear. They notice within a few
+seconds and react in character, by a personality of their own: a shy one
+hurries, embarrassed; a bold one shrugs it off. Then they walk home to put their
+outfit back on: the one they last wore, else their own default. Clothes only go
+on at home. Home is the place they're given (the 🏠 home line in 👥 Cast), else
+the nearest free house or flat. The way there is worked out over the real walls,
+so they get in from the seafront or the road (`dressLeftBodies` and `gridPath`,
+js/06c-cast.js). On the way, residents and the other 3D characters who see them
+react: family scolds, kids giggle, the bold laugh, others tell them to cover up
+(`witnessBare`, js/06l-react.js, and `onlookers`, js/06c-cast.js).
+
+Residents do the same at home (js/06l-react.js). If nothing in their wardrobe
+fits the body they're in, they put on any proper outfit that body has. They
+never stand on the TV spot trying to dress forever: after three tries they get
+on with their day.
 
 ### 👀 Street reactions (`js/06l-react.js`)
 
@@ -1957,7 +1973,7 @@ The **🏛 Society** button opens five tabs. Everything is saved
 | 🏢 **Jobs** | **➕ New job**: a name and icon, a **building** (any shop, the hospital, school, police station or a home — **📍 Nearest to me** picks the one you're at), a **floor**, the **hours** and the **wage** (₹/hour). Tick the people who do it. They go there on its hours, work there, and are paid for it. One job each; a person taken off a job goes back to what they did before. Grown-ups only: a child's job is school. Auto drivers stay drivers. |
 | 💰 **Money & needs** | Everyone has their own **cash**, and a **bank account** once the city has a bank (make a job whose name has "bank" in it: then wages go to the bank, savings above ₹3,000 are banked each night and cash is drawn when low). Wages per hour worked, ₹300 a day pension for elders, fares go to the auto driver. Meals at the café (₹60), groceries at the grocer (₹45 a person), medicine at the chemist: the money goes to whoever keeps that shop. **Hunger 🍛, thirst 💧, energy ⚡** drop through the day: home meals come from the family's **pantry 🥫** (the cook buys more when it runs low), water at home is free, sleep restores energy. A hungry grown-up with nothing at home eats out; a tired one naps. **Children are always fed** — at home, the school's midday meal, or the neighbours' kitchen when the pantry is empty. |
 | 🎂 **Life** | Everyone has an age; a **year passes every 12 game days** (change it). Children **grow up at 18** (a grown-up body, a sofa bed at home, they stay the family's son or daughter). Two **single grown-ups who aren't family** and love each other (love ≥ 70 and trust ≥ 40 both ways, in 💞 Relations) **marry** and move into an empty home together. A married couple may have a **baby** (a family record until the child is 5, then they join the city and start school). **Elders may pass away** — off until you tick it. A diary lists what happened. |
-| 🎓 **Instructor** | **No main character**: your character vanishes and you move about unseen. **Tap anyone** (or pick them from the list) and type what they should do, or tap a quick order. It comes to them **as their own thought** (it goes into their thoughts and memories; with 🤖 AI minds on, their AI decides what to do with it, in character). They can go home, sleep, nap, eat, cook, go to work or school, the park, play, study, visit, shop, eat out, bathe/wash, go to the temple, go to any named building, or do any solo gesture. **If they can't, they wish they could** ("I wish I knew how to fly a kite") and the wish goes on the 🧩 list. Orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused. |
+| 🎓 **Instructor** | **No main character**: your character vanishes and you move about unseen. **Tap anyone** (or pick them from the list) and type what they should do, or tap a quick order. It comes to them **as their own thought** (it goes into their thoughts and memories; with 🤖 AI minds on, their AI decides what to do with it, in character). They can go home, sleep, nap, eat, cook, go to work or school, the park, play, study, visit, shop, eat out, bathe/wash, go to the temple, go to any named building, or do any solo gesture. **If they can't, they wish they could** ("I wish I knew how to fly a kite") and the wish goes on the 🧩 list. Orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused. **Unseen means unseen:** while you instruct, the police drop any chase (no wanted stars), and nobody greets, dodges, bumps into or reacts to you. Cars don't brake for you and doors don't open for you. When you've told someone something and you watch them, you go along with them. **Stop instructing and you're back in your body beside the last person you instructed.** |
 | 🧩 **Missing** | What the city lacks: **buildings** (bank, restaurant, offices, market, fire station, cinema, …, those not yet there), **skills** (what people wished for), **animations** (eating, drinking, paying, phoning, sweeping, …, those not in the gesture library yet — make them in 🎥 MoCap → 🤝 Your actions). **🤖 Ask the AI** sends a short summary of the city to your AI key and lists what it thinks is missing. |
 
 ### 🏠 A 3D character moves into the city (👥 Cast)

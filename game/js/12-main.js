@@ -338,14 +338,28 @@ LVS.Main = (function () {
   function dressHero(rig, j, outfit) { LVS.Wardrobe.dress(rig, j, outfit); }
 
   // a body someone else is living in (a swap) gets its clothes back: what it had on, or its default
-  function redressBody(snap) {
-    var src = snap && snap.customSrc; if (!src || !isBaseBody(src) || !snap.rig || !snap.joints) return null;
-    var o = currentOutfit(src);
-    if (!o || (LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o))) o = defaultOutfit(src);
+  function isBare(o) { return !o || !!(LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o)); }
+  // something proper to put on, always: the body's default, else the first real outfit it (or anyone) has
+  function anyOutfit(src) {
+    var d = defaultOutfit(src); if (!isBare(d)) return d;
+    var own = outfitsFor(src).filter(function (o) { return !isBare(o); })[0]; if (own) return own;
+    return LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.who && !isBare(o); })[0] || null;
+  }
+  // put o (or something proper) on a body that isn't the one you play, and remember it for that body
+  function dressSnap(src, rig, joints, o) {
+    if (!src || !rig || !joints) return null;
+    if (isBare(o)) o = anyOutfit(src);
     if (!o) return null;
     try { localStorage.setItem(outfitKey(src), o.name); } catch (e) {}
-    dressHero(snap.rig, snap.joints, o);
+    try { dressHero(rig, joints, o); } catch (e) { if (window.console) console.warn("Dress:", e.message); return null; }
     return o;
+  }
+  function redressBody(snap) {
+    var src = snap && snap.customSrc; if (!src || !snap.rig || !snap.joints) return null;
+    if (!isBaseBody(src) && localStorage.getItem(outfitKey(src)) === null) return { name: "own clothes" };   // a loaded model in its own clothes
+    var o = currentOutfit(src);
+    if (isBare(o)) o = defaultOutfit(src);
+    return dressSnap(src, snap.rig, snap.joints, o);
   }
   function wearOutfit(o) {
     var p = LVS.State.state.player;
@@ -937,7 +951,7 @@ LVS.Main = (function () {
   }
 
   return { boot: boot, enterGame: enterGame, loadCharFile: loadCharFile, loadCharFromUrl: loadCharFromUrl, openMoCap: openMoCap, upgradeHero: upgradeHero,
-    wearOutfit: wearOutfit, currentOutfit: currentOutfit, redressBody: redressBody, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
+    wearOutfit: wearOutfit, currentOutfit: currentOutfit, redressBody: redressBody, dressSnap: dressSnap, anyOutfit: anyOutfit, prepCustomRig: prepCustomRig, buildSavedRig: buildSavedRig, fixLegWeights: fixLegWeights, prepShadows: prepShadows, playerChanged: playerChanged, loadRig: loadRig };
 })();
 
 if (document.readyState === "loading") {

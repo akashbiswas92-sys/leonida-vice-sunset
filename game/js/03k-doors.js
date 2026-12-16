@@ -65,7 +65,8 @@ LVS.Doors = (function () {
   }
   function keep() {
     var out = {};
-    list.forEach(function (o, i) { if (o.locked || (o.kind === "window" && o.want > 0)) out[i] = { l: o.locked ? 1 : 0, a: o.want }; });
+    list.forEach(function (o, i) { if (o.busy) { if (o.busy.locked) out[i] = { l: 1, a: 0 }; return; }      // a bath's lock isn't kept
+      if (o.locked || (o.kind === "window" && o.want > 0)) out[i] = { l: o.locked ? 1 : 0, a: o.want }; });
     try { localStorage.setItem("lvs-doors", JSON.stringify(out)); } catch (e) {}
   }
   function around(x, z, r) {
@@ -83,7 +84,7 @@ LVS.Doors = (function () {
      (for you, that is: residents have their keys) */
   function bump(x, z, isPlayer, t) {
     around(x, z, 1.3).forEach(function (o) {
-      if (o.kind !== "door") return;
+      if (o.kind !== "door" || o.busy) return;          // someone's in there (a bath): it stays shut for everyone
       var c = mid(o); if (Math.hypot(c.x - x, c.z - z) > 1.15) return;
       if (o.locked && isPlayer) { if (o.want < 0.2 && t - (o.toldT || -9) > 4) { o.toldT = t; if (window.showToast) window.showToast("🔒 Locked — L to unlock", 1500); } return; }
       if (o.want < OPEN) { o.want = OPEN; o.auto = true; }
@@ -98,8 +99,27 @@ LVS.Doors = (function () {
     if (LVS.Audio && LVS.Audio.step) LVS.Audio.step();
     keep(); syncHud();
   }
+  /* 🛁 someone going in for a bath: the bathroom door (the one nearest x,z) shuts and locks behind
+     them, and stays shut for everyone until they're done. Returns the door, or null if there's none. */
+  function occupy(x, z, who) {
+    var o = null, bd = 1.4;
+    around(x, z, 1.6).forEach(function (d) { if (d.kind !== "door" || d.front) return; var c = mid(d), dd = Math.hypot(c.x - x, c.z - z); if (dd < bd) { bd = dd; o = d; } });
+    if (!o) return null;
+    if (!o.busy) o.busy = { who: who, locked: o.locked };
+    else o.busy.who = who;
+    o.locked = true; o.want = 0; o.auto = false; o.shutAt = 0;
+    if (st && Math.hypot(o.x - st.player.x, o.z - st.player.z) > 45) { o.ang = 0; place(o); solid(o); }   // nobody near to watch it swing
+    if (near === o) syncHud();
+    return o;
+  }
+  function vacate(o, who) {
+    if (!o || !o.busy || (who && o.busy.who !== who)) return;
+    o.locked = o.busy.locked; o.busy = null;
+    solid(o); if (near === o) syncHud();
+  }
   function lock(o) {
     o = o || near; if (!o) return;
+    if (o.busy) { if (window.showToast) window.showToast("🚿 Someone's in there", 1300); return; }
     o.locked = !o.locked;
     if (o.locked) { o.want = 0; o.auto = false; }
     if (window.showToast) window.showToast(o.locked ? "🔒 Locked" : "🔓 Unlocked", 1100);
@@ -132,7 +152,7 @@ LVS.Doors = (function () {
     if (!ready) { tick += dt; if (tick > 0.5) { tick = 0; build(); } return; }
     var p = st.player, t = st.elapsed, px = p.inVehicle ? 1e6 : p.x, pz = p.inVehicle ? 1e6 : p.z;
     // who's walking up to a door (you every frame, residents near you a few times a second)
-    if (!p.inVehicle) bump(px, pz, true, t);
+    if (!p.inVehicle && !st.instructor) bump(px, pz, true, t);      // 🎓 unseen, you don't push doors
     tick += dt;
     if (tick > 0.2) {
       tick = 0;
@@ -162,5 +182,5 @@ LVS.Doors = (function () {
       if (e.code === "KeyL") lock();
     });
   }
-  return { init: init, update: update, toggle: toggle, lock: lock, list: function () { return list; }, near: function () { return near; }, meshes: function () { return [doorMesh, winMesh]; } };
+  return { init: init, update: update, toggle: toggle, lock: lock, occupy: occupy, vacate: vacate, shut: function (o) { return !!o && o.ang < 0.15; }, list: function () { return list; }, near: function () { return near; }, meshes: function () { return [doorMesh, winMesh]; } };
 })();

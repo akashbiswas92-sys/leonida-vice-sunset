@@ -328,7 +328,29 @@ LVS.Society = (function () {
   }
 
   /* ---------------- 🎓 instructor mode ---------------- */
-  var ins = { on: false, sel: null, box: null, busy: false, hidden: false };
+  var ins = { on: false, sel: null, box: null, busy: false, hidden: false, last: null };
+  /* unseen, you stand where the person you're instructing is: the camera stays on them,
+     and when you stop instructing you're back in your body right beside the last one you told */
+  function besideOf(R) {
+    var PH = LVS.Physics, I = LVS.Islands, a = (R.yaw || 0) + Math.PI / 2, out = null;
+    [0.9, -0.9, 1.6, -1.6, 0].some(function (d) {
+      var x = R.x + Math.sin(a) * d, z = R.z + Math.cos(a) * d;
+      if (I && I.stand && !I.stand(x, z)) return false;
+      var r = PH.resolveCircle(x, z, 0.4, 0, 0); if (d && r.hit) return false;
+      out = { x: x, z: z }; return true;
+    });
+    return out || { x: R.x, z: R.z };
+  }
+  function standBy(R, beside) {
+    var p = st.player; if (!R || p.inVehicle) return;
+    var o = beside ? besideOf(R) : { x: R.x, z: R.z };
+    p.x = o.x; p.z = o.z; p.y = LVS.Physics.groundY(p.x, p.z); p.lv = 0; p.vy = 0; p.onGround = true;
+    if (beside) p.yaw = Math.atan2(R.x - p.x, R.z - p.z);
+    if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.rotation.set(0, p.yaw || 0, 0); }
+    if (LVS.Cast && LVS.Cast.followed) LVS.Cast.followed(p.x, p.z);
+  }
+  // nobody chases, minds or bumps into someone who isn't there
+  function unseen() { st.wanted = 0; st.wantedTimer = 0; }
   var ACTS = {
     home: { act: "tv", words: /\b(go home|home|relax|watch tv|tv)\b/, say: "go home and relax" },
     sleep: { act: "sleep", words: /\b(sleep|bed|go to bed)\b/, say: "get some sleep" },
@@ -383,6 +405,7 @@ LVS.Society = (function () {
   }
   function doOrder(R, o) {
     var pp = P(); if (!pp || !R || R.played) return false;
+    if (ins.on) ins.last = R;
     if (o.gesture) { if (LVS.Gestures) LVS.Gestures.play(R, o.gesture); thought(R, o.say || "I feel like I should " + o.gesture.replace(/_/g, " ") + "."); return true; }
     var a = ACTS[o.key]; if (!a) return false;
     var act = a.act;
@@ -439,12 +462,16 @@ LVS.Society = (function () {
     ins.on = !!on; st.instructor = ins.on;
     if (ins.on) {
       if (p.inVehicle) { toast("Get out of the vehicle first"); ins.on = st.instructor = false; return; }
-      ins.sel = null;
+      ins.sel = null; ins.last = null; unseen();
       if (p.root) p.root.visible = false;
       toast("🎓 Instructor: you're unseen now. Tap anyone to tell them what to do.", 3200);
     } else {
+      var last = ins.last && !ins.last.gone && residentById(ins.last.id) ? ins.last : null;
+      if (last) standBy(last, true);
+      ins.last = null; unseen();
       if (p.root) p.root.visible = true;
       ins.sel = null; if (LVS.Cast && LVS.Cast.stopWatch) LVS.Cast.stopWatch();
+      if (last) toast("🎮 Back in your body, beside " + last.first, 2200);
       if (ins.box) ins.box.style.display = "none";
     }
     render();
@@ -453,7 +480,11 @@ LVS.Society = (function () {
     if (!ins.on) return;
     var p = st.player;
     if (p.root && p.root.visible) p.root.visible = false;
+    unseen();
     if (ins.sel && (ins.sel.gone || !residentById(ins.sel.id))) ins.sel = null;
+    if (ins.last && (ins.last.gone || ins.last.played)) ins.last = null;
+    // while you watch the one you instructed, you go along with them
+    if (ins.last && st.watch === ins.last) standBy(ins.last, false);
     if (ins.box && ins.box.style.display !== "none" && ins.sel) {
       var el = ins.box.querySelector("[data-doing]"); if (el) el.textContent = ins.sel.doing || "";
     }

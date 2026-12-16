@@ -1063,7 +1063,7 @@ LVS.Population = (function () {
       var w = W(t.at, t.spot.p[0], t.spot.p[1]);
       if (!/^stand/.test(t.key)) { R.x = w.x; R.z = w.z; }
       R.pose = POSE_OF[t.act] || null; R.seatH = t.spot.seat || 0; R.lie = t.spot.lie || 0;
-      if (t.act === "bath") startBath(R);
+      // (a bath starts in update(): door shut and locked first, then clothes off)
     } else if (t.pose) { R.pose = t.pose; R.seatH = t.seat || 0; }
     if (R.face !== null && (R.pose || R.lie)) R.yaw = R.face;
     R.doing = doingText(R);
@@ -1109,9 +1109,24 @@ LVS.Population = (function () {
       R.bare = rig; R.bareClips = {};
     }
   }
+  /* 🛁 In the bathroom they shut the door and lock it first; only once it's shut do they undress
+     (their own body, a 3D character's body they live in, or a base body alike). Done, they dress
+     and unlock. Children never undress: they wash, dressed (wanted() sends them to "wash"). */
+  function bathDoorReady(R, gdt) {
+    var D = LVS.Doors; if (!D || !D.occupy) return true;
+    var h = R.family.home.building, at = W(h, -0.5, -3.1);
+    if (!R.bathDoor) { R.bathDoor = D.occupy(at.x, at.z, R) || "none"; R.bathWait = 0; }
+    if (R.bathDoor === "none") return true;                      // a bathroom without a door (none in town, so far)
+    R.bathWait += gdt;
+    return D.shut(R.bathDoor) || R.bathWait > 4;
+  }
   function startBath(R) {
-    if (R.role === "kid" || !R.root || R.body) return;          // children never undress; nor does a borrowed body
-    makeBare(R);
+    if (R.role === "kid" || !R.root || R.played) return;         // children never undress
+    if (R.body) {                                                // a 3D body (theirs, or one they live in): clothes off
+      if (!R.body.rig || !LVS.Wardrobe) return;
+      try { LVS.Wardrobe.removeCloth(R.body.rig); } catch (e) { return; }
+      R.bathCloth = true;
+    } else makeBare(R);
     if (!waterGeo) {
       waterGeo = new THREE.BufferGeometry(); waterGeo.setAttribute("position", new THREE.BufferAttribute(new Float32Array(70 * 6), 3));
       waterMat = new THREE.LineBasicMaterial({ color: 0xcfe8ff, transparent: true, opacity: 0.55 });
@@ -1122,10 +1137,14 @@ LVS.Population = (function () {
     R.bathing = true;
   }
   function endBath(R) {
-    if (!R.bathing) return;
-    R.bathing = false;
-    if (R.bare) R.bare.root.visible = false;
-    if (R.water) { st.scene.remove(R.water); R.water.geometry.dispose(); R.water = null; }
+    var door = R.bathDoor; R.bathDoor = null;
+    if (R.bathing) {
+      R.bathing = false;
+      if (R.bare) R.bare.root.visible = false;
+      if (R.water) { st.scene.remove(R.water); R.water.geometry.dispose(); R.water = null; }
+      if (R.bathCloth) { R.bathCloth = false; try { redress(R); } catch (e) {} }    // dressed again before the door opens
+    }
+    if (door && door !== "none" && LVS.Doors && LVS.Doors.vacate) LVS.Doors.vacate(door, R);
   }
   function animateWater(R, t) {
     var h = R.family.home.building, rose = W(h, -1.6, -6.55);      // the shower rose, at the back of the cubicle
@@ -1194,7 +1213,7 @@ LVS.Population = (function () {
       if (think && R.act === "work" && R.job && R.job.kind === "driver" && !R.ride && R.state === "stay" && LVS.Autos) LVS.Autos.boardDriver(R);
       if (R.state === "stay" && !R.talk && !R.ctl && !R.gest) {
         R.vx = R.vz = 0;
-        if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower") startBath(R);
+        if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower" && R.role !== "kid" && bathDoorReady(R, gdt)) startBath(R);
         if (R.timer > 0) {
           R.timer -= gdt;
           if (R.timer <= 0) {
@@ -1221,7 +1240,7 @@ LVS.Population = (function () {
             R.x += tx / dl * stepL; R.z += tz / dl * stepL;
             if (near && R.path.length > 1) {
               var rs = PH.resolveCircle(R.x, R.z, 0.24); R.x = rs.x; R.z = rs.z;
-              var so = PH.separate(R.x, R.z, 0.24, px, pz, inCar ? 1.6 : 0.35); if (so) { R.x = so.x; R.z = so.z; }
+              var so = st.instructor ? null : PH.separate(R.x, R.z, 0.24, px, pz, inCar ? 1.6 : 0.35); if (so) { R.x = so.x; R.z = so.z; }
             }
             if (Math.hypot(R.x - ox, R.z - oz) < stepL * 0.25) { R.stuck += dt; if (R.stuck > 1.5) { R.path.shift(); R.stuck = 0; } } else R.stuck = 0;
             R.face = Math.atan2(R.vx, R.vz);
@@ -1244,7 +1263,7 @@ LVS.Population = (function () {
       var lying = !!(R.lie && R.state === "stay"), kl = R.ctl ? (R.ctlLie || 0) : 0;   // kl: knocked down
       R.y = R.ride ? (R.rideY || 0) : PH.groundY(R.x, R.z) + (lying ? R.lie + 0.1 * R.root.scale.y / 0.97 : 0.12 * kl);
       if (vis) { sph.center.set(R.x, R.y + 0.9, R.z); vis = frustum.intersectsSphere(sph); }
-      var bare = !!((R.bathing || (R.undressed && !R.body)) && R.bare), draw = bare ? R.bare : R.rig;
+      var bare = !!((R.bathing || R.undressed) && !R.body && R.bare), draw = bare ? R.bare : R.rig;
       R.root.visible = vis && !bare;
       if (R.bare) R.bare.root.visible = vis && bare;
       if (R.water) { R.water.visible = vis; if (vis) animateWater(R, st.elapsed + i * 0.37); }
@@ -1357,8 +1376,10 @@ LVS.Population = (function () {
       var id = "res-" + R.id, key = "lvs-outfit-name-" + id, W = LVS.Wardrobe;
       var mine = o && W.OUTFITS.filter(function (w) { return w.who === id && w.name === o.name; })[0];
       if (!mine) { try { localStorage.removeItem(key); mine = LVS.Main.currentOutfit(R.personal.customSrc); } catch (e) { mine = null; } }
-      if (!mine) return false;
-      try { localStorage.setItem(key, mine.name); W.dress(R.personal.rig, R.personal.joints, mine); } catch (e) { if (window.console) console.warn("Redress:", e.message); return false; }
+      // nothing of theirs that fits? anything proper from that body's wardrobe — they never stay stuck bare
+      var on = LVS.Main.dressSnap ? LVS.Main.dressSnap(R.personal.customSrc, R.personal.rig, R.personal.joints, mine) : null;
+      if (!on) return false;
+      try { localStorage.setItem(key, on.name); } catch (e) {}
       R._look = null;
       return true;
     }

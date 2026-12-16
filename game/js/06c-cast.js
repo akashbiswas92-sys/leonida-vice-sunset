@@ -54,40 +54,189 @@ LVS.Cast = (function () {
     snap.root.rotation.set(0, yaw, 0);
     snap.root.visible = true;
     if (!snap.root.parent) st.scene.add(snap.root);
-    p.dressT = 3 + Math.random() * 3;   // left bare (or in underwear)? they put their clothes back on in a moment
+    p.bareGo = null; p.dressT = 1.5 + Math.random() * 1.5;   // left bare (or in underwear)? in a moment they notice (dressLeftBodies)
     return p;
   }
-  /* A 3D character you stopped playing, left with no clothes on (or only underwear): after a few
-     seconds they notice, say so, and put their outfit back on (the one they last wore, else their own
-     default). Bodies that came with their own clothes are left as they are. */
-  var DRESS_LINES = ["Arre, my clothes! One second…", "Oops, let me put something on.", "Hai Ram, I'm not dressed!", "Wait, wait, clothes first!"];
-  function bareNow(snap) {
-    var src = snap && snap.customSrc; if (!src || !src.userData || !src.userData.baseBody || !LVS.Main.currentOutfit) return false;
+  /* ---------------- left undressed after a swap ----------------
+     A 3D character you stop playing, left with no clothes on (or only underwear), notices after a
+     moment and reacts in character: shy ones are mortified and run home, bold ones shrug and stroll.
+     Grown-ups who see them on the way say something (children don't). They put their clothes back
+     on only once they're inside their home: the one they moved into (🏠 in their card), or else a
+     home of their own the game gives them (the nearest empty house or flat, kept in
+     lvs-cast-home-<id>). Bodies that came with their own clothes are left as they are. */
+  var BARE = {
+    shy:   { naked: ["Hai Ram! Where are my clothes?!", "Oh no, oh no! Don't look at me!", "Nobody look! I'm going home!"],
+             undies: ["Oh no, I'm in my underwear!", "Don't look, don't look! I'm going home!"] },
+    mid:   { naked: ["Arre! How did I come out like this? Home, quick.", "Wait… where are my clothes? I'm going home."],
+             undies: ["Arre, I forgot to get dressed! Home, quickly.", "Underwear in the street? Home, now."] },
+    bold:  { naked: ["What? It's hot today.", "Arre, never seen a body before? I'm going home anyway."],
+             undies: ["Underwear is clothes too, na? …fine, I'll go and change.", "Oops. Well, I was going home anyway."] }
+  };
+  var DONE = { shy: ["Phew… much better. Nobody saw. I hope.", "Never again!"], mid: ["That's better.", "Ah, much better."], bold: ["Right, dressed. Happy now?", "There. Show's over."] };
+  function pickL(a) { return a[Math.floor(Math.random() * a.length)]; }
+  function bareKind(snap) {
+    var src = snap && snap.customSrc; if (!src || !src.userData || !src.userData.baseBody || !LVS.Main.currentOutfit) return null;
     var o = LVS.Main.currentOutfit(src);
-    return !o || !!(LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o));
+    if (!o) return "naked";
+    return LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o) ? "undies" : null;
   }
+  // how bold they are: their own, the same every time (0 shy … 1 bold)
+  function boldOf(id) { var h = 0; for (var i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) >>> 0; return (h % 1000) / 1000; }
+  function castHome(q) {
+    var P = POP(); if (!P || !LVS.City || !LVS.City.places) return null;
+    var L = LVS.City.places().filter(function (h) { return h.kind === "house" || h.kind === "flat"; });
+    if (!L.length) return null;
+    var key = "lvs-cast-home-" + q.cast, id = null; try { id = localStorage.getItem(key); } catch (e) {}
+    var h = id && L.filter(function (x) { return x.id === id; })[0];
+    if (!h) {
+      var free = P.freeHomes ? P.freeHomes() : [], pool = free.length ? free : L;
+      h = pool.slice().sort(function (a, b) { return Math.hypot(a.x - q.x, a.z - q.z) - Math.hypot(b.x - q.x, b.z - q.z); })[0];
+      try { localStorage.setItem(key, h.id); } catch (e) {}
+    }
+    return h;
+  }
+  /* The 3D characters walking about react too when they see someone undressed (a resident, or another
+     3D character): by their own boldness, the same lines as everyone (js/06l-react.js LINES), a child
+     with a child's lines. One at a time, and not again at the same person for 40 s. */
+  var lookT = 0;
+  function onlookers(S, k, t, L) {
+    if (t - lookT < 1.6 || !L) return;
+    var best = null, bd = 12;
+    Object.keys(recs).forEach(function (id) {
+      var o = recs[id].ped; if (!o || o.off || !o.cust || o.bareGo || (S.id === "cast-" + id)) return;
+      var d = Math.hypot(o.x - S.x, o.z - S.z);
+      if (d < bd && !(o.seenT && o.seenT[S.id] > t - 40)) { bd = d; best = o; }
+    });
+    if (!best) return;
+    (best.seenT = best.seenT || {})[S.id] = t; lookT = t;
+    var b = boldOf(best.cast), kid = best.role === "kid";
+    var line = kid ? pickL(L.kid) : b > 0.8 ? pickL(L.laugh) : pickL(L.adult);
+    sayQ(best, line);
+    if (best.wd) { best.wd.wait = Math.max(best.wd.wait || 0, 2.5); best.wface = Math.atan2(S.x - best.x, S.z - best.z); best.wd.face = best.wface; }   // stop and look
+  }
+  // the way home: onto the footpath first if they're out in the road, then the residents' own street routes
+  function routeHome(q, home) {
+    var P = POP(), T = home.inside || home, b = home.building, door = b && b.door ? b.door : { x: home.x, z: home.z };
+    // from wherever they are to their front door: a path found over the real walls (they may be out in
+    // the road or on the seafront, off the residents' street network); then in, the residents' own way
+    var out = gridPath(q.x, q.z, door.x, door.z) || [{ x: door.x, z: door.z }];
+    var inside = P && P.approachPath ? P.approachPath(door.x, door.z, T) : [{ x: T.x, z: T.z }];
+    return out.concat(inside);
+  }
+  /* A* on a 1 m grid over the physics colliders (8 ways), in a box around the two ends, then
+     straightened (a point is dropped when the way past it is clear). null when there's no way. */
+  function gridPath(ax, az, bx, bz) {
+    var PH = LVS.Physics, M = 25, x0 = Math.floor(Math.min(ax, bx) - M), z0 = Math.floor(Math.min(az, bz) - M);
+    var W = Math.ceil(Math.max(ax, bx) + M) - x0, H = Math.ceil(Math.max(az, bz) + M) - z0;
+    if (W * H > 90000) return null;
+    var free = new Int8Array(W * H).fill(-1);
+    // the way from one cell centre to the next is clear too (walls are thinner than a cell)
+    function between(i, j, i2, j2) {
+      for (var u = 0.25; u < 1; u += 0.25) if (PH.resolveCircle(x0 + i + 0.5 + (i2 - i) * u, z0 + j + 0.5 + (j2 - j) * u, 0.3, 0, 0).hit) return false;
+      return true;
+    }
+    function ok(i, j) { var k = j * W + i; if (free[k] < 0) free[k] = PH.resolveCircle(x0 + i + 0.5, z0 + j + 0.5, 0.32, 0, 0).hit ? 0 : 1; return free[k] === 1; }
+    var si = Math.max(0, Math.min(W - 1, Math.floor(ax - x0))), sj = Math.max(0, Math.min(H - 1, Math.floor(az - z0)));
+    var ti = Math.max(0, Math.min(W - 1, Math.floor(bx - x0))), tj = Math.max(0, Math.min(H - 1, Math.floor(bz - z0)));
+    var g = new Float32Array(W * H).fill(1e9), from = new Int32Array(W * H).fill(-1), shut = new Uint8Array(W * H);
+    var open = [sj * W + si]; g[sj * W + si] = 0; free[sj * W + si] = 1; free[tj * W + ti] = 1;     // the ends count as clear (a doorway)
+    var D = [[1, 0, 1], [-1, 0, 1], [0, 1, 1], [0, -1, 1], [1, 1, 1.414], [1, -1, 1.414], [-1, 1, 1.414], [-1, -1, 1.414]], goal = tj * W + ti, n = 0;
+    function h(k) { return Math.hypot(k % W - ti, Math.floor(k / W) - tj); }
+    while (open.length && n++ < 40000) {
+      var bi = 0, bf = 1e9;
+      for (var o = 0; o < open.length; o++) { var f = g[open[o]] + h(open[o]); if (f < bf) { bf = f; bi = o; } }
+      var c = open[bi]; open[bi] = open[open.length - 1]; open.pop();
+      if (c === goal) break;
+      if (shut[c]) continue; shut[c] = 1;
+      var ci = c % W, cj = Math.floor(c / W);
+      for (var d = 0; d < 8; d++) {
+        var ni = ci + D[d][0], nj = cj + D[d][1]; if (ni < 0 || nj < 0 || ni >= W || nj >= H || !ok(ni, nj)) continue;
+        if (D[d][2] > 1 && (!ok(ci + D[d][0], cj) || !ok(ci, cj + D[d][1]))) continue;        // no cutting corners
+        if (!between(ci, cj, ni, nj)) continue;                                                // a thin wall between two clear cells
+        var k = nj * W + ni, ng = g[c] + D[d][2];
+        if (ng < g[k]) { g[k] = ng; from[k] = c; open.push(k); }
+      }
+    }
+    if (from[goal] < 0) return null;
+    var cells = []; for (var k2 = goal; k2 >= 0 && k2 !== sj * W + si; k2 = from[k2]) cells.push(k2); cells.reverse();
+    var pts = cells.map(function (k3) { return { x: x0 + k3 % W + 0.5, z: z0 + Math.floor(k3 / W) + 0.5 }; });
+    pts[pts.length - 1] = { x: bx, z: bz };
+    // straighten
+    var outP = [], cur = { x: ax, z: az }, i2 = 0;
+    function clear(a, b2) { var L = Math.hypot(b2.x - a.x, b2.z - a.z), n2 = Math.ceil(L / 0.5); for (var t = 1; t < n2; t++) { var u = t / n2; if (PH.resolveCircle(a.x + (b2.x - a.x) * u, a.z + (b2.z - a.z) * u, 0.3, 0, 0).hit) return false; } return true; }
+    while (i2 < pts.length) {
+      var far = i2; for (var j2 = pts.length - 1; j2 > i2; j2--) if (clear(cur, pts[j2])) { far = j2; break; }
+      outP.push(pts[far]); cur = pts[far]; i2 = far + 1;
+    }
+    return outP;
+  }
+  function speaker(q) {
+    var who = { id: "cast-" + q.cast, root: q.mesh, first: q.castName || "", name: q.castName || "", role: q.role || "adult" };
+    Object.defineProperty(who, "x", { get: function () { return q.x; } });
+    Object.defineProperty(who, "z", { get: function () { return q.z; } });
+    Object.defineProperty(who, "y", { get: function () { return q.mesh ? q.mesh.position.y : 0; } });
+    return who;
+  }
+  function sayQ(q, line) { if (LVS.Talk && LVS.Talk.shout) try { LVS.Talk.shout(q.spk || (q.spk = speaker(q)), line); } catch (e) {} }
   function dressLeftBodies(dt) {
     Object.keys(recs).forEach(function (k) {
-      var q = recs[k].ped; if (!q || q.off || !q.cust || q.dressT === undefined || q.dressT === null) return;
-      q.dressT -= dt; if (q.dressT > 0) return;
-      q.dressT = null;
-      if (!bareNow(q.cust)) return;
-      var o = LVS.Main.redressBody && LVS.Main.redressBody(q.cust);
-      if (!o) return;
-      if (LVS.Talk && LVS.Talk.shout) try {
-        var who = { root: q.mesh, first: q.castName || "", name: q.castName || "", role: "adult" };       // a speaker for the bubble
-        Object.defineProperty(who, "x", { get: function () { return q.x; } });
-        Object.defineProperty(who, "z", { get: function () { return q.z; } });
-        Object.defineProperty(who, "y", { get: function () { return q.mesh ? q.mesh.position.y : 0; } });
-        LVS.Talk.shout(who, DRESS_LINES[Math.floor(Math.random() * DRESS_LINES.length)]);
-      } catch (e) {}
-      if (window.showToast && Math.hypot(q.x - st.player.x, q.z - st.player.z) < 40) window.showToast("👗 " + (q.castName || "They") + " got dressed (" + o.name + ")", 2200);
+      var q = recs[k].ped; if (!q || q.off || !q.cust) return;
+      if (q.dressT !== undefined && q.dressT !== null) {              // just left: do they notice they're bare?
+        q.dressT -= dt; if (q.dressT > 0) return;
+        q.dressT = null;
+        var kind = bareKind(q.cust); if (!kind) return;
+        var home = castHome(q); if (!home) return;
+        var b = boldOf(q.cast), mood = b > 0.7 ? "bold" : b < 0.35 ? "shy" : "mid";
+        q.bareGo = { kind: kind, mood: mood, home: home, path: routeHome(q, home), i: 0, t: 0, spd0: q.spd, re: 0 };
+        q.spd = mood === "shy" ? 3.4 : mood === "mid" ? 2.2 : 1.3;
+        sayQ(q, pickL(BARE[mood][kind]));
+        return;
+      }
+      var G = q.bareGo; if (!G) return;
+      if (!bareKind(q.cust)) { q.bareGo = null; q.spd = G.spd0 || 1.2; return; }     // dressed some other way
+      // everyone who sees them on the way reacts, in character, and remembers it (js/06l-react.js)
+      var S = q.spk || (q.spk = speaker(q));
+      if (LVS.React && LVS.React.witnessBare) try { LVS.React.witnessBare(S, G.kind); } catch (e) {}
+      if (!G.noted && LVS.Brain && LVS.Brain.note) {
+        G.noted = true;
+        try { LVS.Brain.note("sight", S.name + " was out in the street " + (G.kind === "naked" ? "with no clothes on" : "in only underwear"), q.x, q.z, { r: 18 }); } catch (e) {}
+      }
+      // inside their home: get dressed, there and only there
+      var hb = G.home.building, inB = LVS.City.buildingAt ? LVS.City.buildingAt(q.x, q.z) : null;
+      if ((hb && inB === hb) || (!hb && Math.hypot(q.x - G.home.x, q.z - G.home.z) < 2)) {
+        G.t += dt; q.vx = q.vz = 0;
+        if (G.t < 2) return;
+        var o = LVS.Main.redressBody && LVS.Main.redressBody(q.cust);
+        q.bareGo = null; q.spd = G.spd0 || 1.2;
+        if (o) {
+          sayQ(q, pickL(DONE[G.mood]));
+          if (q.wd) { q.wd.ax = q.x; q.wd.az = q.z; q.wd.lane = null; }         // they potter about at home a while
+        }
+      }
     });
+  }
+  // walking home along the street, then in at the door (wander() hands over to this)
+  function goHome(p, dt) {
+    var G = p.bareGo, pt = G.path[G.i];
+    if (!pt) { p.vx = p.vz = 0; p.wface = p.wface || 0; return true; }
+    var dx = pt.x - p.x, dz = pt.z - p.z, d = Math.hypot(dx, dz);
+    if (d < 0.45) { G.i++; p.vx = p.vz = 0; return true; }
+    G.stuckT = (G.stuckT || 0) + dt;
+    if (G.stuckT > 2) {                                    // not getting any closer: work the way out again from here
+      if (G.lastD !== undefined && G.lastD - d < 0.3) {
+        if (G.re++ < 4) { G.path = routeHome(p, G.home); G.i = 0; }
+        else { G.i++; G.re = 0; }                         // still stuck: try the next point on
+      }
+      G.lastD = d; G.stuckT = 0;
+    }
+    p.vx = dx / d * p.spd; p.vz = dz / d * p.spd; p.wface = Math.atan2(p.vx, p.vz);
+    return true;
   }
   /* Free roaming: stroll to a spot nearby, stand a while, stroll on. On a
      seafront footpath they keep to it; anywhere else they wander around
      where they were left. Returns true (it moves them). */
   function wander(p, dt) {
+    if (p.bareGo) return goHome(p, dt);
     var w = p.wd;
     if (!w) {
       var lane = Math.abs(p.x + 12.2) < 3.5 ? -12.2 : (Math.abs(p.x - 12.0) < 3.5 ? 12.0 : null);
@@ -384,6 +533,8 @@ LVS.Cast = (function () {
     st.autoWalk = { R: R, pts: null, i: 0, t: 0, stuck: 0, lx: p.x, lz: p.z, plan: 0 };
     toast("🚶 Walking to " + R.first + " — move to take over", 2200);
   }
+  // instructor mode moves your unseen self along with the one you watch: that isn't "you moved"
+  function followed(x, z) { if (watchFrom) { watchFrom.x = x; watchFrom.z = z; } }
   function stopWatch() {
     if (!st || !st.watch) return;
     st.watch = null; st.focus = null;
@@ -632,7 +783,10 @@ LVS.Cast = (function () {
     dressLeftBodies(dt);
     if (st.watch) {
       var R = st.watch, p = st.player;
-      if (R.played || R.gone || (watchFrom && Math.hypot(p.x - watchFrom.x, p.z - watchFrom.z) > 0.3) || p.inVehicle) stopWatch();
+      // you moving takes you off them (🎓 unseen, only your own input counts: nothing else can move you)
+      var moved = st.instructor ? !!(st.joyX || st.joyY || ["KeyW", "KeyA", "KeyS", "KeyD", "ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].some(function (k) { return st.keys[k]; }))
+        : !!(watchFrom && Math.hypot(p.x - watchFrom.x, p.z - watchFrom.z) > 0.3);
+      if (R.played || R.gone || moved || p.inVehicle) stopWatch();
       else {
         st.focus.x = R.x; st.focus.z = R.z; st.focus.y = R.y || LVS.Physics.groundY(R.x, R.z);
         if (watchEl && (!watchEl._t || st.elapsed - watchEl._t > 0.5)) {
@@ -1029,7 +1183,7 @@ LVS.Cast = (function () {
     if (!reapplySwaps.done) reapplySwaps.done = reapplySwaps();
   }, 2000);
 
-  return { approach: approach, start: start, update: update, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, swap: swap, unswap: unswap,
+  return { approach: approach, start: start, update: update, onlookers: onlookers, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, followed: followed, swap: swap, unswap: unswap,
     openLoad: openLoad, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, wander: wander, playerPose: playerPose,
     active: function () { return active; }, recs: recs, needsOwnBody: needsOwnBody, ensureOwnBody: ensureOwnBody, playerRebuilt: playerRebuilt,
     giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); },
