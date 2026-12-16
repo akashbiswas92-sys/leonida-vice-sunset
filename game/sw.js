@@ -4,7 +4,7 @@
      background so a new deploy is picked up on the next visit.
    - Pages and scripts (html/js/css): network first, cache as fallback, so
      code updates are never stuck behind an old copy. */
-var CACHE = "lvs-cache-v95";
+var CACHE = "lvs-cache-v96";
 // models and textures keep their own cache across updates (refreshed in the background), so a
 // new version doesn't make a phone download every model again
 var ASSETS = "lvs-assets-v1";

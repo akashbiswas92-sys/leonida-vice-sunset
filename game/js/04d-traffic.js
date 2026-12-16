@@ -486,6 +486,7 @@ LVS.Traffic = (function () {
     V.forEach(function (v) {
       var c = v.c;
       if (c.onFerry) { seatPeople(v, dt); return; }       // carried across (js/03n-ferry.js)
+      if (c.sunk && !c.isPlayer) { if (!v.sunkOut) { v.sunkOut = true; if (v.driver) parkAndLeave(v); else unloadAll(v, true); v.state = "parked"; } LVS.Vehicles.settle(c, dt); return; }   // gone down in the water (js/04-vehicles.js)
       if (c.isPlayer) {
         if (v.jacked) stepJacked(v, dt);
         if (p.inVehicle === c) placePlayer(v, seatOf(v), "drive");   // you, at the wheel, seen through the glass

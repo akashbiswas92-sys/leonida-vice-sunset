@@ -150,6 +150,13 @@ up, back to come down, ⬇ CLIMB DOWN to slide down); **CLIMB THE PIPE** up a bu
 there's a storey inside above you, and level with it **🪟 IN THROUGH THE WINDOW** puts you on that
 floor (⬇ LET GO drops you).
 
+🚗 Solid ground (`js/04-vehicles.js`, `js/03d-islands.js`): a vehicle's whole body collides, nose to
+tail, so trunks, posts, the temple's walls and the sea link's railings stop it; a head-on hit stops
+it dead, a glancing one scrapes along. It can't climb a slope steeper than about 32°. Drive into a
+lake, a river or off the shore and it floods and sinks; you get out through the window and swim (the
+sea) or wade to the bank (inland water). Only boats and the ferry float. Walkers keep inside the
+bridge railings, and on island roads your feet stand on the asphalt, not inside it.
+
 🗺 The map shows a symbol for every useful place (hospital, pharmacy, police, fire station, fuel
 pump, restaurants and dhabas, cafés and sweets, bank, ATM, shops, school, cinema, gym, library,
 wedding hall, offices, temple, park, bus stops, ferries), including what you build in the World

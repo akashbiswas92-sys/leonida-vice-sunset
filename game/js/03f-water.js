@@ -198,6 +198,7 @@ LVS.Water = (function () {
       var a0 = vert(i5, j5), a1 = vert(i5 + 1, j5), a2 = vert(i5, j5 + 1), a3 = vert(i5 + 1, j5 + 1);
       idx.push(a0, a2, a1, a1, a2, a3);
     }
+    lakeGrid = { L: L2, N: N, x0: r.x0, z0: r.z0, cw: cw, ch: ch };     // surfaceAt(): where the lakes and rivers are, and how high
     if (!idx.length) return;
     var geo = new THREE.BufferGeometry();
     geo.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
@@ -271,5 +272,16 @@ LVS.Water = (function () {
     }
   }
 
-  return { init: init, update: update, material: material, lakes: function () { return lakes; } };
+  /* the water surface at (x, z): a lake or river on the islands, or the open sea (y 0); null on dry land */
+  var lakeGrid = null;
+  function surfaceAt(x, z) {
+    var I = LVS.Islands;
+    if (I && I.ready && I.ready() && I.sea && I.sea(x, z)) return 0;
+    var G = lakeGrid; if (!G) return null;
+    var i = Math.floor((x - G.x0) / G.cw), j = Math.floor((z - G.z0) / G.ch);
+    if (i < 0 || j < 0 || i >= G.N || j >= G.N) return null;
+    var l = G.L[j * G.N + i];
+    return l === l ? l : null;
+  }
+  return { init: init, update: update, material: material, lakes: function () { return lakes; }, surfaceAt: surfaceAt };
 })();

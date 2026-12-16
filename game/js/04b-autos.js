@@ -346,6 +346,7 @@ LVS.Autos = (function () {
     var p = st.player;
     autos.forEach(function (a) {
       var c = a.car, m = c.mesh.position, ox = m.x, oz = m.z;
+      if (c.sunk && !c.isPlayer) { LVS.Vehicles.settle(c, dt); return; }   // gone down in the water (js/04-vehicles.js)
       if (c.isPlayer) { a.state = "parked"; if (p.inVehicle === c) placeDriverPlayer(a); }   // you're driving it (js/04-vehicles.js does the driving)
       else if (a.driver) {
         if (a.state === "idle") {

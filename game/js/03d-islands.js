@@ -87,7 +87,28 @@ LVS.Islands = (function () {
 
   /* ---------------- ground and footing ---------------- */
   // null: not ours (the old city strip, or open water)
+  /* the island tracks are a ribbon laid 0.3 m over the land (buildTracks): on one, that's what you
+     stand on and drive on, so feet and tyres sit on the asphalt and not inside it */
+  var ROAD_LIFT = 0.3, roadGrid = new Map(), RC = 12;
+  function roadKey(i, j) { return i * 100003 + j; }
+  function onRoad(x, z) {
+    var i0 = Math.floor(x / RC), j0 = Math.floor(z / RC);
+    for (var i = i0 - 1; i <= i0 + 1; i++) for (var j = j0 - 1; j <= j0 + 1; j++) {
+      var L = roadGrid.get(roadKey(i, j)); if (!L) continue;
+      for (var k = 0; k < L.length; k++) {
+        var sg = L[k], dx = sg[2] - sg[0], dz = sg[3] - sg[1], l2 = dx * dx + dz * dz || 1;
+        var t = Math.max(0, Math.min(1, ((x - sg[0]) * dx + (z - sg[1]) * dz) / l2)), ex = sg[0] + dx * t - x, ez = sg[1] + dz * t - z;
+        if (ex * ex + ez * ez < 2.9 * 2.9) return true;
+      }
+    }
+    return false;
+  }
   function ground(x, z) {
+    var g = groundBase(x, z);
+    if (g !== null && roadGrid.size && (z <= NORTH || x >= 56) && !onBridge(x, z) && onRoad(x, z)) g += ROAD_LIFT;
+    return g;
+  }
+  function groundBase(x, z) {
     if (LVS.Ferry && LVS.Ferry.pierY) { var py = LVS.Ferry.pierY(x, z); if (py !== null) return py; }   // the ferry piers (js/03n-ferry.js)
     if (z > NORTH && x < 56) return null;
     if (onBridge(x, z)) {
@@ -106,7 +127,9 @@ LVS.Islands = (function () {
   function stand(x, z, y, climb) {
     if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return true;
     if (z > NORTH && x < 56) return x >= -150.4 && x <= 54 && z <= 195;          // the old city strip
-    if (onBridge(x, z)) return true;
+    // the sea link: the deck between the railings (they stand 0.1 in from its edges); the last half
+    // metre is the rail itself, and past it is the sea unless there's land below
+    if (onBridge(x, z) && Math.abs(z - BZ) <= BW / 2 - 0.45) return true;
     if (x <= 54 && x >= -150.4 && z >= -468 && z <= NORTH + 2) {
       return !(LVS.Temple && LVS.Temple.blocked && LVS.Temple.blocked(x, z));
     }
@@ -488,9 +511,15 @@ LVS.Islands = (function () {
       });
       mat.color.set(0xffffff);
     }
-    var pos = [], uv = [], idx = [], W = 2.8;
+    var pos = [], uv = [], idx = [], W = 2.8, ground = groundBase;   // (the bare land: the ribbon goes over it)
+    roadGrid = new Map();
     Object.keys(tracksW).forEach(function (k) {
       var P = resample(tracksW[k], 3), base = pos.length / 3, along = 0;
+      for (var q = 1; q < P.length; q++) {
+        var sg = [P[q - 1].x, P[q - 1].z, P[q].x, P[q].z];
+        var ia = Math.floor(Math.min(sg[0], sg[2]) / RC), ib = Math.floor(Math.max(sg[0], sg[2]) / RC), ja = Math.floor(Math.min(sg[1], sg[3]) / RC), jb = Math.floor(Math.max(sg[1], sg[3]) / RC);
+        for (var gi = ia; gi <= ib; gi++) for (var gj = ja; gj <= jb; gj++) { var kk = roadKey(gi, gj), Lr = roadGrid.get(kk); if (!Lr) roadGrid.set(kk, Lr = []); Lr.push(sg); }
+      }
       P.forEach(function (pt, i) {
         var a = P[Math.max(0, i - 1)], b = P[Math.min(P.length - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1;
         var nx = -dz / l, nz = dx / l;

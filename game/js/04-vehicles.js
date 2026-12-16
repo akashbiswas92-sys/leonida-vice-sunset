@@ -736,32 +736,149 @@ LVS.Vehicles = (function () {
   /* Move a vehicle with world collision: front+rear probe circles slide
      along buildings/walls; heavy correction scrubs speed. */
   function moveWithCollision(c, dt) {
-    var m = c.mesh;
-    var nx = m.position.x + Math.sin(c.yaw) * c.speed * dt;
-    var nz = m.position.z + Math.cos(c.yaw) * c.speed * dt;
-    var fx = nx + Math.sin(c.yaw) * 1.2, fz = nz + Math.cos(c.yaw) * 1.2;
-    var rf = LVS.Physics.resolveCircle(fx, fz, c.radius * 0.62);
-    nx += rf.x - fx; nz += rf.z - fz;
-    var rc = LVS.Physics.resolveCircle(nx, nz, c.radius * 0.8);
-    if (rc.hit || rf.hit) c.speed *= Math.pow(0.02, dt); // scrub speed on contact
-    m.position.x = rc.x;
-    m.position.z = rc.z;
+    var m = c.mesh, f = footprint(c), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw);
+    var nx = m.position.x + sy * c.speed * dt;
+    var nz = m.position.z + cy * c.speed * dt;
+    // the body is a row of circles, nose to tail: a trunk, a post or a wall corner stops whichever part meets it
+    var w = Math.max(0.55, f.hx * 0.95), reach = Math.max(0, f.hz - w), hit = false;
+    var probes = [f.cz + reach, f.cz + reach * 0.5, f.cz, f.cz - reach * 0.5, f.cz - reach];
+    for (var pass = 0; pass < 2; pass++) {
+      for (var k = 0; k < probes.length; k++) {
+        var px = nx + sy * probes[k], pz = nz + cy * probes[k];
+        var r = LVS.Physics.resolveCircle(px, pz, w);
+        if (r.hit) { hit = true; nx += r.x - px; nz += r.z - pz; }
+      }
+    }
+    if (hit) {
+      // head-on into a trunk, a post or a wall: it stops dead (a little bounce), it doesn't squeeze round it;
+      // a glancing blow scrapes along
+      var mx = sy * c.speed * dt, mz = cy * c.speed * dt, px0 = nx - m.position.x - mx, pz0 = nz - m.position.z - mz;
+      var pl = Math.hypot(px0, pz0), dir = c.speed >= 0 ? 1 : -1;
+      if (pl > 1e-4 && -(px0 * sy + pz0 * cy) * dir > 0.6 * pl) {
+        if (Math.abs(c.speed) > 6 && LVS.Audio && LVS.Audio.click) try { LVS.Audio.click(); } catch (e) {}
+        nx = m.position.x + px0 * 0.5; nz = m.position.z + pz0 * 0.5; c.speed *= -0.15;
+      } else c.speed *= Math.pow(0.02, dt); // scrub speed on contact
+    }
+    m.position.x = nx;
+    m.position.z = nz;
   }
 
   /* where a driven vehicle may go: the city's roads (not the beach), the
      outskirts, the sea link and the islands (js/03d-islands.js); it follows
-     the ground and tilts with the slope */
+     the ground and tilts with the slope. The whole body has to fit: every
+     corner on ground it can stand on (not over a bridge rail, into a wall
+     or out over the water), and no slope steeper than a road could take */
+  var MAX_GRADE = 0.62;      // about 32°: steeper than that, the tyres spin and it rolls back
+  function islandGround(x, z) {
+    var I = LVS.Islands;
+    if (!I || !I.ground || (z > -211 && x < 55)) return null;
+    return I.ground(x, z);
+  }
+  function corners(c, x, z) {
+    var f = footprint(c), sy = Math.sin(c.yaw), cy = Math.cos(c.yaw), out = [];
+    [[-1, 1], [1, 1], [-1, -1], [1, -1], [0, 1], [0, -1]].forEach(function (q) {
+      var lx = q[0] * f.hx, lz = f.cz + q[1] * f.hz;
+      out.push([x + lx * cy + lz * sy, z - lx * sy + lz * cy]);
+    });
+    return out;
+  }
+  function bodyFits(c, x, z, y) {
+    var I = LVS.Islands;
+    if (!I || !I.stand) return true;
+    var cs = corners(c, x, z);
+    for (var k = 0; k < cs.length; k++) if (!I.stand(cs[k][0], cs[k][1], y, 1.2)) return false;
+    return true;
+  }
+  function gradeOk(ox, oz, x, z) {
+    var g0 = islandGround(ox, oz), g1 = islandGround(x, z);
+    if (g0 === null || g1 === null) return true;
+    var d = Math.hypot(x - ox, z - oz);
+    return d < 1e-4 || (g1 - g0) / d <= MAX_GRADE;
+  }
   function carStep(c, ox, oz, dt) {
     var m = c.mesh.position, I = LVS.Islands;
+    if (c.sunk) { sinkStep(c, dt); return; }
     if (I) {
-      var s = I.step(ox, oz, m.x, m.z, m.y, 0.7);
+      var tx = m.x, tz = m.z;
+      var s = I.step(ox, oz, tx, tz, m.y, 0.7);
+      // the body as a whole, and the hill: only where it was fitting already (never trap a car that's somehow half in)
+      if ((s.x !== ox || s.z !== oz) && bodyFits(c, ox, oz, m.y)) {
+        var ok = function (x, z) { return bodyFits(c, x, z, m.y) && gradeOk(ox, oz, x, z); };
+        if (!ok(s.x, s.z)) {
+          if (s.x !== ox && ok(s.x, oz)) s = { x: s.x, z: oz, ok: false };
+          else if (s.z !== oz && ok(ox, s.z)) s = { x: ox, z: s.z, ok: false };
+          else s = { x: ox, z: oz, ok: false };
+        }
+      } else if (!gradeOk(ox, oz, s.x, s.z)) s = { x: ox, z: oz, ok: false };
+      // off the shore at speed: it goes in, and a car is no boat
+      if (!s.ok && Math.abs(c.speed) > 3 && I.sea && I.sea(tx, tz) && !(tz > -211 && tx < 56)) s = { x: tx, z: tz, ok: true };
       if (!s.ok) c.speed *= Math.pow(0.05, dt);
       m.x = s.x; m.z = s.z;
       if (m.z > -195 && m.z < 195 && m.x < 56) m.x = Math.max(-150, Math.min(15, m.x));   // the city strip: off the beach. Beyond it the islands' ground decides (I.step)
     } else { m.x = Math.max(-150, Math.min(15, m.x)); m.z = Math.max(-195, Math.min(195, m.z)); }
+    var dw = waterDepth(m.x, m.z);
+    if (dw > 0.55) { startSink(c, dw); sinkStep(c, dt); return; }
+    if (dw > 0.15) c.speed *= Math.pow(0.25, dt);          // fording a shallow stream: the water drags at it
     settle(c, dt);
   }
+
+  /* water: a lake, a river or the sea over this spot, and how deep (0 = dry) */
+  function waterDepth(x, z) {
+    var W = LVS.Water, I = LVS.Islands;
+    if (!W || !W.surfaceAt || !I || (z > -211 && x < 56)) return 0;
+    if (I.onBridge && I.onBridge(x, z)) return 0;
+    if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return 0;
+    var ws = W.surfaceAt(x, z); if (ws === null) return 0;
+    var g = I.ground ? I.ground(x, z) : null;
+    if (g === null) return 3;                                   // open sea: no bottom to speak of
+    return Math.max(0, ws - g);
+  }
+  /* a land vehicle in deep water floods and goes down: whoever is at the wheel gets out and swims */
+  function startSink(c, depth) {
+    if (c.sunk) return;
+    var W = LVS.Water, m = c.mesh.position, ws = W.surfaceAt(m.x, m.z) || 0;
+    var g = LVS.Islands.ground ? LVS.Islands.ground(m.x, m.z) : null;
+    c.sunk = { t: 0, surf: ws, bed: g === null ? ws - 3.2 : Math.max(g, ws - 3.2), roll: (Math.random() - 0.5) * 0.5, out: false };
+    c.speed *= 0.3; c.enterable0 = c.enterable; c.enterable = false;
+    if (LVS.Swim && LVS.Swim.splash) try { LVS.Swim.splash(m.x, m.z, 0.9); } catch (e) {}
+    var st = LVS.State.state;
+    if (st && st.player.inVehicle === c && window.showToast) window.showToast("🌊 The " + (c.desc || "car") + " is in the water and filling fast — get out!", 3200);
+    if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("water", "the " + (c.desc || "car") + " went into the water and sank", m.x, m.z, { r: 40 });
+  }
+  function sinkStep(c, dt) {
+    var S = c.sunk, m = c.mesh.position;
+    S.t += dt;
+    c.speed *= Math.pow(0.02, dt);
+    m.x += Math.sin(c.yaw) * c.speed * dt; m.z += Math.cos(c.yaw) * c.speed * dt;
+    // floats a moment, nose drops as the engine floods, then down to the bottom
+    var k = Math.min(1, S.t / 4.5), want = S.t < 1.2 ? S.surf - 0.6 : S.surf - 0.6 + (S.bed - S.surf + 0.6) * Math.min(1, (S.t - 1.2) / 3.3);
+    m.y += (want - m.y) * Math.min(1, dt * 3);
+    c.mesh.rotation.order = "YXZ";
+    c.mesh.rotation.x += (0.32 * k - c.mesh.rotation.x) * Math.min(1, dt * 2);
+    c.mesh.rotation.z += (S.roll * k - c.mesh.rotation.z) * Math.min(1, dt * 2);
+    var st = LVS.State.state;
+    if (!S.out && S.t > 1.4 && st && st.player.inVehicle === c) {
+      S.out = true;
+      bailOut(st, c);
+    }
+  }
+  function bailOut(st, c) {
+    var p = st.player, m = c.mesh.position;
+    c.isPlayer = false; p.inVehicle = null;
+    if (c.onExit) try { c.onExit(c); } catch (e) {}
+    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
+    var sp = LVS.State.$("speed-pill"); if (sp) sp.style.display = "none";
+    if (p.root) p.root.visible = true;
+    var sx = m.x - Math.cos(c.yaw) * 1.4, sz = m.z + Math.sin(c.yaw) * 1.4;
+    if (LVS.Swim && LVS.Swim.isSea && LVS.Swim.isSea(sx, sz) && LVS.Swim.wade(st, p, sx, sz)) { if (window.showToast) window.showToast("🏊 Out through the window — swim for it!", 3000); return; }
+    // a lake or a river: you scramble out and wade to the bank
+    var L = LVS.Swim && LVS.Swim.nearestLand ? LVS.Swim.nearestLand(sx, sz) : { x: sx, z: sz };
+    p.x = L.x; p.z = L.z; p.y = LVS.Physics.groundY(L.x, L.z); p.vy = 0;
+    if (window.showToast) window.showToast("🌊 You got out through the window and waded to the bank, soaked", 3200);
+  }
+
   function settle(c, dt) {
+    if (c.sunk) { sinkStep(c, dt); return; }
     var m = c.mesh.position, PH = LVS.Physics, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
     var gy = PH.groundY(m.x, m.z), gf = PH.groundY(m.x + fx * 1.2, m.z + fz * 1.2), gb = PH.groundY(m.x - fx * 1.2, m.z - fz * 1.2);
     m.y += (Math.max(gy, (gf + gb) / 2) - m.y) * Math.min(1, dt * 12);
@@ -834,6 +951,7 @@ LVS.Vehicles = (function () {
 
     st.cars.forEach(function (c) {
       if (c.onFerry) return;          // carried across the bay (js/03n-ferry.js)
+      if (c.sunk && !c.isPlayer) { sinkStep(c, dt); return; }   // gone down in the water
       if (c.isPlayer) {
         if (driveMine(c, dt, st)) playerSpeeding = true;
       } else if (c.parked) {                         // parked (a World Studio vehicle, js/11d-worldstudio.js): stays put till you take it
@@ -886,6 +1004,7 @@ LVS.Vehicles = (function () {
     var starsEl = LVS.State.$("stars-pill");
     if (starsEl) starsEl.textContent = "★★★★★".slice(0, st.wanted) + "☆☆☆☆☆".slice(st.wanted);
     st.police.forEach(function (p) {
+      if (p.sunk && !p.isPlayer) { sinkStep(p, dt); return; }
       if (p.isPlayer) { if (driveMine(p, dt, st)) playerSpeeding = true; return; }      // you took it (js/04d-traffic.js)
       var flash = Math.floor(st.elapsed * 8) % 2 === 0;
       if (p.mesh.userData.lb1) p.mesh.userData.lb1.visible = st.wanted > 0 && flash;
@@ -941,5 +1060,5 @@ LVS.Vehicles = (function () {
     if (ex < ez) { ax = lx < 0 ? -1 : 1; pen = ex; } else { az = lz < 0 ? -1 : 1; pen = ez; }
     return { nx: ax * cy + az * sy, nz: -ax * sy + az * cy, pen: pen };
   }
-  return { boardVehicle: boardVehicle, boardTarget: boardTarget, boxHit: boxHit, footprint: footprint, build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
+  return { boardVehicle: boardVehicle, boardTarget: boardTarget, boxHit: boxHit, footprint: footprint, build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, waterDepth: waterDepth, sunk: function (c) { return !!(c && c.sunk); }, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
 })();
