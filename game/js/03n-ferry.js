@@ -329,8 +329,9 @@ LVS.Ferry = (function () {
       }
       P0.lx = WHEEL.lx; P0.lz = WHEEL.lz; placeSkipper(true);
       F.state = "helm"; F.speed = F.speed || 0; F.throttle = 0;
+      F.ahead = Math.abs(F.x - dockX("c")) < Math.abs(F.x - dockX("i")) ? 1 : -1;      // ⛽ GAS takes her towards the far shore
       st.wanted = Math.max(st.wanted || 0, 1);
-      toast("⚓ You shove the skipper aside and take the wheel — push the stick towards either shore. ⚓ again to let go");
+      toast("⚓ You shove the skipper aside and take the wheel — ⛽ GAS sails for the far shore, 🛑 BRAKE slows her and goes astern. ⚓ again to let go");
       if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("ferry", "{you} shoved the skipper aside and took the ferry's wheel", F.x, Z, { r: 40 });
       helmLabel(); return true;
     }
@@ -356,7 +357,9 @@ LVS.Ferry = (function () {
     var P = p.ferry;
     helmLabel();
     if (F.state === "helm") {                                     // ⚓ at the wheel: the stick sails her along the crossing
-      F.throttle = mag > 0.08 ? Math.max(-1, Math.min(1, Math.sin(Math.atan2(ix, iz) + st.camYaw) * Math.min(1, mag) * 1.4)) : 0;
+      // ⛽ GAS: ahead (towards the far shore); 🛑 BRAKE: slow her, then astern
+      var A = F.ahead || 1, gas = st.gas || st.keys.KeyW || st.keys.ArrowUp, brk = st.brake || st.keys.KeyS || st.keys.ArrowDown;
+      F.throttle = gas ? A : brk ? (Math.abs(F.speed) > 0.4 ? -Math.sign(F.speed) : -A * 0.5) : 0;
       var hw = toWorld(P.lx, levelH(P), P.lz); p.x = hw.x; p.y = hw.y; p.z = hw.z; p.yaw = F.speed >= 0 ? Math.PI / 2 : -Math.PI / 2;
       return true;
     }
@@ -599,7 +602,7 @@ LVS.Ferry = (function () {
       F.speed += ((F.throttle || 0) * 8 - F.speed) * Math.min(1, dt * 0.6);       // a heavy boat: slow to answer
       F.x += F.speed * dt;
       var lo = dockX("c"), hi = dockX("i");
-      if (F.x < lo) { F.x = lo; F.speed = 0; } else if (F.x > hi) { F.x = hi; F.speed = 0; }
+      if (F.x < lo) { F.x = lo; F.speed = 0; F.ahead = 1; } else if (F.x > hi) { F.x = hi; F.speed = 0; F.ahead = -1; }   // at a dock: the other shore is ahead now
     } else {
       F.prog += dt / F.T;
       F.x = F.from + (F.to - F.from) * ease(F.prog);
@@ -649,7 +652,7 @@ LVS.Ferry = (function () {
   }
 
   return {
-    init: init, update: update, pierY: pierY, climbClip: climbClip, gateOpen: gateOpen, boardSpot: boardSpot, hull: hull, board: board, walk: walk, stepOut: stepOut, helm: helm,
+    init: init, update: update, pierY: pierY, climbClip: climbClip, gateOpen: gateOpen, boardSpot: boardSpot, hull: hull, board: board, walk: walk, stepOut: stepOut, helm: helm, atHelm: function () { return F.state === "helm"; },
     enqueue: enqueue, unqueue: unqueue, ready: function () { return !!root; },
     state: function () { return { x: F.x, z: Z, state: F.state, side: F.side, wait: F.wait, prog: F.prog, speed: F.speed, model: !!model, riders: riders.length, queue: queue.length, deco: deco.length, island: IP }; },
     // the ghat on the city side, for people walking there (js/06d-population.js)

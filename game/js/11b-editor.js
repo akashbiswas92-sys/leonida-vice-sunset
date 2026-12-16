@@ -289,7 +289,7 @@ LVS.Editor = (function () {
     if (ev.target !== st.renderer.domElement) return; // panel & HUD stay live
     ev.preventDefault(); ev.stopPropagation();
     var p = pick(ev);
-    if (p !== sel) { select(p); dragging = false; return; }
+    if (p !== sel) { select(p); dragging = false; if (!p) return; }      // touch a thing and drag it straight away
     if (sel) {
       dragging = true; moved = false; downX = lastX = ev.clientX; downY = lastY = ev.clientY; grabOff = null;
       if (mode === "move" && !selDynamic && groundHit(ev, sel.position.y) && hitNear()) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
@@ -316,19 +316,25 @@ LVS.Editor = (function () {
     ev.preventDefault(); ev.stopPropagation();
     // a tap, or a finger that wobbles a little, changes nothing: only a real drag does
     if (!moved) {
-      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) < 10) return;
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) < 6) return;
       moved = true; undo.push({ o: sel, key: selKey, kind: selKind, t: snapshot() }); if (undo.length > 20) undo.shift();
-      lastX = ev.clientX; lastY = ev.clientY;
-      if (!grabOff && mode === "move" && !selDynamic && groundHit(ev, sel.position.y) && hitNear()) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
-      return;
+      if (!grabOff && mode === "move" && !selDynamic && groundHit({ clientX: downX, clientY: downY }, sel.position.y) && hitNear()) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
+      lastX = downX; lastY = downY;               // the first few pixels count too: no jump when it starts
     }
     var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
     lastX = ev.clientX; lastY = ev.clientY;
     if (mode === "move" && !selDynamic) {
       if (grabOff && groundHit(ev, sel.position.y) && hitNear()) {          // the spot you grabbed stays under your finger
         var gx = hit.x - grabOff.x, gz = hit.z - grabOff.z, mx = gx - sel.position.x, mz = gz - sel.position.z, ml = Math.hypot(mx, mz);
-        if (ml > 3) { mx *= 3 / ml; mz *= 3 / ml; }                      // at most 3 m a step: it follows, never leaps into the sea
+        if (ml > 20) { mx *= 20 / ml; mz *= 20 / ml; }                   // never a leap off to the horizon in one step
         sel.position.set(sel.position.x + mx, sel.position.y, sel.position.z + mz);
+      } else {
+        // the finger is over the sky or far away: slide it across the ground with the finger, at the
+        // speed things at its distance move on the screen
+        var cam = st.camera, k = 2 * Math.tan((cam.fov || 50) * Math.PI / 360) * cam.position.distanceTo(sel.position) / Math.max(1, st.renderer.domElement.clientHeight);
+        var fw = new THREE.Vector3(); cam.getWorldDirection(fw); fw.y = 0; if (fw.lengthSq() < 1e-6) fw.set(0, 0, -1); fw.normalize();
+        var rt = new THREE.Vector3(-fw.z, 0, fw.x);
+        sel.position.x += (rt.x * dx - fw.x * dy) * k; sel.position.z += (rt.z * dx - fw.z * dy) * k;
       }
     } else if (mode === "rotate" && !selDynamic) {
       sel.rotation.y += dx * 0.01;

@@ -8,7 +8,7 @@ LVS.Controls = (function () {
       if (e.target && /INPUT|TEXTAREA|SELECT/.test(e.target.tagName)) return;   // typing (a chat, a name) never moves you
       st.keys[e.code] = true;
       if (st.appMode !== "game") return;
-      if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
+      if (e.code === "Space" && st.player.onGround && !st.player.inVehicle && !driving()) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
       if (e.code === "KeyE") { if (st.player.swim && LVS.Swim) LVS.Swim.dive(); else st.emoteTimer = 2.4; }      // in the water: 🤿 dive
       if (e.code === "KeyF") LVS.Vehicles.toggleEnterExit(st);
       if (e.code === "KeyU" && LVS.Civic) LVS.Civic.use();                 // ✋ use what's in front of you: the ATM, a table, a cooler (js/03p-civic.js)
@@ -53,12 +53,36 @@ LVS.Controls = (function () {
       var endJoy = function () { jId = null; st.joyX = 0; st.joyY = 0; knob.style.transform = "translate(-50%, -50%)"; };
       base.addEventListener("pointerup", endJoy); base.addEventListener("pointercancel", endJoy);
     }
-    on("btn-sprint", "click", function () { st.sprinting = !st.sprinting; $("btn-sprint").classList.toggle("on", st.sprinting); });
-    on("btn-jump", "pointerdown", function (e) { e.preventDefault(); if (st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); } });
+    // at the wheel (a car, an auto, a bus, the ferry's helm) SPRINT is ⛽ GAS and JUMP is 🛑 BRAKE, held down
+    on("btn-sprint", "click", function () { if (driving()) return; st.sprinting = !st.sprinting; $("btn-sprint").classList.toggle("on", st.sprinting); });
+    on("btn-sprint", "pointerdown", function (e) { if (!driving()) return; e.preventDefault(); st.gas = true; });
+    on("btn-jump", "pointerdown", function (e) {
+      e.preventDefault();
+      if (driving()) { st.brake = true; return; }
+      if (st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
+    });
+    ["pointerup", "pointercancel", "pointerleave"].forEach(function (ev) {
+      on("btn-sprint", ev, function () { st.gas = false; });
+      on("btn-jump", ev, function () { st.brake = false; });
+    });
+    // the two buttons say what they do now
+    var wasDriving = null;
+    setInterval(function () {
+      var d = driving(); if (d === wasDriving) return; wasDriving = d;
+      var s = $("btn-sprint"), j = $("btn-jump");
+      if (s) { s.innerHTML = d ? "<span>⛽</span><span>GAS</span>" : "<span>⚡</span><span>SPRINT</span>"; s.classList.toggle("on", !d && !!st.sprinting); s.classList.toggle("drive", d); }
+      if (j) { j.innerHTML = d ? "<span>🛑</span><span>BRAKE</span>" : "<span>↑</span><span>JUMP</span>"; j.classList.toggle("drive", d); }
+      if (!d) { st.gas = false; st.brake = false; }
+    }, 150);
     on("btn-emote", "click", function () { if (st.player.swim && LVS.Swim) LVS.Swim.dive(); else st.emoteTimer = 2.4; });
     on("btn-car", "click", function () { LVS.Vehicles.toggleEnterExit(st); });
     on("btn-board", "click", function () { LVS.Vehicles.boardVehicle(st); });
 
+    function driving() {
+      var p = st.player, v = p.inVehicle;
+      if (v && v.isPlayer && !p.bus) return true;
+      return !!(p.ferry && LVS.Ferry && LVS.Ferry.atHelm && LVS.Ferry.atHelm());
+    }
     var cv = $("webgl-canvas"), orb = false, ox = 0, oy = 0;
     if (cv) {
       // a short tap without dragging picks a person to look at up close.

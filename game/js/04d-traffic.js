@@ -412,15 +412,17 @@ LVS.Traffic = (function () {
     var d = Math.hypot(R.x - m.x, R.z - m.z);
     if (J.mode === "chase") {
       if (R.ctl) return;                                    // fighting you (you got out)
+      if (J.t < 2.4) { R.path = []; R.state = "stay"; return; }   // thrown out on the road: a moment to pick themselves up
+      J.still = Math.abs(c.speed) < 1.2 ? (J.still || 0) + dt : 0;
       if (!c.isPlayer && p.inVehicle !== c) {
         // you got out: if you're near, they go for you; else they get back in
-        if (Math.hypot(p.x - R.x, p.z - R.z) < 6 && !st.instructor && LVS.Fight && LVS.Fight.provoke && !J.fought) { J.fought = true; run(R, false); LVS.Fight.provoke(R); shout(R, "You think you can steal from me?!"); return; }
+        if (Math.hypot(p.x - R.x, p.z - R.z) < 9 && !st.instructor && LVS.Fight && LVS.Fight.provoke && !J.fought) { J.fought = true; run(R, false); LVS.Fight.provoke(R); shout(R, "You think you can steal from me?!"); return; }
         if (d < 2.5) { (v.board || boardDriver)(R); shout(R, "Mine! Don't you dare."); return; }
         R.path = [world(v, { x: seatOf(v).x - 1.5, z: seatOf(v).z })]; R.state = "walk"; R.then = { act: R.act };
         return;
       }
-      // you're in it: run after it; stopped and close, they haul you out and drive off
-      if (d < 2.6 && Math.abs(c.speed) < 1.2) {
+      // you're in it: run after it; if you sit there going nowhere and they reach the door, they haul you out and drive off
+      if (d < 2.6 && J.still > 2.5) {
         LVS.Vehicles.toggleEnterExit(st);                     // you're out on the road
         p.vy = 3; p.onGround = false;
         (v.board || boardDriver)(R);
@@ -429,9 +431,10 @@ LVS.Traffic = (function () {
         note(R.name + " dragged {you} out of the stolen car and took it back", m.x, m.z, { r: 35, who: R });
         return;
       }
-      if (J.t > 25 && d > 50) {                             // gave up the chase
+      if ((J.t > 25 && d > 50) || (J.t > 10 && d > 90)) {   // you got away: they give up the chase, but they won't forget you
         J.mode = "gone"; st.wanted = Math.max(st.wanted || 0, 1); run(R, false);
-        shout(R, "Thief! Somebody call the police!");
+        R.grudge = { t: st.elapsed, who: whoYou(), what: v.kind === "auto" ? "auto" : v.kind === "bus" ? "bus" : "car" };
+        shout(R, pick(["Thief! I'll remember your face!", "You'll pay for this — I'll find you!", "Thief! Somebody call the police!"]));
         if (P()) P().resume(R);
         return;
       }
@@ -447,12 +450,37 @@ LVS.Traffic = (function () {
     if (J.mode === "back" && d < 2.5 && !c.isPlayer) (v.board || boardDriver)(R);
   }
 
+  /* 😡 an owner who lost their car to you remembers you: when they next see you on foot
+     (and you still look like you), they come for you. Not you as someone else, not as a child. */
+  function whoYou() {
+    var p = st.player;
+    if (p.resident) return "r" + p.resident.id;
+    return "c" + ((p.customSrc && p.customSrc.userData && p.customSrc.userData.charId) || "hero");
+  }
+  function grudges() {
+    var p = st.player, pp = P(); if (!pp || !pp.residents || st.instructor || p.inVehicle || !LVS.Fight || !LVS.Fight.provoke) return;
+    if (p.resident && p.resident.role === "kid") return;
+    var me = whoYou();
+    pp.residents().forEach(function (R) {
+      var G = R.grudge; if (!G) return;
+      if (st.elapsed - G.t > 1500) { R.grudge = null; return; }          // they let it go in the end
+      if (G.who !== me || R.ctl || R.ride || R.played || R.role === "kid" || R.bathing || (R.lie && R.state === "stay")) return;
+      var dd = Math.hypot(p.x - R.x, p.z - R.z); if (dd > 16) return;
+      R.grudge = null;
+      shout(R, pick(["You! You're the one who took my " + G.what + "!", "Remember me, thief? Now you pay!", "I told you I'd find you!"]));
+      toast("😡 " + R.first + " remembers you took their " + G.what + " — here they come");
+      note(R.name + " recognised {you} as the thief who took their " + G.what + " and went for them", R.x, R.z, { r: 25, who: R });
+      try { LVS.Fight.provoke(R); } catch (e) {}
+    });
+  }
+
   /* ---------------- each frame ---------------- */
   function update(dt) {
     if (!st || !V.length || !I() || !I().nodes().length) return;
     dt = Math.min(dt, 0.05);
     var p = st.player;
     thinkT += dt; var think = thinkT > 1; if (think) thinkT = 0;
+    if (think) grudges();
     XJ = XJ.filter(function (v) { if (v.jacked) stepJacked(v, dt); return !!v.jacked; });
     V.forEach(function (v) {
       var c = v.c;

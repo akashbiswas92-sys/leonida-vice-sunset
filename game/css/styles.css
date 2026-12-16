@@ -137,6 +137,9 @@
       display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer;
     }
     .act-btn.on { border-color: #5ce1ff; background: rgba(34, 180, 220, 0.35); }
+    #btn-sprint.drive { border-color: #4ade80; background: rgba(34, 160, 80, 0.45); }
+    #btn-jump.drive { border-color: #ff6b6b; background: rgba(200, 40, 40, 0.45); }
+    #btn-sprint.drive:active, #btn-jump.drive:active { filter: brightness(1.4); transform: scale(0.95); }
     #btn-car {
       width: 100%; min-width: 186px; padding: 11px 16px; border-radius: 999px; border: none;
       background: linear-gradient(90deg, #ff3e8a, #ff7b54); color: #fff; font-size: 12px; font-weight: 800; cursor: pointer;

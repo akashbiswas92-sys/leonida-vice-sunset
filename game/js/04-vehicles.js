@@ -706,6 +706,7 @@ LVS.Vehicles = (function () {
         ex = LVS.Physics.resolveCircle(I ? x : Math.max(-150, Math.min(54, x)), I ? z : Math.max(-195, Math.min(195, z)), 0.4);
         return true;
       });
+      if (!ex) ex = { x: vp.x, z: vp.z };                  // nowhere dry beside it: out where it stands
       st.player.x = ex.x; st.player.z = ex.z; st.player.y = LVS.Physics.groundY(ex.x, ex.z);
       if (st.player.root) st.player.root.visible = true;
       var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
@@ -723,7 +724,7 @@ LVS.Vehicles = (function () {
     });
     if (!best) { window.showToast("Walk closer to a vehicle!"); return; }
     if ((best.traffic || best.auto) && LVS.Traffic) LVS.Traffic.jack(best);   // someone at the wheel: you pull them out (js/04d-traffic.js)
-    best.isPlayer = true; best.speed = 0;
+    best.isPlayer = true; best.speed = 0; best.steer = 0;
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into the " + best.desc + " and took it", best.mesh.position.x, best.mesh.position.z, { r: 18 });
     st.player.inVehicle = best;
     if (st.player.root) st.player.root.visible = false;
@@ -770,15 +771,44 @@ LVS.Vehicles = (function () {
     c.mesh.rotation.order = "YXZ";
   }
 
-  // the vehicle you're driving (a car, an auto, a bus, a police jeep): your keys / stick
+  // how each kind handles: pull (m/s²), top speed, brakes, reverse, wheelbase, full lock
+  var HANDLING = {
+    car: { acc: 9, top: 34, brk: 11, rev: 8, wb: 2.6, lock: 0.6 },
+    police: { acc: 9, top: 37, brk: 12, rev: 9, wb: 2.8, lock: 0.58 },
+    auto: { acc: 4.2, top: 19, brk: 8, rev: 5, wb: 1.9, lock: 0.65 },
+    bus: { acc: 2.8, top: 25, brk: 7, rev: 4, wb: 5.6, lock: 0.62 },
+    truck: { acc: 3.2, top: 27, brk: 7.5, rev: 4, wb: 4.8, lock: 0.6 }
+  };
+  function handlingOf(c) {
+    if (c.auto) return HANDLING.auto;
+    if (c.isPolice) return HANDLING.police;
+    if (/bus/i.test(c.desc || "")) return HANDLING.bus;
+    if (c.siren || /truck|engine|lorry/i.test(c.desc || "")) return HANDLING.truck;
+    return HANDLING.car;
+  }
+  // you at the wheel: ⛽ GAS and 🛑 BRAKE (the two big buttons, or W / S, Space brakes too),
+  // the stick or A / D only steers. Weight, grip and brakes by the kind of vehicle.
   function driveMine(c, dt, st) {
-    var playerSpeeding = false;
-    var fwd = (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) - (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - st.joyY;
-    var turn = (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) - (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - st.joyX;
-    c.speed += fwd * 22 * dt;
-    c.speed *= Math.pow(0.25, dt);
-    c.speed = Math.max(-14, Math.min(34, c.speed));
-    if (Math.abs(c.speed) > 0.3) c.yaw += turn * 2.0 * dt * (c.speed >= 0 ? 1 : -1);
+    var playerSpeeding = false, H = handlingOf(c);
+    var gas = st.gas || st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0;
+    var brk = st.brake || st.keys["KeyS"] || st.keys["ArrowDown"] || st.keys["Space"] ? 1 : 0;
+    var turn = Math.max(-1, Math.min(1, (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) - (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - st.joyX));
+    var v = c.speed || 0;
+    if (gas) {
+      if (v < -0.3) v = Math.min(0, v + H.brk * dt);                                 // rolling back: stop first
+      else v += H.acc * Math.max(0, 1 - Math.pow(Math.max(0, v) / H.top, 2)) * dt;   // the engine pulls less as it nears top speed
+    }
+    if (brk) {
+      if (v > 0.25) v = Math.max(0, v - H.brk * dt);                                  // braking
+      else if (!gas) v = Math.max(-H.rev, v - H.acc * 0.55 * dt);                     // stopped, still holding: reverse
+    }
+    if (!gas && !brk) v -= Math.sign(v) * Math.min(Math.abs(v), (0.9 + 0.0016 * v * v) * dt);   // coasting: rolling and air drag
+    v -= v * Math.abs(v) * 0.0006 * dt;                                                 // air drag at speed
+    c.speed = Math.max(-H.rev, Math.min(H.top, v));
+    // steering: the wheel turns over a moment, full lock at walking pace, less and less as it goes faster
+    var want = turn * H.lock / (1 + Math.pow(Math.abs(c.speed) / 13, 2));
+    c.steer = (c.steer || 0) + (want - (c.steer || 0)) * Math.min(1, dt * 5);
+    c.yaw += c.speed / H.wb * Math.tan(c.steer) * dt;
     c.mesh.rotation.y = c.yaw;
     var ox = c.mesh.position.x, oz = c.mesh.position.z;
     moveWithCollision(c, dt);

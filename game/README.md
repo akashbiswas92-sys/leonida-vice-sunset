@@ -110,6 +110,9 @@ The game goes live on GitHub Pages only when they pass.
 | Move | W A S D / arrows | left joystick |
 | Sprint | Shift | 🏃 button |
 | Jump | Space | ⤴ button |
+| Drive: accelerate | W / ↑ | ⛽ GAS (the Sprint button while you're at the wheel; hold it) |
+| Drive: brake, then reverse | S / ↓ / Space | 🛑 BRAKE (the Jump button at the wheel; hold it to stop, keep holding to reverse) |
+| Drive: steer | A D / ← → | the joystick, left and right only |
 | Fight pad A / B / X / Y | Q / R / C / V | the pad |
 | Camera round, up and down | drag | drag a finger that starts on the city |
 | Zoom | mouse wheel, + / − | pinch with two fingers |
@@ -118,6 +121,22 @@ The game goes live on GitHub Pages only when they pass.
 | Doors and windows | O open/close, L lock | the buttons next to one |
 | Use what's in front of you (ATM, a table, a water cooler, a film, a desk…) | U | ✋ button (shows when there's something to use) |
 | Full screen (hides the browser's bars) | ⛶ Full screen button | ⛶ button; on a phone or tablet the game goes full screen when you tap ▶ ENTER VICE CITY |
+
+Driving is weighty: each kind of vehicle has its own pull, top speed, brakes and turning
+circle (an auto is nippy but slow, a bus or the fire engine heavy and wide-turning, a police
+jeep the quickest). The wheel turns over a moment, gives full lock at a crawl and less as you
+speed up, and a vehicle coasts down when you let go of ⛽ GAS. At the ferry's helm ⛽ GAS sails
+for the far shore and 🛑 BRAKE slows her, then goes astern.
+
+Taking a car with someone at the wheel (🚗 ENTER VEHICLE) hauls them out, GTA style, and you
+drive off. What the owner does depends on who they are: a fearful one runs off shouting for
+the police; a brave one picks themselves up and runs after you. If you sit there going nowhere
+they drag you back out; if you get out near them they fight; if you get away they remember
+your face, and the next time they see you on foot (looking like you) they come for you.
+
+In 🛠 Edit, touch a thing and drag: it moves with your finger (or the mouse) at once, the spot
+you grabbed staying under it; over the sky or far off it slides along the ground at the pace
+your finger moves.
 
 Keys and buttons combine:
 
