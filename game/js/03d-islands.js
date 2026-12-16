@@ -88,6 +88,7 @@ LVS.Islands = (function () {
   /* ---------------- ground and footing ---------------- */
   // null: not ours (the old city strip, or open water)
   function ground(x, z) {
+    if (LVS.Ferry && LVS.Ferry.pierY) { var py = LVS.Ferry.pierY(x, z); if (py !== null) return py; }   // the ferry piers (js/03n-ferry.js)
     if (z > NORTH && x < 56) return null;
     if (onBridge(x, z)) {
       var by = bridgeY(x);
@@ -103,6 +104,7 @@ LVS.Islands = (function () {
     return h === null ? null : h;
   }
   function stand(x, z, y, climb) {
+    if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return true;
     if (z > NORTH && x < 56) return x >= -150.4 && x <= 54 && z <= 195;          // the old city strip
     if (onBridge(x, z)) return true;
     if (x <= 54 && x >= -150.4 && z >= -468 && z <= NORTH + 2) {
@@ -112,6 +114,15 @@ LVS.Islands = (function () {
     if (h === null || h < COAST) return false;                                    // the sea
     if (y !== undefined && h - y > (climb || 1.1)) return false;               // a cliff face
     return true;
+  }
+  // open water you could swim in (js/03o-swim.js): the bay east of the seafront and the channels
+  // between the islands; never inland, under a pier or on the sea link
+  function sea(x, z) {
+    if (x <= 54) return false;
+    if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return false;
+    if (z > NORTH && x < 56) return true;
+    var h = islandY(x, z);
+    return h === null || h < COAST;
   }
   // move from (ox, oz) toward (nx, nz): slide along whatever stops you
   function step(ox, oz, nx, nz, y, climb) {
@@ -145,7 +156,9 @@ LVS.Islands = (function () {
     { key: "forest", name: "Jambul Forest", kind: "stop", area: "Navadweep Islands", icon: "🌳", desc: "a wide forest plateau on the big south island" },
     { key: "lake", name: "Talav Lake", kind: "stop", area: "Navadweep Islands", icon: "🏞", desc: "a green island with a round lake, west of the bazaar" },
     { key: "peaks", name: "Himgiri Foothills", kind: "stop", area: "Navadweep Islands", icon: "🏔", desc: "the foot of the snow peaks on the far east island" },
-    { key: "jetty", name: "Dakshin Jetty", kind: "stop", area: "Navadweep Islands", icon: "🛥", desc: "the old jetty at the far west tip of the lake island" }
+    { key: "jetty", name: "Dakshin Jetty", kind: "stop", area: "Navadweep Islands", icon: "🛥", desc: "the old jetty at the far west tip of the lake island" },
+    { key: "ferryC", name: "Sagar Ferry Ghat", kind: "stop", area: "North outskirts", icon: "⛴", desc: "the ferry pier on the north shore beside the sea link; the ferry crosses to Navadweep and back every few minutes, ₹40 a head, ₹120 with a car" },
+    { key: "ferryI", name: "Navadweep Ferry Pier", kind: "stop", area: "Navadweep Islands", icon: "⛴", desc: "the island end of the ferry, on the shore north of the harbour" }
   ];
 
   function addNode(x, z, kind) { nodes.push({ id: nodes.length, x: x, z: z, kind: kind || "road", nb: [] }); return nodes.length - 1; }
@@ -190,6 +203,9 @@ LVS.Islands = (function () {
     var hb = addNode(BX1 + 6, BZ, "stop"); link(prev, hb); stops.harbour = hb;
     // island tracks
     var hw = toW(0.7576, -0.1673); nodes[hb].x = hw.x; nodes[hb].z = hw.z;
+    // the ferry (js/03n-ferry.js): its ghat at the end of a spur off the seafront road, its pier on the island shore
+    var fc1 = addNode(0, -275), fc = addNode(44, -275, "stop"); link(jT, fc1); link(fc1, fc); stops.ferryC = fc;
+    var fi = addNode(400, -275, "stop"); link(fi, hb); stops.ferryI = fi;
     ["town", "desert", "forest", "lake", "peaks", "jetty"].forEach(function (k) {
       var A = TRACKS[k], P = [];
       for (var j = 0; j < A.length; j += 2) P.push(toW(A[j], A[j + 1]));
@@ -532,9 +548,9 @@ LVS.Islands = (function () {
   }
 
   return {
-    build: build, ground: ground, stand: stand, step: step, islandY: islandY,
+    build: build, ground: ground, stand: stand, sea: sea, step: step, islandY: islandY,
     nodes: function () { return nodes; }, stops: function () { return stops; }, places: function () { return places; }, place: place,
-    route: route, routeLength: routeLength, nearestNode: nearestNode, areaAt: areaAt, onBridge: onBridge,
+    route: route, routeLength: routeLength, nearestNode: nearestNode, areaAt: areaAt, onBridge: onBridge, roadTexture: roadClone,
     ready: function () { return ready; }, tracks: function () { return tracksW; }, object: function () { return island; },
     // the island's footprint on the map (world rect, turned half a revolution)
     mapRect: { x0: CX - 0.95 * S, x1: CX + 0.95 * S, z0: CZ - 0.97 * S, z1: CZ + 0.97 * S },

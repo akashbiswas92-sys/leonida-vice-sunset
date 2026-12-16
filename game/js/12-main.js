@@ -162,6 +162,30 @@ LVS.Main = (function () {
     LVS.Pedestrians.groundFeet(h);
   }
 
+  /* The title screen shows ▶ ENTER VICE CITY only once the whole game is in: the hero, the
+     residents, the islands, the vehicles and every model and texture that was on its way
+     (and nothing new asked for over the last 1.5 s). */
+  function waitForWorld() {
+    var st = LVS.State.state, pill = LVS.State.$("engine-status"), btn = LVS.State.$("btn-enter"), t0 = performance.now(), calm = 0;
+    var iv = setInterval(function () {
+      var p = st.player, busy = window.LVSLoading ? window.LVSLoading() : 0, todo = [];
+      if (!(p.root && p.rig)) todo.push("the hero");
+      if (LVS.Population && !LVS.Population.ready()) todo.push("the residents");
+      if (LVS.Islands && LVS.Islands.ready && !LVS.Islands.ready()) todo.push("the islands");
+      if (LVS.Autos && LVS.Autos.autos && !LVS.Autos.autos().length) todo.push("the autos");
+      if (busy) todo.push(busy + " model" + (busy > 1 ? "s" : ""));
+      calm = todo.length ? 0 : calm + 1;
+      var late = performance.now() - t0 > 240000;          // never stuck on the title screen for ever
+      if (calm >= 3 || late) {
+        clearInterval(iv);
+        window._worldReady = true;
+        if (pill) { pill.className = "status-pill ready"; pill.textContent = late && todo.length ? "✅ Ready (still loading " + todo.join(", ") + ")" : "✅ All loaded"; }
+        if (btn) btn.style.display = "";
+        return;
+      }
+      if (pill) pill.textContent = "⏳ Loading " + (todo.length ? todo.join(", ") : "…") + "…";
+    }, 500);
+  }
   function enterGame() { LVS.State.setMode("game"); LVS.Audio.click(); }
   function openMoCap(rm) { ensureMoCapStudio().open(rm || "game"); }
 
@@ -593,8 +617,11 @@ LVS.Main = (function () {
   var safeP = null;
   function keepSafe(st, p) {
     var bad = !isFinite(p.x) || !isFinite(p.z) || !isFinite(p.y) || Math.abs(p.x) > 5000 || Math.abs(p.z) > 5000 || p.y < -20;
-    if (!bad && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(p.x, p.z)) bad = true;
+    // off the land: on the ferry's deck (js/03n-ferry.js), or in the sea, swimming (js/03o-swim.js)
+    if (!bad && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(p.x, p.z) && !p.ferry && !p.swim &&
+      !(LVS.Swim && LVS.Islands.sea && LVS.Islands.sea(p.x, p.z) && LVS.Swim.begin(st, p))) bad = true;
     if (bad) {
+      p.ferry = null; p.swim = null;
       // where you last stood, if that's near (a shove that went too far); else the nearest land
       var near = safeP && isFinite(p.x) && isFinite(p.z) && Math.hypot(p.x - safeP.x, p.z - safeP.z) < 60;
       var land = !near && isFinite(p.x) && isFinite(p.z) ? nearestLand(p.x, p.z) : null;
@@ -605,7 +632,7 @@ LVS.Main = (function () {
       if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.visible = !st.instructor; }
       return;
     }
-    if (p.onGround) safeP = { x: p.x, z: p.z, y: p.y, lv: p.lv || 0 };
+    if (p.onGround && !p.swim && !p.ferry) safeP = { x: p.x, z: p.z, y: p.y, lv: p.lv || 0 };
     // ...and your body never just vanishes: still in the scene, shown, and never frustum-culled
     // (a skinned body's bounds are worked out once; a hit, a fall or a clip that moves the hips
     // can carry the body outside them, and three.js then skips drawing it)
@@ -644,14 +671,21 @@ LVS.Main = (function () {
     if (st.fightLock && !st.fightSlow) mag = 0; else if (st.fightSlow) mag *= 0.55; else if (st.blocking) mag = Math.min(mag, 0.35);
     var sprint = st.sprinting || st.keys["ShiftLeft"] || st.keys["ShiftRight"] || (auto && st.sprintAuto);
     var spd = mag > 0.08 ? (sprint ? 8.8 : 4.4) * mag : 0;
+    // in the sea: the water moves and poses you (js/03o-swim.js); on the ferry's deck: it carries you (js/03n-ferry.js)
+    if (p.swim && LVS.Swim && LVS.Swim.player(st, p, dt, ix, iz, mag, sprint)) return;
+    var aboard = !!(p.ferry && LVS.Ferry && LVS.Ferry.walk(st, p, dt, ix, iz, mag, spd));
 
-    if (mag > 0.08) {
+    if (mag > 0.08 && !aboard) {
       var moveYaw = Math.atan2(ix, iz) + st.camYaw;
       p.yaw = moveYaw;
       var ox0 = p.x, oz0 = p.z;
       p.x += Math.sin(moveYaw) * spd * dt;
       p.z += Math.cos(moveYaw) * spd * dt;
-      if (LVS.Islands) { var stp = LVS.Islands.step(ox0, oz0, p.x, p.z, p.y); p.x = stp.x; p.z = stp.z; }   // the wider world (js/03d-islands.js)
+      if (LVS.Islands) {
+        var tx0 = p.x, tz0 = p.z, stp = LVS.Islands.step(ox0, oz0, p.x, p.z, p.y); p.x = stp.x; p.z = stp.z;   // the wider world (js/03d-islands.js)
+        if (!stp.ok && LVS.Ferry && LVS.Ferry.board(st, p, tx0, tz0)) return;        // over the ramp onto the ferry (js/03n-ferry.js)
+        if (!stp.ok && LVS.Swim && LVS.Swim.wade(st, p, tx0, tz0)) return;           // off the shore or a pier into the sea (js/03o-swim.js)
+      }
       else { p.x = Math.max(-150.4, Math.min(54, p.x)); p.z = Math.max(-195, Math.min(195, p.z)); }
       // solid world: slide along buildings, walls, stalls, trees, vehicles
       var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z, p.lv), p.lv);   // in the air you clear low things; upstairs only that storey's walls (js/03m-storeys.js)
@@ -667,7 +701,8 @@ LVS.Main = (function () {
 
     if (st.camMode === 4 && mag <= 0.08 && !st.focus && !st.fightLock) p.yaw = st.camYaw + Math.PI;   // 📷 first person: you face where you look
     var gy = LVS.Physics.groundY(p.x, p.z, p.lv);
-    if (!p.onGround || p.vy > 0) {
+    if (aboard) { /* the deck holds you up */ }
+    else if (!p.onGround || p.vy > 0) {
       p.vy -= 18 * dt; p.y += p.vy * dt;
       if (p.y <= gy) { p.y = gy; p.vy = 0; p.onGround = true; }
     } else {
@@ -721,6 +756,7 @@ LVS.Main = (function () {
     }
   }
 
+  LVS.__updatePlayer = updatePlayer;      // (for the headless tests)
   function updateCamera() {
     var st = LVS.State.state, p = st.player;
     if (st.studioCam && st.studioCam(st.camera)) return;   // the Fashion Studio (js/05e-fashionstudio.js)
@@ -820,6 +856,8 @@ LVS.Main = (function () {
     if (LVS.KeyStudio) LVS.KeyStudio.init(st);              // 🎞 animations by hand (js/10b-keystudio.js)            // 💇 trim, recolour, add hair (js/05g-hairstudio.js)
     if (LVS.Collide) LVS.Collide.init(st);
     if (LVS.Doors) LVS.Doors.init(st);
+    if (LVS.Ferry) LVS.Ferry.init(st);                      // ⛴ the ferry across the bay (js/03n-ferry.js)
+    if (LVS.Swim) LVS.Swim.init(st);                        // 🌊 swimming and drowning (js/03o-swim.js)
     if (LVS.Storeys) LVS.Storeys.init(st);                  // 🏢 storeys, stairs and lifts in the blocks of flats (js/03m-storeys.js)
     if (LVS.Reflect) LVS.Reflect.init(st);           // 🪞 reflective glass and mirrors (js/03l-reflect.js)              // 🚪 doors and windows that open, shut and lock (js/03k-doors.js)
     if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
@@ -890,8 +928,7 @@ LVS.Main = (function () {
 
     booted = true;
     window._engineReady = true;
-    var pill = LVS.State.$("engine-status");
-    if (pill) { pill.className = "status-pill ready"; pill.textContent = "✅ Engine Ready"; }
+    waitForWorld();
 
     if (window._pendingAction) {
       var act = window._pendingAction; window._pendingAction = null;
@@ -916,7 +953,9 @@ LVS.Main = (function () {
         st.renderer.setScissorTest(false);
         st.renderer.setViewport(0, 0, window.innerWidth, window.innerHeight);
         if (st.appMode === "game") {
+          if (LVS.Ferry) LVS.Ferry.update(dt);   // first: she carries you, your car and her passengers
           updatePlayer(dt);
+          if (LVS.Swim) LVS.Swim.update(dt);
           LVS.Vehicles.update(dt, st);
           if (LVS.Autos) LVS.Autos.update(dt);
           if (LVS.WorldMap) LVS.WorldMap.update(dt);

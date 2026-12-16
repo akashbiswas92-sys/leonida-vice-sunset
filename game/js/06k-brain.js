@@ -396,6 +396,7 @@ LVS.Brain = (function () {
   function flush() { Object.keys(dirty).forEach(function (id) { keep(dirty[id]); }); dirty = {}; }
   function placeOf(R) {
     if (R.ride) {
+      if (R.ride.where) return R.ride.where;              // on the ferry, in the sea
       var A = R.ride.auto;
       if (R.ride.driver) return "driving your auto-rickshaw " + A.plate + " (" + (LVS.Islands ? LVS.Islands.areaAt(R.x, R.z) : "on the road") + ")";
       return "riding in the back of " + (A.driver ? A.driver.first + "'s" : "an") + " auto-rickshaw, now at " + (LVS.Islands ? LVS.Islands.areaAt(R.x, R.z) : "the road");

@@ -19,6 +19,8 @@ import "../js/03j-collide.js";
 import "../js/03k-doors.js";
 import "../js/03l-reflect.js";
 import "../js/03m-storeys.js";
+import "../js/03n-ferry.js";
+import "../js/03o-swim.js";
 import "../js/04-vehicles.js";
 import "../js/04b-autos.js";
 import "../js/04c-glbvehicles.js";

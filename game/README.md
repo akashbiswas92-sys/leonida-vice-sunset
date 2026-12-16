@@ -588,6 +588,29 @@ Pick how each part of the character you're playing moves:
   hands, legs, feet) and move, turn and size it.
 - Saved per character on this device; it comes back whenever you play them.
 
+## Loading screen
+
+**▶ ENTER VICE CITY** appears only once the whole game is in: the hero,
+the residents, the islands, the autos, and every model and texture that was
+on its way, with nothing new asked for over the last 1.5 s. Until then the
+status line says what it's still loading ("⏳ Loading the residents, 6
+models…"). (After 4 minutes it shows the button anyway, saying what is
+still loading, so a very slow phone is never stuck on the title screen.)
+Things that are only loaded when you go near them (the temple, the ferry)
+aren't waited for.
+
+## Draw distance: trees and roads
+
+- **Trees** used to be the real tree model only within 33–55 m; beyond that
+  each was a simple blob, and on Low quality there was a gap between the
+  two. Now there are three levels: the real tree up close, a simplified copy
+  of the same tree (meshoptimizer, about 20% of its triangles, no shadow)
+  out to 170 m, and the blob beyond that to 300 m. All the distances scale
+  with the ⚙ Quality setting.
+- **Roads:** outside the city, the outskirts roads, the temple road and the
+  sea link's deck were a plain drawn texture. They now use the same scanned
+  asphalt as the city, with the markings painted on top.
+
 ## The city district (`js/03b-city.js`)
 
 West of the seafront there is now a whole district, reached on foot (or by
@@ -938,6 +961,73 @@ shouted "Stop! Please!", fell into the knocked-down pose and then ran,
 all while the auto held him in his seat; and the street then saw you as
 the attacker.) On a steep bank the auto now tilts at most ~17° and rests
 on its wheels, instead of standing on its nose.
+
+**Drive an auto yourself and earn fares.** Take a parked auto with no
+driver (🚗 near it) and you sit at its handlebar, seen from outside like
+any driver. People who want an auto (a 🛺 request: someone waiting at the
+stand or at a stop) within 400 m become **your** fare before the NPC autos
+see them: a toast says who and where to ("Fare! Rakesh wants to go to
+Dakshin Jetty (₹60)"), and the map tracks them. Pull up beside them and
+stop: they walk over and get in the back. Drive to the place (the map has
+a waypoint); stop there and they get out and pay you the fare. Get out of
+the auto mid-ride and they get out too, cross. When nobody needs an auto
+for a while, someone at home decides to go out, so there is always work.
+
+## ⛴ The ferry (`js/03n-ferry.js`)
+
+The user's rust ferry model (`assets/world/ferry.glb`, 2048 px textures
+re-packed to 1024 px), scaled to a 38 m double-ended ferry, crosses the bay
+40 m north of the sea link: from **Sagar Ferry Ghat** (a timber pier at the
+end of a short road off the north end of the seafront road) to
+**Navadweep Ferry Pier** (a pier with a ramp up the island's shore, found
+by measuring the island's height along the route). She waits 30 s at each
+pier, then sails (about 45 s), speeding up and slowing down, heaving and
+rolling a little in the swell, with a white wake behind her. Both piers are
+on the world map, in the auto stops list and known to the residents.
+
+- **On foot:** walk out along the pier and over the ramp while she's in:
+  ₹40. On deck you walk about both open decks and through the saloon
+  between them. At the other pier walk off over the ramp. Jump while
+  pressed against the rail and you go over the side, into the sea.
+- **By car:** drive to the end of the pier while she's in: ₹120 and the car
+  drives aboard onto the car deck. Stay in it, or 🚪 get out and walk the
+  deck (🚗 to get back in). At the far side your car is put on the pier,
+  facing the shore: drive off.
+- **People and cars aboard, where you can see them:** residents on an
+  outing sometimes go by ferry: they walk up the seafront to the ghat,
+  queue on the pier, walk aboard when she comes in and stand at the rail,
+  then walk off at the island and on to where they were going (and come
+  home by auto). Traffic cars drive aboard at one end and off at the other.
+  Now and then someone at home decides on a ferry trip, so she seldom
+  sails empty.
+
+## 🌊 Water: swimming and drowning (`js/03o-swim.js`)
+
+- **Getting in:** walk off the beach into the bay, step off a pier, jump
+  over the ferry's rail or off the sea link. A fall ends in a splash (drops
+  and rings); you go under and float back up: buoyancy is a spring to the
+  floating height with damping, bobbing on the swell.
+- **Swimming:** stand still and you tread water (upright, head above it,
+  arms sculling); move and you swim a front crawl lying in the water;
+  sprint to swim faster. Ripple rings spread round you. You can't swim
+  through the ferry's hull (she pushes you aside). Climb out where the
+  shore is low, or up a pier's ladder.
+- **🫁 Breath** (a bar at the top): it runs down as you swim, faster when
+  you sprint, slowly while you tread water, and refills on land.
+- **Drowning:** out of breath you start to go under, thrashing; **tap
+  Jump** to kick up (each kick gives some breath back; at 30% you've
+  recovered). Under too long and you black out: a fishing boat pulls you
+  out onto the shore, and the hospital bill is ₹150. A child you're playing
+  never drowns: tired out, a lifeguard brings them back to the shore.
+- **Residents in the water** (a shove or a fight at the water's edge) swim
+  back to the nearest shore. Three in ten can't swim well: they thrash and
+  shout "Help!". Swim up to them and they hold on and calm down, and make it
+  back; if nobody comes, a fishing boat fishes them out. Everyone around
+  remembers it. Children who end up in the water are put back on land, as
+  before.
+- The city's base ground used to run on under the bay, 8 cm below the
+  water; it stops at the shore now, so a swimmer in the bay is in the
+  water, not under the ground.
 
 ## The world map (`js/11c-worldmap.js`)
 
@@ -1589,6 +1679,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 | Black bra and panty (`assets/clothes/black_bra.glb`, `black_panty.glb`) | The user's own uploads, textures re-packed to 1024 px JPEG | the user's |
+| Ferry (`assets/world/ferry.glb`, "Low Poly Rust Ferry") | The user's own upload, textures re-packed to 1024 px | the user's |
 | Islands, temple, auto-rickshaw (`assets/world/island.glb`, `temple.glb`, `auto.glb`) | The user's own uploads (Meshy AI), textures re-packed to 256–2048 px JPEG | the user's |
 | City bus, Mumbai Police jeep, LIC headquarters, business tower, fuel station (`assets/world/bus.glb`, `police.glb`, `lic.glb`, `business.glb`, `fuel.glb`) | The user's own uploads | the user's |
 
@@ -2007,7 +2098,7 @@ The **🏛 Society** button opens five tabs. Everything is saved
 | 🏢 **Jobs** | **➕ New job**: a name and icon, a **building** (any shop, the hospital, school, police station or a home — **📍 Nearest to me** picks the one you're at), a **floor**, the **hours** and the **wage** (₹/hour). Tick the people who do it. They go there on its hours, work there, and are paid for it. One job each; a person taken off a job goes back to what they did before. Grown-ups only: a child's job is school. Auto drivers stay drivers. |
 | 💰 **Money & needs** | Everyone has their own **cash**, and a **bank account** once the city has a bank (make a job whose name has "bank" in it: then wages go to the bank, savings above ₹3,000 are banked each night and cash is drawn when low). Wages per hour worked, ₹300 a day pension for elders, fares go to the auto driver. Meals at the café (₹60), groceries at the grocer (₹45 a person), medicine at the chemist: the money goes to whoever keeps that shop. **Hunger 🍛, thirst 💧, energy ⚡** drop through the day: home meals come from the family's **pantry 🥫** (the cook buys more when it runs low), water at home is free, sleep restores energy. A hungry grown-up with nothing at home eats out; a tired one naps. **Children are always fed** — at home, the school's midday meal, or the neighbours' kitchen when the pantry is empty. |
 | 🎂 **Life** | Everyone has an age; a **year passes every 12 game days** (change it). Children **grow up at 18** (a grown-up body, a sofa bed at home, they stay the family's son or daughter). Two **single grown-ups who aren't family** and love each other (love ≥ 70 and trust ≥ 40 both ways, in 💞 Relations) **marry** and move into an empty home together. A married couple may have a **baby** (a family record until the child is 5, then they join the city and start school). **Elders may pass away** — off until you tick it. A diary lists what happened. |
-| 🎓 **Instructor** | **No main character**: your character vanishes and you move about unseen. **Tap anyone** (or pick them from the list) and type what they should do, or tap a quick order. It comes to them **as their own thought** (it goes into their thoughts and memories; with 🤖 AI minds on, their AI decides what to do with it, in character). They can go home, sleep, nap, eat, cook, go to work or school, the park, play, study, visit, shop, eat out, bathe/wash, go to the temple, go to any named building, or do any solo gesture. **If they can't, they wish they could** ("I wish I knew how to fly a kite") and the wish goes on the 🧩 list. Orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused. **Unseen means unseen:** while you instruct, the police drop any chase (no wanted stars), and nobody greets, dodges, bumps into or reacts to you. Cars don't brake for you and doors don't open for you. When you've told someone something and you watch them, you go along with them. **Stop instructing and you're back in your body beside the last person you instructed.** |
+| 🎓 **Instructor** | **No main character**: your character vanishes and you move about unseen. **Tap anyone** (or pick them from the list) and type what they should do, or tap a quick order. It comes to them **as their own thought** (it goes into their thoughts and memories; with 🤖 AI minds on, their AI decides what to do with it, in character). They can go home, sleep, nap, eat, cook, go to work or school, the park, play, study, visit, shop, eat out, bathe/wash, go to the temple, go to any named building, or do any solo gesture. **If they can't, they wish they could** ("I wish I knew how to fly a kite") and the wish goes on the 🧩 list. Orders that would undress a child, bathe a child, or anything romantic or sexual with a child are refused. **Unseen means unseen:** while you instruct, the police drop any chase (no wanted stars), and nobody greets, dodges, bumps into or reacts to you. Cars don't brake for you and doors don't open for you. A tap only picks a person: it never throws a punch, and nobody fights the unseen you (before, a tap could land a punch, and the person you were watching chased your hidden body, which was snapped to them, out over the sea). **Stop instructing and you're back in your body beside the last person you instructed.** |
 | 🧩 **Missing** | What the city lacks: **buildings** (bank, restaurant, offices, market, fire station, cinema, …, those not yet there), **skills** (what people wished for), **animations** (eating, drinking, paying, phoning, sweeping, …, those not in the gesture library yet — make them in 🎥 MoCap → 🤝 Your actions). **🤖 Ask the AI** sends a short summary of the city to your AI key and lists what it thinks is missing. |
 
 ### 🏠 A 3D character moves into the city (👥 Cast)

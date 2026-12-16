@@ -902,6 +902,13 @@ LVS.Population = (function () {
   function gameNow() { return clock.day * 1440 + clock.min; }
   function placeName(key) { var p = LVS.Islands && LVS.Islands.place(key); return p ? p.name : key; }
   function standWait(R) { return { x: -10.6 + (R.rnd() - 0.5) * 0.8, z: -30 + (R.rnd() - 0.5) * 3 }; }
+  // up the seafront footpath to the north end, across to Sagar Ferry Ghat and out along its pier
+  function toFerry(R, end) {
+    var pts = exitPath(R), from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
+    if (from.x < -30) pts = pts.concat(streetPath(from.x, from.z, -33, -30), [{ x: -26, z: -30 }, { x: -15, z: -30 }]);
+    pts.push({ x: -12.3, z: Math.min(from.z, -30) }, { x: -12.3, z: -205 }, { x: -6, z: -266 }, { x: 20, z: -275 }, { x: 52, z: -275 }, end);
+    return pts;
+  }
   function toStand(R, end) {
     var pts = exitPath(R), from = pts.length ? pts[pts.length - 1] : { x: R.x, z: R.z };
     if (from.x < -30) pts = pts.concat(streetPath(from.x, from.z, -33, -30), [{ x: -26, z: -30 }, { x: -15, z: -30 }]);
@@ -954,6 +961,9 @@ LVS.Population = (function () {
   // the schedule wants something else: what that means for someone out on a trip
   function tripIntercept(R, act) {
     var T = R.trip;
+    if ((T.stage === "toFerry" || T.stage === "ferryWait") && (act === "sleep" || gameNow() - T.t0 > 420)) {
+      if (LVS.Ferry) LVS.Ferry.unqueue(R); R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day; return false;
+    }
     if (act === "sleep" || ((T.stage === "toStand" || T.stage === "wait") && gameNow() - T.t0 > 200)) {
       if (T.stage === "toStand" || T.stage === "wait") { if (T.req) LVS.Autos.cancel(T.req); R.trip = null; R.tripReady = undefined; R.noTripDay = clock.day; return false; }
     }
@@ -1006,8 +1016,17 @@ LVS.Population = (function () {
       end = (LVS.Autos && LVS.Autos.driverSpot(R)) || standWait(R);
       then = { act: act, drive: true };
       if (!teleport) pts = toStand(R, end);
+    } else if (act === "outing" && LVS.Ferry && LVS.Ferry.ready() && (R.ferryNext || (R.seed + clock.day) % 3 === 0)) {
+      // ⛴ by ferry (js/03n-ferry.js): walk up the seafront to the ghat and queue on the pier
+      var fkey = OUTINGS[(R.seed + clock.day) % OUTINGS.length];
+      R.ferryNext = false;
+      R.trip = { act: act, key: fkey, stage: "toFerry", ferry: true, t0: gameNow() }; R.tripReady = false;
+      end = LVS.Ferry.enqueue(R);
+      then = { act: act, ferryWait: true };
+      pts = toFerry(R, end);
     } else if (act === "temple" || act === "outing") {
       var key = act === "temple" ? "temple" : OUTINGS[(R.seed + clock.day) % OUTINGS.length];
+      R.ferryNext = false;
       R.trip = { act: act, key: key, stage: "toStand", t0: gameNow() }; R.tripReady = false;
       if (key === "temple" && LVS.Temple && LVS.Temple.want) LVS.Temple.want();         // 📦 streamed in for them (js/03e-temple.js)
       end = standWait(R);
@@ -1053,6 +1072,7 @@ LVS.Population = (function () {
     R.state = "stay"; R.path = [];
     if (t.exit) { R.exitPts = t.exit; R.exitIn = t.at; }
     if (t.tripWait && R.trip) { R.trip.stage = "wait"; R.tripReady = true; tripRequest(R, "stand", R.trip.key, false); }
+    if (t.ferryWait && R.trip) { R.trip.stage = "ferryWait"; R.tripReady = true; R.face = Math.PI / 2; }
     if (t.tripBackWait && R.trip) { R.trip.stage = "backWait"; R.tripReady = true; tripRequest(R, R.trip.key, "stand", true); }
     if (t.drive && LVS.Autos) LVS.Autos.boardDriver(R);
     R.face = t.face === undefined ? null : t.face;
@@ -1074,7 +1094,8 @@ LVS.Population = (function () {
     if (R.ride && R.ride.driver) return jobText(R);
     if (R.trip) {
       var nm = placeName(R.trip.key);
-      return { toStand: "walking to the auto stand, to go to " + nm, wait: "waiting at the auto stand for an auto to " + nm, ride: "riding in an auto-rickshaw to " + nm,
+      return { toFerry: "walking to Sagar Ferry Ghat, to take the ferry to " + nm, ferryWait: "waiting on the pier at Sagar Ferry Ghat for the ferry, going to " + nm,
+        ferryRide: "on the ferry across the bay, going to " + nm, toStand: "walking to the auto stand, to go to " + nm, wait: "waiting at the auto stand for an auto to " + nm, ride: "riding in an auto-rickshaw to " + nm,
         there: R.trip.key === "temple" ? (walking ? "walking into the temple" : "praying before Lord Jagannath at Shri Jagannath Mandir") : "out at " + nm + " on the islands",
         back: "heading back to the auto stop at " + nm, backWait: "waiting for an auto home from " + nm, backRide: "riding home in an auto-rickshaw from " + nm }[R.trip.stage] || "out at " + nm;
     }
@@ -1195,7 +1216,8 @@ LVS.Population = (function () {
         continue;
       }
       // nobody ends up out at sea (a shove, a fight, a bad path): back to their front door
-      if (think && !R.ride && !R.trip && !R.swim && !R.ctl && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(R.x, R.z)) {
+      if (think && !R.ride && !R.trip && !R.swim && !R.ctl && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(R.x, R.z) &&
+        !(LVS.Swim && LVS.Islands.sea && LVS.Islands.sea(R.x, R.z) && LVS.Swim.resident(R))) {     // adults in the sea swim (js/03o-swim.js)
         var hd = R.family.home.building.door;
         if (hd) { R.x = hd.x; R.z = hd.z; R.path = []; R.state = "stay"; try { begin(R, wanted(R, h), false); } catch (e) {} }
       }
@@ -1276,7 +1298,7 @@ LVS.Population = (function () {
       if (!vis) continue;
       draw.root.rotation.order = "YXZ";
       draw.root.position.set(R.x, R.y, R.z);
-      draw.root.rotation.set(lying ? -Math.PI / 2 : -Math.PI / 2 * kl, R.yaw, 0);
+      draw.root.rotation.set(lying ? -Math.PI / 2 : (R.swim && R.swimPitch !== undefined ? R.swimPitch : -Math.PI / 2 * kl), R.yaw, 0);
       var GF = !R.ctl && R.gest && LVS.Gestures ? LVS.Gestures.frame(R) : null;
       var moving = R.ctl ? !!R.ctlMove : GF ? GF.moving : (R.state === "walk" && (R.vx || R.vz));
       var spd = moving ? (R.ctl ? R.ctlSpeed : GF ? GF.speed : (R.act === "play" ? R.speed * 1.6 : R.speed)) : 0;
@@ -1286,6 +1308,7 @@ LVS.Population = (function () {
         var clips = null, at = R.animT;
         if (R.ctl) { clips = R.ctlClip || null; if (clips) at = R.ctlT; }
         else if (GF && GF.clip) { clips = GF.clip; at = GF.t; }
+        else if (R.swim && LVS.Swim) clips = LVS.Swim.clip(R.swim.pose);         // swimming, treading water, thrashing
         else if (!moving && (R.state === "stay" || R.state === "ride") && R.pose && !(R.talk && !R.seatH)) {
           if (bare) clips = poseClip(R.bareClips, draw, draw.root.scale.y, R.pose, R.seatH);
           else clips = poseClip(R.clips || (R.clips = {}), draw, draw.root.scale.y, R.pose, R.seatH);
@@ -1453,7 +1476,7 @@ LVS.Population = (function () {
     resume: function (R) { R.ride = null; R.state = "stay"; begin(R, wanted(R, hourNow()), false); },
     // a seated pose for any rig (you, riding in the back of an auto)
     rideClip: function (rig, s, name, seat) { return poseClip(rig._rideClips || (rig._rideClips = {}), rig, s, name, seat); },
-    hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
+    tripThere: tripThere, hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
     approachPath: approachPath, clock: clock, addPerson: addPerson, removePerson: removePerson, addFamily: addFamily, movePerson: movePerson, rebody: rebody, freeHomes: freeHomes, visitSpot: visitSpot, gameNow: gameNow, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };

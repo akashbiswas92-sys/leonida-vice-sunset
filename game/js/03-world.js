@@ -309,11 +309,11 @@ LVS.World = (function () {
 
     // Base ground
     var baseGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(260, 460),
+      new THREE.PlaneGeometry(222, 460),            // (stops at the shore, x = 52: swimmers in the bay aren't under it)
       new THREE.MeshStandardMaterial({ color: 0x6b655e, roughness: 1.0 })
     );
     baseGround.rotation.x = -Math.PI / 2;
-    baseGround.position.set(-40, -0.08, 0);
+    baseGround.position.set(-59, -0.08, 0);
     baseGround.receiveShadow = true;
     scene.add(baseGround);
     refs.baseGround = baseGround;

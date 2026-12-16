@@ -45,6 +45,15 @@ class LVSGLTFLoader extends GLTFLoader {
   }
 }
 
+/* How many models and textures are still on their way (the title screen waits for none, js/12-main.js) */
+let busyLoads = 0;
+{
+  const LM = THREE_MODULE.DefaultLoadingManager, start = LM.itemStart, end = LM.itemEnd;
+  LM.itemStart = function (u) { busyLoads++; return start.call(LM, u); };
+  LM.itemEnd = function (u) { busyLoads = Math.max(0, busyLoads - 1); return end.call(LM, u); };
+}
+window.LVSLoading = () => busyLoads;
+
 const THREE = Object.assign({}, THREE_MODULE);
 THREE.GLTFLoader = LVSGLTFLoader;
 THREE.SkeletonUtils = SkeletonUtils;

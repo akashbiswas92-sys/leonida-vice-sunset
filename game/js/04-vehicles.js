@@ -588,6 +588,12 @@ LVS.Vehicles = (function () {
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
+      if (v.onFerry && LVS.Ferry) {            // aboard the ferry: out onto her deck (js/03n-ferry.js)
+        LVS.Ferry.stepOut(st, v);
+        var bcf = LVS.State.$("btn-car"); if (bcf) bcf.textContent = "🚗 ENTER CAR";
+        var spf = LVS.State.$("speed-pill"); if (spf) spf.style.display = "none";
+        return;
+      }
       if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got out of the " + v.desc, v.mesh.position.x, v.mesh.position.z, { r: 18 });
       var vp = v.mesh.position, ex = null, I = LVS.Islands;
       // step out to the side (whichever side has ground to stand on)
@@ -664,6 +670,7 @@ LVS.Vehicles = (function () {
     var playerSpeeding = false;
 
     st.cars.forEach(function (c) {
+      if (c.onFerry) return;          // carried across the bay (js/03n-ferry.js)
       if (c.isPlayer) {
         var fwd = (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) - (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - st.joyY;
         var turn = (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) - (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - st.joyX;
