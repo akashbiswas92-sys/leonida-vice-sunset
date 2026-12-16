@@ -272,15 +272,34 @@ LVS.Islands = (function () {
     ctx.putImageData(img, 0, 0);
   }
   var deckTex = null;
+  /* The road outside the city (the temple road, the sea link): the same scanned asphalt as the
+     city's streets, with its lane markings painted on. A plain grey stands in until the photo has
+     loaded; every copy of the texture shares the one canvas, so they all change together. */
+  var roadCopies = [];
+  function paintMarks(ctx, w, h) {
+    var k = w / 128;
+    ctx.fillStyle = "#e9e6dc"; ctx.fillRect(w / 2 - 2 * k, 0, 4 * k, h * 0.45);
+    ctx.fillStyle = "#e1b83c"; ctx.fillRect(4 * k, 0, 3 * k, h); ctx.fillRect(w - 7 * k, 0, 3 * k, h);
+  }
   function roadTex() {
     if (deckTex) return deckTex;
-    deckTex = canvasTex(128, 256, function (ctx, w, h) {
+    deckTex = canvasTex(512, 1024, function (ctx, w, h) {
       ctx.fillStyle = "#43454a"; ctx.fillRect(0, 0, w, h); grain(ctx, w, h, 26);
-      ctx.fillStyle = "#e9e6dc"; ctx.fillRect(w / 2 - 2, 0, 4, h * 0.45);
-      ctx.fillStyle = "#e1b83c"; ctx.fillRect(4, 0, 3, h); ctx.fillRect(w - 7, 0, 3, h);
+      paintMarks(ctx, w, h);
     });
+    roadCopies.push(deckTex);
+    var img = new Image();
+    img.onload = function () {
+      var c = deckTex.image, ctx = c.getContext("2d"), w = c.width, h = c.height;
+      ctx.drawImage(img, 0, 0, w, h / 2); ctx.drawImage(img, 0, h / 2, w, h / 2);    // two tiles down the length
+      ctx.fillStyle = "rgba(40,42,48,0.18)"; ctx.fillRect(0, 0, w, h);                // a touch darker, like the city's
+      paintMarks(ctx, w, h);
+      roadCopies.forEach(function (t) { t.needsUpdate = true; });
+    };
+    img.src = "assets/world/asphalt_diff.jpg";
     return deckTex;
   }
+  function roadClone() { var t = roadTex().clone(); roadCopies.push(t); return t; }
 
   function buildOutskirts() {
     var g = new THREE.Group(); g.name = "outskirts";
@@ -293,11 +312,11 @@ LVS.Islands = (function () {
     var sand = new THREE.Mesh(new THREE.PlaneGeometry(44, 262), sandMat);
     sand.rotation.x = -Math.PI / 2; sand.position.set(40, -0.04, -339); sand.receiveShadow = true; g.add(sand);
     // the seafront road runs on north, then west to the temple gate
-    var rm = new THREE.MeshStandardMaterial({ map: roadTex().clone(), roughness: 0.94 });
+    var rm = new THREE.MeshStandardMaterial({ map: roadClone(), roughness: 0.94 });
     rm.map.needsUpdate = true; rm.map.repeat.set(4, 6);
     var r1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 52), rm);
     r1.rotation.x = -Math.PI / 2; r1.position.set(0, 0.0, -235); r1.receiveShadow = true; g.add(r1);
-    var r2m = rm.clone(); r2m.map = rm.map.clone(); r2m.map.needsUpdate = true; r2m.map.repeat.set(1, 8);
+    var r2m = rm.clone(); r2m.map = roadClone(); r2m.map.needsUpdate = true; r2m.map.repeat.set(1, 8);
     var r2 = new THREE.Mesh(new THREE.PlaneGeometry(64, 9), r2m);
     r2.rotation.x = -Math.PI / 2; r2.position.set(-23, 0.004, -256); r2.receiveShadow = true; g.add(r2);
     // a paved forecourt before the gate

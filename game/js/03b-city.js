@@ -222,7 +222,10 @@ LVS.City = (function () {
     _sv.set(o.sx || 1, o.sy || 1, o.sz || 1);
     m.compose(_pp.set(x, y, z), _q, _sv);
     pt.place.push({ x: x, z: z, m: m, yaw: yaw, col: o.col, bld: o.bld === undefined ? -1 : o.bld, lv: o.lv || 0 });
-    if (type === "tree") propType("treeLo").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
+    if (type === "tree") {            // its simpler stand-ins, further off (they share its matrix)
+      propType("treeMid").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
+      propType("treeLo").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
+    }
   }
   /* Colliders for props, once their size is known (models load async; the
      procedural ones are known at once). */
@@ -247,7 +250,7 @@ LVS.City = (function () {
     var type = obj && obj.userData.propType, pt = type && props[type];
     if (!pt || !pt.map || instanceId === undefined || pt.map[instanceId] === undefined) return null;
     // a far-off tree is the simple stand-in (treeLo) of a real one, placed with it: edit the real tree
-    if (type === "treeLo" && props.tree && props.tree.place[pt.map[instanceId]]) return { type: "tree", i: pt.map[instanceId] };
+    if ((type === "treeLo" || type === "treeMid") && props.tree && props.tree.place[pt.map[instanceId]]) return { type: "tree", i: pt.map[instanceId] };
     return { type: type, i: pt.map[instanceId] };
   }
   function propGet(type, i) {
@@ -260,9 +263,11 @@ LVS.City = (function () {
     var g = propGet(type, i), base = pl.base || (pl.base = (function () { var sc = new THREE.Vector3(); pl.m.decompose(new THREE.Vector3(), new THREE.Quaternion(), sc); return [sc.x, sc.y, sc.z]; })());
     if (e.x !== undefined) pl.x = e.x; if (e.z !== undefined) pl.z = e.z; if (e.yaw !== undefined) pl.yaw = e.yaw; if (e.s !== undefined) pl.s = e.s;
     if (e.del !== undefined) pl.del = !!e.del; if (e.walk !== undefined) pl.walk = !!e.walk;
-    if (type === "tree" && props.treeLo) {            // its far stand-in moves, turns, goes with it
-      var lo = props.treeLo.place[i];
-      if (lo) { lo.x = pl.x; lo.z = pl.z; lo.yaw = pl.yaw; lo.s = pl.s; lo.del = pl.del; }
+    if (type === "tree") {                            // its far stand-ins move, turn, go with it
+      ["treeMid", "treeLo"].forEach(function (k) {
+        var lo = props[k] && props[k].place[i];
+        if (lo) { lo.x = pl.x; lo.z = pl.z; lo.yaw = pl.yaw; lo.s = pl.s; lo.del = pl.del; }
+      });
     }
     var y = e.y !== undefined ? e.y : g.y, s = pl.s || 1;
     pl.m.compose(new THREE.Vector3(pl.x, y, pl.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pl.yaw), new THREE.Vector3(base[0] * s, base[1] * s, base[2] * s));
@@ -289,6 +294,23 @@ LVS.City = (function () {
     pt.ready = true;
     propColliders(pt);
     lastRefresh.t = -1;
+    if (pt.type === "tree") midTree(parts);
+  }
+  /* 🌳 the real tree, simplified (about a fifth of its 25 k triangles): drawn from where the
+     full one stops to 170 m, so a tree looks like itself all along the street; only beyond
+     that does the few-hundred-triangle stand-in (treeLo) take over. Made in the browser by
+     meshoptimizer's simplifier (src/three-global.js), once the tree has loaded. */
+  function midTree(parts) {
+    if (!window.LVSSimplifier || !THREE.BufferGeometryUtils) return;
+    window.LVSSimplifier().then(function (S) {
+      var out = parts.map(function (p) {
+        var m = THREE.BufferGeometryUtils.mergeVertices(p.geo), idx = m.index.array, pos = m.attributes.position.array;
+        var tri = S.simplify(new Uint32Array(idx), pos, 3, Math.max(3, Math.floor(idx.length * 0.2 / 3) * 3), 0.03, [])[0];
+        if (tri.length >= 3) m.setIndex(new THREE.BufferAttribute(tri, 1));
+        return { geo: m, mat: p.mat };
+      });
+      finishProto(propType("treeMid"), out);
+    }).catch(function (e) { if (window.console) console.warn("Mid tree:", e && e.message); });
   }
   /* A non-indexed copy with plain float position / normal / uv, whatever
      packing the file used (interleaved, quantised, normalised). */
@@ -366,7 +388,7 @@ LVS.City = (function () {
     LVS.ensureGLTFLoader().then(function () {
       var loader = new THREE.GLTFLoader();
       Object.keys(props).forEach(function (type) {
-        var pt = props[type]; if (pt.def.build || pt.ready) return;
+        var pt = props[type]; if (pt.def.build || pt.ready || (!pt.def.url && !pt.def.file)) return;   // (treeMid is made from the tree)
         var url = pt.def.url || (P + pt.def.file + ".glb");
         loader.load(url, function (gltf) {
           try { finishProto(pt, bakeModel(gltf.scene, pt.def)); } catch (e) { /* leave it out */ }
@@ -386,13 +408,13 @@ LVS.City = (function () {
     }
     Object.keys(props).forEach(function (type) {
       var pt = props[type]; if (!pt.ready) return;
-      var far = (pt.def.far || 42) * (LVS.Quality ? Math.max(0.6, LVS.Quality.draw()) : 1), f2 = far * far, n = 0; pt.map = pt.map || [];
+      var qd = LVS.Quality ? Math.max(0.6, LVS.Quality.draw()) : 1, far = (pt.def.far || 42) * qd, f2 = far * far, mn = (pt.def.min || 0) * qd, n = 0; pt.map = pt.map || [];   // (near and far scale together: no gaps)
       for (var i = 0; i < pt.place.length; i++) {
         var pl = pt.place[i];
         if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; if (pl.lv && inside && inside.idx === pl.bld && pl.lv > lvShown) continue; }   // upstairs furniture hides with its storey
         else {
           var dx = pl.x - px, dz = pl.z - pz, d2 = dx * dx + dz * dz;
-          if (d2 > f2 || (pt.def.min && d2 < pt.def.min * pt.def.min)) continue;
+          if (d2 > f2 || (mn && d2 < mn * mn)) continue;
         }
         if (pl.del) continue;
         for (var s = 0; s < pt.subs.length; s++) pt.subs[s].setMatrixAt(n, pl.m);
@@ -580,7 +602,8 @@ LVS.City = (function () {
       b.box(-0.3, 0.3, 1.15, 1.85, 0, 0.03, "#7a5534", "wood");
       b.box(-0.27, 0.27, 1.18, 1.82, 0.03, 0.035, "#dfe8ee", "glass");
     } },
-    treeLo: { far: 230, min: 55, build: function (b) {   // far trees: a few hundred triangles
+    treeMid: { far: 170, min: 55, noShadow: true },        // the real tree, simplified (midTree)
+    treeLo: { far: 300, min: 170, build: function (b) {   // far trees: a few hundred triangles
       b.cyl(0, 0, 0, 3.2, 0.22, "#5b4632", "plain", 6, false, 0.16);
       b.cyl(0, 0, 2.6, 4.6, 1.6, "#3f6b2c", "plain", 8, false, 2.6);
       b.cyl(0, 0, 4.6, 6.4, 2.6, "#467833", "plain", 8, true, 1.5);
