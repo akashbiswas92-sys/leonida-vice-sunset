@@ -761,6 +761,9 @@ LVS.Brain = (function () {
     load();
     if (!on() || !cfg.voice || !R.brain) return Promise.reject(new Error("off"));
     var ctx = audio(); if (!ctx) return Promise.reject(new Error("no audio"));
+    // nobody far off is heard (and no voice is fetched for them)
+    var vol = LVS.Talk && LVS.Talk.hearVol ? LVS.Talk.hearVol(R) : 1;
+    if (vol < 0.04) return Promise.reject(new Error("too far to hear"));
     // only their words: some voice models read a spoken direction ("Say in a calm accent: …") out loud.
     // Their voice (picked with the profile) gives them their sound.
     var b = R.brain, words = String(text).replace(/[*_~`#]/g, "").trim();
@@ -785,7 +788,10 @@ LVS.Brain = (function () {
       } else ready = ctx.decodeAudioData(bytes.buffer);
       return ready.then(function (buf) {
         stopVoice();
-        var s = ctx.createBufferSource(); s.buffer = buf; s.connect(ctx.destination); s.start();
+        var s = ctx.createBufferSource(), gn = ctx.createGain(); s.buffer = buf;
+        // as loud as where you are now (they may have walked off while it was fetched)
+        gn.gain.value = LVS.Talk && LVS.Talk.hearVol ? LVS.Talk.hearVol(R) : 1;
+        s.connect(gn); gn.connect(ctx.destination); s.start();
         playing = s; s.onended = function () { if (playing === s) playing = null; };
         return buf.duration;
       });

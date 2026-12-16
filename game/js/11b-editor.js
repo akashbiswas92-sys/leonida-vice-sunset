@@ -291,11 +291,18 @@ LVS.Editor = (function () {
     var p = pick(ev);
     if (p !== sel) { select(p); dragging = false; return; }
     if (sel) {
-      dragging = true; lastX = ev.clientX; lastY = ev.clientY; grabOff = null;
-      if (mode === "move" && !selDynamic && groundHit(ev, sel.position.y)) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
+      dragging = true; moved = false; downX = lastX = ev.clientX; downY = lastY = ev.clientY; grabOff = null;
+      if (mode === "move" && !selDynamic && groundHit(ev, sel.position.y) && hitNear()) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
     }
   }
-  var grabOff = null;
+  var grabOff = null, moved = false, downX = 0, downY = 0, undo = [];
+  // a ground point the finger can really mean: not out by the horizon, where a pixel is metres
+  function hitNear() {
+    var c = st.camera.position, dObj = c.distanceTo(sel.position);
+    return Math.hypot(hit.x - c.x, hit.z - c.z) < Math.max(30, dObj * 2.2);
+  }
+  function snapshot() { return { p: sel.position.clone(), r: sel.rotation.clone(), s: sel.scale.clone(), R: residentOf(sel), y: residentOf(sel) ? residentOf(sel).yaw : st.player.yaw,
+    ws: sel.userData.ws && LVS.WorldStudio.item(sel.userData.ws) ? LVS.WorldStudio.item(sel.userData.ws).scale || 1 : 1 }; }
   function groundHit(ev, y) {
     var cv = st.renderer.domElement, r = cv.getBoundingClientRect();
     ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
@@ -307,12 +314,21 @@ LVS.Editor = (function () {
   function onMove(ev) {
     if (!on || !dragging || !sel) return;
     ev.preventDefault(); ev.stopPropagation();
+    // a tap, or a finger that wobbles a little, changes nothing: only a real drag does
+    if (!moved) {
+      if (Math.hypot(ev.clientX - downX, ev.clientY - downY) < 10) return;
+      moved = true; undo.push({ o: sel, key: selKey, kind: selKind, t: snapshot() }); if (undo.length > 20) undo.shift();
+      lastX = ev.clientX; lastY = ev.clientY;
+      if (!grabOff && mode === "move" && !selDynamic && groundHit(ev, sel.position.y) && hitNear()) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
+      return;
+    }
     var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
     lastX = ev.clientX; lastY = ev.clientY;
     if (mode === "move" && !selDynamic) {
-      if (groundHit(ev, sel.position.y)) {          // the spot you grabbed stays under your finger
-        var gx = hit.x - (grabOff ? grabOff.x : 0), gz = hit.z - (grabOff ? grabOff.z : 0);
-        if (Math.hypot(gx - sel.position.x, gz - sel.position.z) < 25) sel.position.set(gx, sel.position.y, gz);   // (not a leap to the horizon)
+      if (grabOff && groundHit(ev, sel.position.y) && hitNear()) {          // the spot you grabbed stays under your finger
+        var gx = hit.x - grabOff.x, gz = hit.z - grabOff.z, mx = gx - sel.position.x, mz = gz - sel.position.z, ml = Math.hypot(mx, mz);
+        if (ml > 3) { mx *= 3 / ml; mz *= 3 / ml; }                      // at most 3 m a step: it follows, never leaps into the sea
+        sel.position.set(sel.position.x + mx, sel.position.y, sel.position.z + mz);
       }
     } else if (mode === "rotate" && !selDynamic) {
       sel.rotation.y += dx * 0.01;
@@ -329,7 +345,7 @@ LVS.Editor = (function () {
   function onUp(ev) {
     if (!on || !dragging || !sel) { dragging = false; return; }
     dragging = false;
-    persistTransform();
+    if (moved) persistTransform();          // a plain tap doesn't rebuild or re-save anything
   }
   function persistTransform() {
     if (!sel || !selKey) return;
@@ -421,6 +437,23 @@ LVS.Editor = (function () {
     };
     rp.innerHTML = '<option value="">🔁 Replace with…</option>';
     panel._rp = rp; panel.appendChild(rp);
+    panel.appendChild(mkBtn("↶ Undo", function () {
+      var u = undo.pop(); if (!u) { if (window.showToast) window.showToast("Nothing to undo", 1400); return; }
+      var o = u.kind === "ws" ? (LVS.WorldStudio.item(u.o.userData.ws) || {})._g || u.o : u.o;
+      if (!o.parent && (o.userData.prop || o.userData.inst)) { if (proxy && proxy.parent) proxy.parent.remove(proxy); proxy = o; st.scene.add(o); }   // its stand-in box, back
+      if (sel !== o) select(o);
+      if (!sel) return;
+      if (u.kind === "ws") {                  // World Studio rebuilt it: put the record back where it was
+        var it = LVS.WorldStudio.item(sel.userData.ws); if (!it) return;
+        var g = LVS.WorldStudio.fromEditor(it.id, { x: u.t.p.x, z: u.t.p.z, yaw: u.t.r.y, scaleBy: (u.t.ws || 1) / (it.scale || 1) });
+        if (g) select(g);
+        return;
+      }
+      sel.position.copy(u.t.p); sel.rotation.copy(u.t.r); sel.scale.copy(u.t.s);
+      if (u.t.R) { u.t.R.yaw = u.t.y; if (u.t.R.face !== undefined) u.t.R.face = u.t.y; } else if (selKey === "player") st.player.yaw = u.t.y;
+      if (helper) helper.update();
+      persistTransform();
+    }));
     panel.appendChild(mkBtn("⟲ Reset", function () {
       if (!selKey) return;
       var all = edits(); delete all[selKey];

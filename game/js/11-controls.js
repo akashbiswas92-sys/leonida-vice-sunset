@@ -9,8 +9,9 @@ LVS.Controls = (function () {
       st.keys[e.code] = true;
       if (st.appMode !== "game") return;
       if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
-      if (e.code === "KeyE") st.emoteTimer = 2.4;
+      if (e.code === "KeyE") { if (st.player.swim && LVS.Swim) LVS.Swim.dive(); else st.emoteTimer = 2.4; }      // in the water: 🤿 dive
       if (e.code === "KeyF") LVS.Vehicles.toggleEnterExit(st);
+      if (e.code === "KeyH" && LVS.Vehicles.boardVehicle) LVS.Vehicles.boardVehicle(st);           // 🎫 ride as a passenger
       // camera: + / − zoom, Page Up / Page Down tilt, B cycles the views
       if (e.code === "Equal" || e.code === "NumpadAdd") st.camZoom = Math.max(0.35, (st.camZoom || 1) / 1.15);
       if (e.code === "Minus" || e.code === "NumpadSubtract") st.camZoom = Math.min(2.6, (st.camZoom || 1) * 1.15);
@@ -53,8 +54,9 @@ LVS.Controls = (function () {
     }
     on("btn-sprint", "click", function () { st.sprinting = !st.sprinting; $("btn-sprint").classList.toggle("on", st.sprinting); });
     on("btn-jump", "pointerdown", function (e) { e.preventDefault(); if (st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); } });
-    on("btn-emote", "click", function () { st.emoteTimer = 2.4; });
+    on("btn-emote", "click", function () { if (st.player.swim && LVS.Swim) LVS.Swim.dive(); else st.emoteTimer = 2.4; });
     on("btn-car", "click", function () { LVS.Vehicles.toggleEnterExit(st); });
+    on("btn-board", "click", function () { LVS.Vehicles.boardVehicle(st); });
 
     var cv = $("webgl-canvas"), orb = false, ox = 0, oy = 0;
     if (cv) {

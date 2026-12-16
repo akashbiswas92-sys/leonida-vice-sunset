@@ -281,6 +281,19 @@ LVS.Talk = (function () {
     return top[R.seed % top.length] || best[0];
   }
   function speechText(t) { return t.replace(/₹\s?(\d+)/g, "$1 rupees").replace(/[\u{1F300}-\u{1FAFF}☀-➿]/gu, "").replace(/\.\.\./g, ","); }
+  // how loud someone is where you're listening (the camera: you, or whoever you're watching).
+  // Full voice within 7 m, fading out by 30 m; through a wall (they're indoors, you aren't, or the
+  // other way round) only half as loud. 0: too far to hear at all.
+  function hearVol(R) {
+    if (!st || !R) return 1;
+    var c = st.camera && st.camera.position, lx = c ? c.x : st.player.x, lz = c ? c.z : st.player.z, ly = c ? c.y : 0;
+    var d = Math.hypot((R.x || 0) - lx, (R.z || 0) - lz, ((R.y || 0) + 1.5 - ly) * 0.6);
+    if (d >= 30) return 0;
+    var v = d <= 7 ? 1 : 1 - (d - 7) / 23;
+    var pin = null; try { pin = LVS.City && LVS.City.indoor ? LVS.City.indoor() : null; } catch (e) {}
+    if ((R.inside || null) !== (pin || null) && d > 4) v *= 0.5;
+    return Math.max(0, Math.min(1, v * v));
+  }
   // say a line out loud (if voices allow) and move the mouth for as long as it lasts
   function say(R, text, toPlayer) {
     var dur = Math.max(1.4, text.length * 0.062 + 0.5);
@@ -290,12 +303,14 @@ LVS.Talk = (function () {
     try {
       if (toPlayer) speechSynthesis.cancel();
       else if (speechSynthesis.speaking || speechSynthesis.pending) return dur;
+      var vol = toPlayer ? Math.max(0.5, hearVol(R)) : hearVol(R);
+      if (vol < 0.04) return dur;                         // too far off to be heard
       var u = new SpeechSynthesisUtterance(speechText(text)), vv = voiceFor(R);
       if (vv) { u.voice = vv; u.lang = vv.lang; } else u.lang = "en-IN";
       var kid = R.role === "kid", el = R.role === "elder", fem = R.kind === "woman" || R.kind === "girl";
       u.pitch = Math.max(0.1, Math.min(2, (kid ? 1.5 : (fem ? 1.12 : 0.88)) + ((R.seed % 7) - 3) * 0.03 - (el ? 0.08 : 0)));
       u.rate = el ? 0.86 : (kid ? 1.05 : 0.97);
-      u.volume = 1;
+      u.volume = vol;
       u.onstart = function () { R.mouthUntil = now() + 30; };
       u.onend = u.onerror = function () { R.mouthUntil = now(); };
       speechSynthesis.speak(u);
@@ -940,6 +955,6 @@ LVS.Talk = (function () {
   function shout(R, text) { var d = say(R, text, false); bubble(R, text, d + 0.6); if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("say", R.name + ' shouted: "' + text + '"', R.x, R.z, { r: 22, by: R }); }
   // a speech bubble only (the line is spoken elsewhere, e.g. by an AI voice)
   function show(R, text, dur) { bubble(R, text, dur || Math.max(2, text.length * 0.065 + 1)); R.mouthUntil = now() + Math.max(1.4, text.length * 0.062 + 0.5); }
-  return { init: init, update: update, face: face, shout: shout, show: show, heard: heard, call: call, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
+  return { init: init, update: update, face: face, shout: shout, hearVol: hearVol, show: show, heard: heard, call: call, open: open, close: close, cycleVoices: cycleVoices, voiceLabel: voiceLabel,
     _measure: measure, _convo: function () { return convo; }, _lines: function () { return lines; }, _groups: function () { return groups; } };
 })();

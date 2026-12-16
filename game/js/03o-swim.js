@@ -30,6 +30,11 @@ LVS.Swim = (function () {
   function I() { return LVS.Islands; }
   function isSea(x, z) { return !!(I() && I().sea && I().sea(x, z)) && Math.abs(x) < 1600 && Math.abs(z) < 1600; }
   function wave(x, z, t) { return Math.sin(x * 0.21 + t * 1.3) * 0.05 + Math.sin(z * 0.17 - t * 1.1) * 0.04; }
+  // the seabed under a spot, as js/03f-water.js shades it: the city's sea shelves from the beach, the open sea is deep
+  function floorDepth(x, z) {
+    var city = x > 50 && x < 218 && z > -209 && z < 209;
+    return city ? Math.max(0, (x - 50.5) * 0.35) : 30;
+  }
   function child() { var R = st.player.resident; return !!(R && R.role === "kid"); }
 
   /* ---------------- poses (clip frames for js/08-animator.js) ---------------- */
@@ -44,6 +49,13 @@ LVS.Swim = (function () {
           thLX: 0.22 * Math.sin(a * 3), thRX: -0.22 * Math.sin(a * 3), shLX: 0.2 + 0.2 * Math.max(0, Math.sin(a * 3)), shRX: 0.2 + 0.2 * Math.max(0, -Math.sin(a * 3)),
           headPitch: -0.55, headY: 0.45 * Math.pow(Math.max(0, Math.sin(a)), 3), spineY: 0.12 * Math.sin(a) };
       }); dur = 1.3;
+    } else if (name === "dive") {   // under water: arms sweep forward and round together, a frog kick
+      fr = frames(10, function (a) {
+        var c = Math.cos(a), sn = Math.max(0, Math.sin(a));
+        return { uArmLX: -2.6 + 1.2 * sn, uArmRX: -2.6 + 1.2 * sn, uArmLZ: 0.2 + 0.9 * sn, uArmRZ: -0.2 - 0.9 * sn, fArmLX: -0.2 - 0.9 * sn, fArmRX: -0.2 - 0.9 * sn,
+          thLX: -0.15 - 0.45 * Math.max(0, -c), thRX: -0.15 - 0.45 * Math.max(0, -c), thLZ: 0.25 * Math.max(0, -c), thRZ: -0.25 * Math.max(0, -c),
+          shLX: 0.15 + 1.0 * Math.max(0, -c), shRX: 0.15 + 1.0 * Math.max(0, -c), headPitch: -0.25 };
+      }); dur = 1.5;
     } else if (name === "tread") {   // treading water: arms sculling out to the sides, legs cycling
       fr = frames(8, function (a) {
         return { uArmLX: -0.35, uArmRX: -0.35, uArmLZ: 0.85 + 0.25 * Math.sin(a), uArmRZ: -0.85 - 0.25 * Math.sin(a), fArmLX: -0.6, fArmRX: -0.6,
@@ -60,7 +72,8 @@ LVS.Swim = (function () {
   }
   // the root of a body in the water: where its feet go, its pitch (0 upright, ~1.25 lying face down)
   function bodyAt(x, z, yaw, pose, surf) {
-    if (pose === "swim") return { x: x - Math.sin(yaw) * 0.9, y: surf - 0.62, z: z - Math.cos(yaw) * 0.9, pitch: 1.25 };
+    if (pose === "dive") return { x: x - Math.sin(yaw) * 0.9, y: surf - 0.62, z: z - Math.cos(yaw) * 0.9, pitch: 1.5 };     // flat out under the water
+    if (pose === "swim") return { x: x - Math.sin(yaw) * 0.9, y: surf - 0.16, z: z - Math.cos(yaw) * 0.9, pitch: 1.32 };     // back, head and arms breaking the surface
     return { x: x, y: surf - 1.3, z: z, pitch: 0 };
   }
 
@@ -117,7 +130,50 @@ LVS.Swim = (function () {
     var bar = hud.querySelector("#swim-bar"), lbl = hud.querySelector("#swim-lbl");
     bar.style.width = Math.max(0, S.air) + "%";
     bar.style.background = S.drown >= 0 ? "#ff4d4d" : (S.air < 30 ? "#ffb347" : "#5ce1ff");
-    lbl.textContent = S.drown >= 0 ? "🆘 Drowning! Tap JUMP to kick up" : (S.fall ? "🌊 Splash!" : "🫁 Breath — " + (S.pose === "swim" ? (S.fast ? "swimming hard" : "swimming") : "treading water"));
+    lbl.textContent = S.drown >= 0 ? "🆘 Drowning! Tap JUMP to kick up" : (S.fall ? "🌊 Splash!" : S.dive ? "🤿 Under water — " + Math.max(0, -p0().y).toFixed(1) + " m · JUMP to come up" : "🫁 Breath — " + (S.pose === "swim" ? (S.fast ? "swimming hard" : "swimming") : "treading water"));
+  }
+
+  function p0() { return st.player; }
+  /* 🤿 diving: in the water the EMOTE button (or E) takes you under; JUMP (or it again) brings you up */
+  function dive() {
+    var p = st.player, S = p.swim;
+    if (!S || S.fall || S.drown >= 0) return false;
+    if (S.dive) { S.dive = false; return true; }
+    var room = floorDepth(p.x, p.z) - 0.9;
+    if (room < 1.2) { toast("Too shallow to dive here", 1600); return true; }
+    if (S.air < 15) { toast("Catch your breath first", 1600); return true; }
+    S.dive = true; S.diveY = 0; ring(p.x, p.z, 1.1);
+    if (LVS.Audio && LVS.Audio.thud) LVS.Audio.thud();
+    return true;
+  }
+  function divingLabel() {
+    var b = document.getElementById("btn-emote"); if (!b) return;
+    var S = st.player.swim, want = S ? (S.dive ? "⬆|UP" : "🤿|DIVE") : "🕺|EMOTE";
+    if (b._lbl === want) return;
+    b._lbl = want; var k = want.split("|"), sp = b.querySelectorAll("span");
+    if (sp.length >= 2) { sp[0].textContent = k[0]; sp[1].textContent = k[1]; }
+  }
+  // under the surface the world goes blue-green and close
+  var under = null, fog0 = null, lid = null;
+  function underwater() {
+    var c = st.camera, w = c && isSea(c.position.x, c.position.z) && c.position.y < wave(c.position.x, c.position.z, st.elapsed) - 0.05;
+    if (!under) {
+      under = document.createElement("div");
+      under.style.cssText = "position:fixed;inset:0;pointer-events:none;z-index:5;display:none;background:radial-gradient(ellipse at 50% 20%,rgba(60,170,190,.28),rgba(4,46,70,.62));mix-blend-mode:normal";
+      document.body.appendChild(under);
+    }
+    under.style.display = w ? "block" : "none";
+    // the surface seen from below: a bright, rippling ceiling over you
+    if (!lid && scene) {
+      lid = new THREE.Mesh(new THREE.PlaneGeometry(3000, 3000), new THREE.MeshBasicMaterial({ color: 0x6cc4d2, transparent: true, opacity: 0.94, side: THREE.DoubleSide, fog: true, depthWrite: false }));
+      lid.rotation.x = Math.PI / 2; lid.renderOrder = 2; lid.visible = false; lid.userData.noEdit = true; lid.name = "under-surface"; scene.add(lid);
+    }
+    if (lid) { lid.visible = !!w; if (w) lid.position.set(c.position.x, -0.02, c.position.z); }
+    var f = st.scene && st.scene.fog;
+    if (f) {
+      if (w && !fog0) { fog0 = { c: f.color.getHex(), d: f.density }; f.color.setHex(0x1d5a6a); f.density = 0.09; }
+      else if (!w && fog0) { f.color.setHex(fog0.c); f.density = fog0.d; fog0 = null; }
+    }
   }
 
   /* ---------------- you ---------------- */
@@ -189,7 +245,7 @@ LVS.Swim = (function () {
     if (moving) {
       var yaw = Math.atan2(ix, iz) + st.camYaw; p.yaw = yaw;
       var nx = p.x + Math.sin(yaw) * spd * dt, nz = p.z + Math.cos(yaw) * spd * dt;
-      var gy = climb(nx, nz, surf);
+      var gy = S.dive ? null : climb(nx, nz, surf);
       if (gy !== null) { leave(p, nx, nz, gy); return false; }
       if (isSea(nx, nz) && !(LVS.Ferry && LVS.Ferry.hull(nx, nz))) { p.x = nx; p.z = nz; }
       else if (isSea(nx, p.z) && !(LVS.Ferry && LVS.Ferry.hull(nx, p.z))) p.x = nx;
@@ -197,14 +253,24 @@ LVS.Swim = (function () {
     }
     // the ferry pushes you aside as she comes by
     if (LVS.Ferry && LVS.Ferry.hull(p.x, p.z)) { var fs = LVS.Ferry.state(); p.z += (p.z > fs.z ? 1 : -1) * 4 * dt; }
-    S.pose = S.drown >= 0 ? "flail" : (spd > 0.3 ? "swim" : "tread");
-    // breath
+    // 🤿 under water: down to a few metres (never through the seabed), up again with JUMP
+    if (S.dive) {
+      if (!p.onGround && p.vy > 3) { S.dive = false; p.vy = 0; p.onGround = true; }
+      var floor = floorDepth(p.x, p.z) - 0.9;
+      S.diveY += ((S.dive ? -Math.min(4.5, Math.max(1.2, floor)) : 0) - S.diveY) * Math.min(1, dt * 1.6);
+      if (floor < 1.0) S.dive = false;                                   // run out of depth: up you come
+    } else if (S.diveY) { S.diveY += (0 - S.diveY) * Math.min(1, dt * 3.2); if (S.diveY > -0.05) { S.diveY = 0; ring(p.x, p.z, 1.2); } }
+    var deep = S.diveY < -0.6;
+    S.pose = S.drown >= 0 ? "flail" : (deep ? "dive" : (spd > 0.3 ? "swim" : "tread"));
+    // breath: under water it only runs down; at the surface you breathe (treading, you get it back)
     if (S.drown < 0) {
-      S.air -= dt * (fast ? 7 : (spd > 0.3 ? 1.6 : 0.8));
+      if (deep) S.air -= dt * (fast ? 6.5 : 4.2);
+      else if (spd > 0.3) S.air -= dt * (fast ? 6 : 1.2);
+      else S.air = Math.min(100, S.air + dt * 2.5);
       if (S.air <= 0) {
         S.air = 0;
         if (kid) { rescue(p, true); return false; }
-        S.drown = 0; toast("🆘 You're out of breath and going under — tap JUMP to kick up!", 3500);
+        S.drown = 0; S.dive = false; toast("🆘 You're out of breath and going under — tap JUMP to kick up!", 3500);
         if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("water", "{you} was drowning in the sea, thrashing and shouting for help", p.x, p.z, { r: 40 });
       }
     } else {
@@ -215,11 +281,11 @@ LVS.Swim = (function () {
     }
     p.onGround = true; p.vy = 0;
     // buoyancy: a spring to the floating height, damped; under while drowning
-    var B = bodyAt(p.x, p.z, p.yaw, S.pose, surf), target = B.y - (S.drown >= 0 ? Math.min(1.4, S.drown * 0.18) : 0);
+    var B = bodyAt(p.x, p.z, p.yaw, S.pose === "dive" && spd < 0.3 ? "tread" : S.pose, surf), target = B.y + (S.diveY || 0) - (S.drown >= 0 ? Math.min(1.4, S.drown * 0.18) : 0);
     S.vy = (S.vy || 0) + ((target - p.y) * 14 - (S.vy || 0) * 4.5) * dt;
     p.y += S.vy * dt;
     // ripples
-    S.ringT -= dt; if (S.ringT <= 0) { S.ringT = spd > 0.3 ? 0.45 : 1.1; ring(p.x, p.z, spd > 0.3 ? 0.9 : 0.6); }
+    S.ringT -= dt; if (S.ringT <= 0 && !deep) { S.ringT = spd > 0.3 ? 0.45 : 1.1; ring(p.x, p.z, spd > 0.3 ? 0.9 : 0.6); }
     pose(p, S.pose, B, S.t);
     showHud(S);
     return true;
@@ -230,7 +296,11 @@ LVS.Swim = (function () {
     r.rotation.order = "YXZ";
     if (B) { r.position.set(B.x, p.y, B.z); r.rotation.set(B.pitch, p.yaw, 0); }
     else { r.position.set(p.x, p.y, p.z); r.rotation.set(0, p.yaw, 0); }
-    if (p.humanRig) { p.humanRig.mixer.update(1 / 60); return; }
+    if (p.humanRig) {          // a body with only its own clips: walk (kicking) when swimming, idle when treading
+      var hr = p.humanRig, want = (name === "swim" || name === "dive" || name === "flail") && hr.actions.walk ? "walk" : "idle";
+      if (hr.current !== want && hr.actions[want]) { var pa = hr.current && hr.actions[hr.current]; if (pa) pa.fadeOut(0.25); hr.actions[want].reset().fadeIn(0.25).play(); hr.current = want; }
+      hr.mixer.update(1 / 60); return;
+    }
     if (!p.rig) return;
     var c = name === "jump" ? null : clip(name);
     if (c) LVS.Animator.update(p.rig, "pose", t, p.restPose, c);
@@ -292,6 +362,7 @@ LVS.Swim = (function () {
   function update(dt) {
     if (!st) return;
     var p = st.player;
+    divingLabel(); underwater();
     if (!p.swim) { if (p._air !== undefined && p._air < 100) p._air = Math.min(100, p._air + dt * 15); if (hud && hud.style.display !== "none") showHud(null); }
     else p._air = p.swim.air;
     stepResidents(dt);
@@ -299,6 +370,6 @@ LVS.Swim = (function () {
   }
   function init(st0) { st = st0; scene = st.scene; }
 
-  return { init: init, update: update, begin: begin, wade: wade, player: player, resident: resident, clip: clip, isSea: isSea, splash: splash, nearestLand: nearestLand,
+  return { init: init, update: update, begin: begin, dive: dive, floorDepth: floorDepth, wade: wade, player: player, resident: resident, clip: clip, isSea: isSea, splash: splash, nearestLand: nearestLand,
     swimmers: function () { return swimmers; } };
 })();

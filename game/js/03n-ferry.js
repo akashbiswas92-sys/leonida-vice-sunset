@@ -146,10 +146,90 @@ LVS.Ferry = (function () {
     new THREE.GLTFLoader().load("assets/world/ferry.glb", function (gl) {
       model = gl.scene;
       model.scale.setScalar(S); model.position.y = -WL * S;
-      model.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+      model.traverse(function (o) { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; cutDoorways(o); } });
       root.add(model);
+      buildGates(); buildSkipper();
     }, null, function (e) { loading = false; if (window.console) console.warn("Ferry: model failed", e && e.message); });
   }
+  /* 🚪 the end doors. The model is one solid mesh, end walls and all: the middle of each end wall
+     (where the ramp is) is cut out of it in its shader, and a gate hinged at the deck's edge stands
+     in that gap. At a pier the gate on that side lowers outwards onto the pier as the ramp; before
+     she sails it swings back up and shuts. Cars and people only cross it while it's down. */
+  var uInv = { value: new THREE.Matrix4() }, gates = [], GATE_H = 2.1;
+  function cutDoorways(mesh) {
+    var m = mesh.material = mesh.material.clone();
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.uFerryInv = uInv;
+      sh.vertexShader = "uniform mat4 uFerryInv;\nvarying vec3 vFerryL;\n" + sh.vertexShader.replace("#include <project_vertex>",
+        "#include <project_vertex>\n  vFerryL = (uFerryInv * modelMatrix * vec4(transformed, 1.0)).xyz;");
+      sh.fragmentShader = "varying vec3 vFerryL;\n" + sh.fragmentShader.replace("void main() {",
+        "void main() {\n  if (abs(vFerryL.x) > 17.3 && abs(vFerryL.z) < 2.95 && vFerryL.y > 2.42 && vFerryL.y < 4.6) discard;");
+    };
+    m.customProgramCacheKey = function () { return "ferry-doorways"; };
+    m.needsUpdate = true;
+  }
+  function buildGates() {
+    var mat = new THREE.MeshStandardMaterial({ color: 0x45403b, roughness: 0.75, metalness: 0.35 }), stripe = new THREE.MeshStandardMaterial({ color: 0xd8a326, roughness: 0.6 });
+    [-1, 1].forEach(function (s) {
+      var piv = new THREE.Group(); piv.position.set(s * 18.75, 2.3, 0); root.add(piv);
+      var leaf = new THREE.Mesh(new THREE.BoxGeometry(0.14, GATE_H, 5.9), mat); leaf.position.y = GATE_H / 2; leaf.castShadow = true; piv.add(leaf);
+      for (var k = -2; k <= 2; k++) { var rib = new THREE.Mesh(new THREE.BoxGeometry(0.2, GATE_H, 0.08), mat); rib.position.set(-s * 0.06, GATE_H / 2, k * 1.4); piv.add(rib); }
+      var top = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.16, 5.9), stripe); top.position.y = GATE_H - 0.08; piv.add(top);
+      gates.push({ piv: piv, s: s, open: 0 });
+    });
+  }
+  // the gate on that end: 0 shut, 1 down on the pier
+  function gateOpen(side) { var s = side === "c" ? -1 : 1; for (var i = 0; i < gates.length; i++) if (gates[i].s === s) return gates[i].open; return 1; }
+  function stepGates(dt) {
+    gates.forEach(function (g) {
+      var want = F.state === "dock" && F.wait > 2.5 && (g.s < 0 ? F.side === "c" : F.side === "i") ? 1 : 0;
+      g.open += Math.max(-dt * 0.7, Math.min(dt * 0.7, want - g.open));
+      g.piv.rotation.z = -g.s * (Math.PI / 2) * ease(g.open) * 1.02;          // swings out and down onto the pier
+    });
+  }
+  /* ⚓ the skipper, at the wheel up in the wheelhouse, and two ways up: a ladder on the saloon's
+     city end and the stairs at its island end. Walk into either and you climb it on your own. */
+  var TOPH = 5.05, WHEEL = { lx: 2.4, lz: 0 }, skipper = null, wheelM = null;
+  var TOP_RECTS = [[-9.2, 5.2, -5.6, 5.4]], HOUSE = [-5, 4, -5, 3];
+  var LADDERS = [{ foot: [-10.7, -5.3], top: [-8.3, -5.0], name: "ladder" }, { foot: [8.6, 5.6], top: [4.4, 5.0], name: "stairs" }];
+  function levelH(P) { if (!P.lv) return 0; return TOPH + (P.lx > HOUSE[0] && P.lx < HOUSE[1] && P.lz > HOUSE[2] && P.lz < HOUSE[3] ? 0.55 : 0); }
+  function onTop(lx, lz) { for (var i = 0; i < TOP_RECTS.length; i++) { var r = TOP_RECTS[i]; if (lx >= r[0] && lx <= r[1] && lz >= r[2] && lz <= r[3]) return true; } return false; }
+  function buildSkipper() {
+    var g = new THREE.Group(), spin = new THREE.Group(), wm = new THREE.MeshStandardMaterial({ color: 0x6b4423, roughness: 0.6 });
+    g.add(spin); g.userData.spin = spin;
+    var rim = new THREE.Mesh(new THREE.TorusGeometry(0.36, 0.035, 8, 24), wm); spin.add(rim);
+    for (var k = 0; k < 8; k++) { var sp = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.92, 5), wm); sp.rotation.z = k * Math.PI / 8; spin.add(sp); }
+    var post = new THREE.Mesh(new THREE.BoxGeometry(0.22, 1.0, 0.22), new THREE.MeshStandardMaterial({ color: 0x34302c, roughness: 0.8 })); post.position.set(0.18, -0.55, 0); g.add(post);
+    g.rotation.y = Math.PI / 2; g.position.set(WHEEL.lx + 0.75, 2.4 + TOPH + 0.55 + 1.05, WHEEL.lz); root.add(g); wheelM = g;
+    try {
+      var h = LVS.Pedestrians && LVS.Pedestrians.cloneHero && LVS.Pedestrians.cloneHero();
+      if (h && h.root) {
+        skipper = h; h.root.name = "ferry-skipper"; root.add(h.root);
+        if (h.actions && h.actions.idle) { h.actions.idle.play(); h.current = "idle"; }
+        placeSkipper(false);
+      }
+    } catch (e) { skipper = null; }
+  }
+  function placeSkipper(aside) {
+    if (!skipper) return;
+    var y = 2.4 + TOPH + 0.55;
+    if (aside) { skipper.root.position.set(0.4, y, -2.3); skipper.root.rotation.set(0, 0.4, 0); }       // shoved aside, glaring at you
+    else { skipper.root.position.set(WHEEL.lx, y, WHEEL.lz); skipper.root.rotation.set(0, Math.PI / 2, 0); }   // at the wheel, looking ahead
+  }
+  // the pose of a climb (arms reaching up in turn, knees lifting)
+  var CLIMB = null;
+  function climbClip() {
+    if (CLIMB) return CLIMB;
+    var fr = [];
+    for (var k = 0; k <= 8; k++) {
+      var a = k / 8 * Math.PI * 2, s1 = Math.sin(a);
+      fr.push({ uArmLX: -2.5 + 0.55 * s1, uArmRX: -2.5 - 0.55 * s1, uArmLZ: 0.2, uArmRZ: -0.2, fArmLX: -0.55 - 0.3 * Math.max(0, -s1), fArmRX: -0.55 - 0.3 * Math.max(0, s1),
+        thLX: -0.2 - 0.85 * Math.max(0, s1), thRX: -0.2 - 0.85 * Math.max(0, -s1), shLX: 0.25 + 1.1 * Math.max(0, s1), shRX: 0.25 + 1.1 * Math.max(0, -s1), headPitch: -0.2 });
+    }
+    CLIMB = { pose: { frames: fr, duration: 1.1, loop: true } };
+    return CLIMB;
+  }
+
   function makeWake() {
     var c = document.createElement("canvas"); c.width = 64; c.height = 256;
     var g = c.getContext("2d"), gr = g.createLinearGradient(0, 0, 0, 256);
@@ -184,12 +264,13 @@ LVS.Ferry = (function () {
   // you walked off the pier head: step aboard if she's in (else the sea takes you, js/03o-swim.js)
   function board(st0, p, tx, tz) {
     if (!docked() || p.ferry) return false;
+    if (gates.length && gateOpen(F.side) < 0.85) return false;           // the end door isn't down yet
     var lx = tx - F.x, lz = tz - Z;
     if (Math.abs(lx) > HALF + 0.6 || Math.abs(lz) > 3) return false;
     if ((F.side === "c" && lx > 0) || (F.side === "i" && lx < 0)) return false;
     if (st.cash < FARE) { if (st.elapsed > toastT) { toastT = st.elapsed + 4; toast("⛴ The ferry is ₹" + FARE + " — you haven't enough money"); } return true; }
     cash(-FARE);
-    p.ferry = { lx: Math.max(-HALF, Math.min(HALF, lx)), lz: lz, h: 0 };
+    p.ferry = { lx: Math.max(-HALF, Math.min(HALF, lx)), lz: lz, h: 0, lv: 0 };
     p.onGround = true; p.vy = 0;
     toast("⛴ Ticket ₹" + FARE + " — welcome aboard. The ferry leaves for " + place(F.side === "c" ? "i" : "c") + " in " + Math.max(1, Math.round(F.wait)) + " s");
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("ferry", "{you} bought a ferry ticket and went aboard at " + place(F.side), tx, tz, { r: 20 });
@@ -198,14 +279,28 @@ LVS.Ferry = (function () {
   // ⚓ taking the helm (the 🚗 button on deck, js/04-vehicles.js): you shove the skipper aside and sail
   // her yourself, to and fro along the crossing. Let go beside a pier and she ties up there; out on
   // the water the skipper takes over again and finishes the crossing.
+  // 🎫 standing at the end of the pier she's tied up at, with her end door down: where to step aboard
+  function boardSpot(x, z) {
+    if (!docked() || !root || (gates.length && gateOpen(F.side) < 0.85) || Math.abs(z - Z) > 3.2) return null;
+    if (F.side === "c" && x > CP.x1 - 12 && x < CP.x1 + 0.6) return { x: F.x - HALF + 0.4, z: Math.max(Z - 2.5, Math.min(Z + 2.5, z)) };
+    if (F.side === "i" && x < IP.x0 + 12 && x > IP.x0 - 0.6) return { x: F.x + HALF - 0.4, z: Math.max(Z - 2.5, Math.min(Z + 2.5, z)) };
+    return null;
+  }
   function helmLabel() {
     var bc = st && LVS.State.$("btn-car"); if (!bc) return;
-    var t = !st.player.ferry ? null : F.state === "helm" ? "⚓ LEAVE HELM" : "⚓ TAKE HELM";
+    var P = st.player.ferry, atWheel = P && P.lv && !P.climb && Math.hypot(P.lx - WHEEL.lx, P.lz - WHEEL.lz) < 2.8;
+    var t = !P ? null : F.state === "helm" ? "⚓ LEAVE HELM" : atWheel ? "⚓ TAKE HELM" : "⚓ HELM (upstairs)";
     if (t && bc.textContent !== t) bc.textContent = t;
   }
   function helm(st0) {
     var p = st.player; if (!p.ferry || p.inVehicle) return false;
     if (F.state !== "helm") {
+      var P0 = p.ferry;
+      if (P0.climb || !P0.lv || Math.hypot(P0.lx - WHEEL.lx, P0.lz - WHEEL.lz) > 2.8) {
+        toast("⚓ The wheel is up in the wheelhouse, with the skipper: climb the ladder (city end of the saloon) or the stairs (island end), then ⚓ by the wheel", 4200);
+        return true;
+      }
+      P0.lx = WHEEL.lx; P0.lz = WHEEL.lz; placeSkipper(true);
       F.state = "helm"; F.speed = F.speed || 0; F.throttle = 0;
       st.wanted = Math.max(st.wanted || 0, 1);
       toast("⚓ You shove the skipper aside and take the wheel — push the stick towards either shore. ⚓ again to let go");
@@ -213,6 +308,7 @@ LVS.Ferry = (function () {
       helmLabel(); return true;
     }
     var side = Math.abs(F.x - dockX("c")) < 4 ? "c" : Math.abs(F.x - dockX("i")) < 4 ? "i" : null;
+    placeSkipper(false); p.ferry.lx = WHEEL.lx - 1.2; p.ferry.lz = 1.4;
     if (side && Math.abs(F.speed) < 2) { F.dest = side; F.to = dockX(side); arrive(); toast("⚓ You bring her alongside " + place(side) + " and let the skipper have the wheel"); }
     else {
       var to = Math.abs(F.speed) > 0.5 ? (F.speed > 0 ? "i" : "c") : (Math.abs(F.x - dockX("c")) < Math.abs(F.x - dockX("i")) ? "c" : "i");
@@ -222,9 +318,10 @@ LVS.Ferry = (function () {
     helmLabel(); return true;
   }
   function disembark(p) {
+    p.climbing = false;
     var side = F.side, x = side === "c" ? CP.x1 - 0.8 : IP.x0 + 0.8;
     p.ferry = null; p.x = x; p.z = Math.max(Z - 2.5, Math.min(Z + 2.5, p.z)); p.y = pierY(x, p.z) || DECK; p.vy = 0; p.onGround = true;
-    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
+    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
     toast("⛴ " + place(side));
   }
   // in js/12-main.js updatePlayer, while you're on deck: moves you; returns true
@@ -233,20 +330,40 @@ LVS.Ferry = (function () {
     helmLabel();
     if (F.state === "helm") {                                     // ⚓ at the wheel: the stick sails her along the crossing
       F.throttle = mag > 0.08 ? Math.max(-1, Math.min(1, Math.sin(Math.atan2(ix, iz) + st.camYaw) * Math.min(1, mag) * 1.4)) : 0;
-      var hw = toWorld(P.lx, 0, P.lz); p.x = hw.x; p.y = hw.y; p.z = hw.z; p.yaw = F.speed >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      var hw = toWorld(P.lx, levelH(P), P.lz); p.x = hw.x; p.y = hw.y; p.z = hw.z; p.yaw = F.speed >= 0 ? Math.PI / 2 : -Math.PI / 2;
+      return true;
+    }
+    // 🪜 on a ladder (or the stairs): up or down on your own
+    if (P.climb) {
+      var C = P.climb, L = C.L; C.t += dt / (L.name === "ladder" ? 2.2 : 1.7);
+      var f = Math.min(1, C.t), u = C.dir > 0 ? f : 1 - f;
+      P.lx = L.foot[0] + (L.top[0] - L.foot[0]) * u; P.lz = L.foot[1] + (L.top[1] - L.foot[1]) * u; P.h = 0;
+      p.yaw = Math.atan2(L.top[0] - L.foot[0], L.top[1] - L.foot[1]) + (L.name === "ladder" || C.dir > 0 ? 0 : Math.PI);
+      var cw = toWorld(P.lx, TOPH * u, P.lz); p.x = cw.x; p.y = cw.y; p.z = cw.z; p.vy = 0; p.onGround = true;
+      if (f >= 1) { P.lv = C.dir > 0 ? 1 : 0; P.climb = null; p.climbing = false; }
       return true;
     }
     if (mag > 0.08 && spd > 0) {
       var yaw = Math.atan2(ix, iz) + st.camYaw; p.yaw = yaw;
       var nx = P.lx + Math.sin(yaw) * spd * dt, nz = P.lz + Math.cos(yaw) * spd * dt;
-      if (docked() && Math.abs(nz) < 2.8 && ((F.side === "c" && nx < -HALF + 0.05) || (F.side === "i" && nx > HALF - 0.05))) { disembark(p); return true; }
-      var c = clampDeck(P.lx, P.lz, nx, nz); P.lx = c.x; P.lz = c.z;
+      // walked into a ladder's foot (or, up top, its head): climb it
+      for (var li = 0; li < LADDERS.length && !P.climb; li++) {
+        var Ld = LADDERS[li], a = P.lv ? Ld.top : Ld.foot, b = P.lv ? Ld.foot : Ld.top, dl = Math.hypot(P.lx - a[0], P.lz - a[1]);
+        var tx0 = b[0] - a[0], tz0 = b[1] - a[1], tl = Math.hypot(tx0, tz0) || 1;
+        if (dl < 0.95 && (Math.sin(yaw) * tx0 + Math.cos(yaw) * tz0) / tl > 0.2 && P.h <= 0.01) { P.climb = { L: Ld, t: 0, dir: P.lv ? -1 : 1 }; p.climbing = true; }
+      }
+      if (P.climb) return walk(st0, p, 0, 0, 0, 0, 0);
+      if (!P.lv && docked() && Math.abs(nz) < 2.8 && gateOpen(F.side) > 0.85 && ((F.side === "c" && nx < -HALF + 0.05) || (F.side === "i" && nx > HALF - 0.05))) { disembark(p); return true; }
+      var c = P.lv ? (onTop(nx, nz) ? { x: nx, z: nz, hit: false } : onTop(nx, P.lz) ? { x: nx, z: P.lz, hit: true } : onTop(P.lx, nz) ? { x: P.lx, z: nz, hit: true } : { x: P.lx, z: P.lz, hit: true }) : clampDeck(P.lx, P.lz, nx, nz);
+      P.lx = c.x; P.lz = c.z;
+      // a shut end door: you can't walk through it
+      if (!P.lv && Math.abs(P.lx) > 18.5 && gateOpen(P.lx < 0 ? "c" : "i") < 0.85) { P.lx = P.lx < 0 ? -18.5 : 18.5; c.hit = true; }
       P.push = c.hit ? { x: Math.sin(yaw), z: Math.cos(yaw) } : null;
     } else P.push = null;
     if (!p.onGround || p.vy > 0) {
       P.h += p.vy * dt; p.vy -= 18 * dt;
       // a jump against the rail takes you over the side
-      if (P.push && P.h > 0.45 && (Math.abs(P.lz) > 6 || Math.abs(P.lx) > 17.4)) {
+      if (!P.lv && P.push && P.h > 0.45 && (Math.abs(P.lz) > 6 || Math.abs(P.lx) > 17.4)) {
         var out = toWorld(P.lx + P.push.x * 2.4, P.h, P.lz + P.push.z * 2.4);
         p.ferry = null; p.x = out.x; p.z = out.z; p.y = out.y; p.onGround = false;
         if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("ferry", "{you} jumped over the ferry's rail into the sea", p.x, p.z, { r: 30 });
@@ -254,7 +371,7 @@ LVS.Ferry = (function () {
       }
       if (P.h <= 0) { P.h = 0; p.vy = 0; p.onGround = true; }
     }
-    var w = toWorld(P.lx, P.h, P.lz); p.x = w.x; p.y = w.y; p.z = w.z;
+    var w = toWorld(P.lx, P.h + levelH(P), P.lz); p.x = w.x; p.y = w.y; p.z = w.z;
     return true;
   }
   // 🚪 out of your car while it's aboard
@@ -468,7 +585,12 @@ LVS.Ferry = (function () {
     root.position.set(F.x, F.y, Z);
     root.rotation.set(Math.sin(F.t * 0.63) * 0.02 * calm, 0, Math.sin(F.t * 0.47 + 1) * 0.007 * calm);
     root.updateMatrixWorld(true);
+    uInv.value.copy(root.matrixWorld).invert();
     wantModel();
+    stepGates(dt);
+    if (skipper && skipper.mixer) skipper.mixer.update(dt);
+    if (!st.player.ferry) st.player.climbing = false;
+    if (wheelM) wheelM.userData.spin.rotation.z = F.state === "helm" ? (F.throttle || 0) * -0.8 : Math.sin(F.t * 0.4) * 0.15;     // the wheel turns a little
     // the wake behind her, longer the faster she goes
     if (wake) {
       var sp = Math.abs(F.speed), dir = F.speed >= 0 ? 1 : -1, L = 6 + sp * 7;
@@ -479,11 +601,11 @@ LVS.Ferry = (function () {
     }
     var p = st.player;
     if (p.inVehicle && p.ferry) p.ferry = null;
-    if (!p.ferry && !p.inVehicle) { var bc = LVS.State.$("btn-car"); if (bc && bc.textContent.indexOf("⚓") === 0) bc.textContent = "🚗 ENTER CAR"; }
+    if (!p.ferry && !p.inVehicle) { var bc = LVS.State.$("btn-car"); if (bc && bc.textContent.indexOf("⚓") === 0) bc.textContent = "🚗 ENTER VEHICLE"; }
     // your car aboard, or driving up to the ramp while she's in
     st.cars.forEach(function (c) { if (c.onFerry) placeCar(c, dt); });
     var car = p.inVehicle;
-    if (car && !car.onFerry && docked()) {
+    if (car && !car.onFerry && docked() && (!gates.length || gateOpen(F.side) > 0.85)) {
       var m = car.mesh.position;
       if (Math.abs(m.z - Z) < PW && ((F.side === "c" && m.x > CP.x1 - 7 && m.x <= CP.x1 + 1) || (F.side === "i" && m.x < IP.x0 + 7 && m.x >= IP.x0 - 1))) boardCar(car);
     }
@@ -500,7 +622,7 @@ LVS.Ferry = (function () {
   }
 
   return {
-    init: init, update: update, pierY: pierY, hull: hull, board: board, walk: walk, stepOut: stepOut, helm: helm,
+    init: init, update: update, pierY: pierY, climbClip: climbClip, gateOpen: gateOpen, boardSpot: boardSpot, hull: hull, board: board, walk: walk, stepOut: stepOut, helm: helm,
     enqueue: enqueue, unqueue: unqueue, ready: function () { return !!root; },
     state: function () { return { x: F.x, z: Z, state: F.state, side: F.side, wait: F.wait, prog: F.prog, speed: F.speed, model: !!model, riders: riders.length, queue: queue.length, deco: deco.length, island: IP }; },
     // the ghat on the city side, for people walking there (js/06d-population.js)

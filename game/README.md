@@ -139,7 +139,7 @@ rows, the joystick and pad shrink a little, and the right-hand buttons
 **☰ Menu** button whenever the column won't fit above the pad
 (`sideButton`, js/01-state.js). Tap it and they open in two columns beside
 the pad; using one, or tapping anywhere else, folds them away again. They
-used to run down over the fight pad and 🚗 ENTER CAR.
+used to run down over the fight pad and 🚗 ENTER VEHICLE.
 
 The start screen has just **▶ ENTER VICE CITY**; loading characters, MoCap and
 the rest are in the game (👥 Cast, 🎬 MoCap, the studios).
@@ -820,9 +820,13 @@ empty plots or reshape the land instead.
 | You and the residents | | ✓ (where they face) | ✓ | ✓ | | 👥 Cast → 🔁 Swap | |
 | Cars | | | ✓ | ✓ | | | |
 
-Drag to move (on the ground), or pick ↻ Rotate / ⤢ Scale and drag. 🔁 Replace
-puts anything from the World Studio library (your uploads too) in its place,
-facing the same way. Edits are kept (`lvs-edits-v1`); ⟲ Reset forgets one.
+Drag to move (on the ground), or pick ↻ Rotate / ⤢ Scale and drag. A tap, or a
+finger that wobbles less than 10 px, changes nothing. A drag moves it at most
+3 m a step and only to ground near what you're looking at, so a low camera
+can't fling it out to sea. ↶ Undo puts back the last 20 moves, turns or
+resizes. 🔁 Replace puts anything from the World Studio library (your uploads
+too) in its place, facing the same way. Edits are kept (`lvs-edits-v1`);
+⟲ Reset forgets one.
 The city's buildings themselves are merged into blocks for speed and can't be
 moved one by one.
 
@@ -1026,10 +1030,17 @@ are gone: real residents sit in their seats.
 Residents waiting at the auto stand for a trip take the bus instead when one
 going their way pulls in: they walk to the door, sit down, and get off at
 their stop (and ride back the same way). **You** can ride too: stand by the
-door of a bus at a stop and press 🚗 ENTER CAR (F). You pay, sit down and are
+door of a bus at a stop and press 🎫 BOARD BUS (H). You pay, sit down and are
 seen through the windows; press 🔔 GET OFF and you get off at the next stop.
 
-**Taking a vehicle.** Press 🚗 ENTER CAR (F) by a car, auto-rickshaw, bus or
+**Two buttons.** 🚗 ENTER VEHICLE (F) always puts you at the wheel, of
+anything, as its driver or rider. 🎫 BOARD (H) shows up above it when there's
+something to ride as a passenger: a bus at its stop (🎫 BOARD BUS), an auto
+with its driver (🎫 BOARD AUTO: tell the driver where to), or the end of the
+ferry's pier while her door is down (🎫 BOARD FERRY). On board, the vehicle
+button becomes 🔔 / 🚪 GET OFF.
+
+**Taking a vehicle.** Press 🚗 ENTER VEHICLE (F) by a car, auto-rickshaw, bus or
 police jeep someone is driving and you pull them out and take the wheel (the
 ferry works differently: see ⚓ below). What they do depends on who they are (their
 AI brain's bravery, or their nature; men and police are bolder, the elderly
@@ -1061,16 +1072,25 @@ pier, then sails (about 45 s), speeding up and slowing down, heaving and
 rolling a little in the swell, with a white wake behind her. Both piers are
 on the world map, in the auto stops list and known to the residents.
 
-- **On foot:** walk out along the pier and over the ramp while she's in:
-  ₹40. On deck you walk about both open decks and through the saloon
+- **🚪 The end doors:** each end of her car deck has a gate. Tied up at a
+  pier, the gate on that side swings out and down onto the pier as the
+  ramp; a few seconds before she sails it swings back up and shuts. People
+  and cars only cross while it's down, and nobody walks through a shut one.
+- **On foot:** walk out along the pier and over the ramp while she's in, or
+  press 🎫 BOARD FERRY at the end of the pier: ₹40. On deck you walk about both open decks and through the saloon
   between them. At the other pier walk off over the ramp. Jump while
   pressed against the rail and you go over the side, into the sea.
 - **By car:** drive to the end of the pier while she's in: ₹120 and the car
   drives aboard onto the car deck. Stay in it, or 🚪 get out and walk the
   deck (🚗 to get back in). At the far side your car is put on the pier,
   facing the shore: drive off.
-- **⚓ Take the helm:** on deck, press ⚓ TAKE HELM (the vehicle button) and
-  you steer her: push the stick toward either pier to sail that way, let go
+- **🪜 Upstairs:** a ladder on the saloon's city end and the stairs at its
+  island end lead up to the saloon roof and the wheelhouse. Walk into either
+  and you climb it on your own (arms reaching up in turn); walk back into its
+  head to climb down.
+- **⚓ The skipper** stands at the ship's wheel in the wheelhouse.
+- **⚓ Take the helm:** climb up to the wheel and press ⚓ TAKE HELM (the
+  vehicle button). You shove the skipper aside and steer her: push the stick toward either pier to sail that way, let go
   to slow down. She only goes along her crossing line, between the two
   piers. Taking her makes you wanted (★). ⚓ LEAVE HELM at a pier docks her
   there; leave it out in the bay and she sails on to the next pier herself.
@@ -1089,12 +1109,18 @@ on the world map, in the auto stops list and known to the residents.
   and rings); you go under and float back up: buoyancy is a spring to the
   floating height with damping, bobbing on the swell.
 - **Swimming:** stand still and you tread water (upright, head above it,
-  arms sculling); move and you swim a front crawl lying in the water;
-  sprint to swim faster. Ripple rings spread round you. You can't swim
+  arms sculling); move and you swim a front crawl lying flat with your back
+  and head breaking the surface; sprint to swim faster. Ripple rings spread round you. You can't swim
   through the ferry's hull (she pushes you aside). Climb out where the
   shore is low, or up a pier's ladder.
-- **🫁 Breath** (a bar at the top): it runs down as you swim, faster when
-  you sprint, slowly while you tread water, and refills on land.
+- **🤿 Diving:** in the water the EMOTE button becomes 🤿 DIVE (E on a
+  keyboard). You go under, down to about 4.5 m (never through the seabed;
+  too shallow and you can't), and swim a breaststroke under water. The
+  camera follows you down: the water goes blue-green and close, and the
+  surface is a bright ceiling over you. ⬆ UP (or JUMP) brings you back up.
+- **🫁 Breath** (a bar at the top): under water it only runs down (faster
+  if you sprint); swimming at the surface tires you slowly; treading water
+  with your head up you get it back; it refills on land.
 - **Drowning:** out of breath you start to go under, thrashing; **tap
   Jump** to kick up (each kick gives some breath back; at 30% you've
   recovered). Under too long and you black out: a fishing boat pulls you
@@ -1259,7 +1285,10 @@ Sleeping and bathing people can't be talked to.
 an Indian English voice when the device has one, with a different pitch
 for men, women, children and elders. **🔊 Voices** in the 👥 Cast panel
 (residents section) switches between conversations with you only (the default),
-everyone near you, and off.
+everyone near you, and off. A voice is as loud as the speaker is near to
+where you're listening (the camera: you, or whoever you're watching): full
+within 7 m, fading out by 30 m, half as loud through a wall. Anyone further
+off isn't heard at all, and no AI voice is fetched for them.
 
 ## Facial expressions (`js/06g-face.js`)
 
@@ -1893,8 +1922,12 @@ People react to what they see you do, without being spoken to:
   first goal ("hurrying home to get dressed" on her card) until she's done;
   clothes only go on at home. This works in a swapped body too (a resident
   living in Anya's body puts Anya's outfit back on). Left undressed at home,
-  she simply gets dressed. A child is never described to the AI as naked;
-  their reactions are scripted only.
+  she simply gets dressed. Until she's dressed nothing sends her out again
+  (no errand, shift or plan of her AI brain: any of them becomes "stay
+  home"). If nothing fits the body she's in, a borrowed body goes back to
+  its owner and she's in her own, dressed; otherwise she stays in ("staying
+  in: nothing that fits to wear") and tries again every so often. A child is
+  never described to the AI as naked; their reactions are scripted only.
 - **People who know you say hello** as you pass: your family and
   neighbours when you play a resident ("Papa!", "Arre Sunil bhai! Kaise
   ho?"), and anyone you've talked to before ("Arre, you again!").

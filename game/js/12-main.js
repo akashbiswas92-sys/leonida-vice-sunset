@@ -719,9 +719,11 @@ LVS.Main = (function () {
       var rr = p.root.rotation;
       if (Math.abs(rr.z) > 2.5 || Math.abs(rr.x) > 2.5) rr.set(0, p.yaw, 0);
     }
+    // 🪜 climbing the ferry's ladder or stairs (js/03n-ferry.js)
+    if (p.climbing && p.ferry && p.rig && !p.humanRig && LVS.Ferry && LVS.Ferry.climbClip) { LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, LVS.Ferry.climbClip()); return; }
     if (p.humanRig) {
       var hr = p.humanRig;
-      var tgt = mode === "sprint" ? "run" : (mode === "walk" ? "walk" : "idle");
+      var tgt = p.climbing ? "walk" : mode === "sprint" ? "run" : (mode === "walk" ? "walk" : "idle");
       if (!hr.actions[tgt]) tgt = "idle";
       if (hr.current !== tgt) {
         var prevA = hr.current && hr.actions[hr.current];
@@ -795,7 +797,11 @@ LVS.Main = (function () {
       for (var si = 1; si <= n; si++) { var f = si / n, sx = tx - Math.sin(ang) * hd * f, sz = tz - Math.cos(ang) * hd * f; if (PH.resolveCircle(sx, sz, 0.18, 0, st.player.lv).hit) { k = Math.max(0.12, (si - 1) / n); break; } }
       hd *= k;
     }
+    // 🤿 diving (js/03o-swim.js): the camera follows you down under the surface
+    var dv = !st.focus && p.swim && (p.swim.diveY || 0) < -0.4;
+    if (dv) { ty = p.y + 0.5; vu = Math.min(vu, 0.8); hd = Math.min(hd, 3.6 * zoom); }
     st.camera.position.set(tx - Math.sin(ang) * hd, ty + vu, tz - Math.cos(ang) * hd);
+    if (dv) st.camera.position.y = Math.min(st.camera.position.y, -0.35);
     if (st.camIndoor > 0.6) st.camera.position.y = Math.max(st.camera.position.y, ty + 1);
     // a face close-up after tapping a person (js/06g-face.js)
     var now = performance.now(), cdt = Math.min(0.1, (now - (st._camT || now)) / 1000); st._camT = now;

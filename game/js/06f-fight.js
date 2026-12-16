@@ -527,7 +527,7 @@ LVS.Fight = (function () {
     st.fightSlow = !!(me.move && !(me.hitT > 0) && !me.down);     // punching or kicking: you can still walk, slower
     if (p.root) {
       if (me.lie > 0) { p.root.rotation.order = "YXZ"; p.root.rotation.x = -Math.PI / 2 * me.lie; p.root.position.y += 0.12 * me.lie; }
-      else if (p.root.rotation.x) p.root.rotation.x = 0;
+      else if (p.root.rotation.x && !p.swim && !p._lying) p.root.rotation.x = 0;          // (a swimmer lies in the water: js/03o-swim.js)
     }
     // aim the arms for guard, punches and block (after the animator posed the rest)
     var pa = !me.down && !(me.hitT > 0) && p.rig && !p.humanRig && !p.inVehicle ? playerAnim("idle", true) : null;

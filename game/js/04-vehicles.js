@@ -649,16 +649,50 @@ LVS.Vehicles = (function () {
     st.heli = { mesh: hg, rotor: rotor };
   }
 
+  /* 🎫 BOARD: ride as a passenger (🚗 ENTER VEHICLE takes the wheel). Near a bus at its stop, an
+     auto with its driver, or the end of the ferry's pier while her door is down. */
+  function boardTarget(st) {
+    var p = st.player; if (p.inVehicle || p.swim || p.ferry || st.instructor) return null;
+    var bus = LVS.Traffic && LVS.Traffic.busNear ? LVS.Traffic.busNear() : null;
+    if (bus) return { kind: "bus", label: "🎫 BOARD BUS · ₹" + (LVS.Traffic.BUS_FARE || 15) };
+    var fs = LVS.Ferry && LVS.Ferry.boardSpot ? LVS.Ferry.boardSpot(p.x, p.z) : null;
+    if (fs) return { kind: "ferry", spot: fs, label: "🎫 BOARD FERRY · ₹" + LVS.Ferry.FARE };
+    var au = null;
+    if (LVS.Autos && LVS.Autos.list) LVS.Autos.list().forEach(function (a) {
+      if (au || !a.driver || a.job || a.car.isPlayer || (a.state !== "idle" && a.state !== "cruise")) return;
+      var m = a.car.mesh.position; if (Math.hypot(m.x - p.x, m.z - p.z) < 6) au = a;
+    });
+    if (au) return { kind: "auto", auto: au, label: "🎫 BOARD AUTO" };
+    return null;
+  }
+  function boardVehicle(st) {
+    var t = boardTarget(st);
+    if (!t) { if (window.showToast) window.showToast("🎫 Nothing to board here: stand by a bus at its stop, an auto with its driver, or the end of the ferry pier when she's in", 3200); return false; }
+    if (t.kind === "bus") return LVS.Traffic.tryBus(st);
+    if (t.kind === "ferry") return LVS.Ferry.board(st, st.player, t.spot.x, t.spot.z);
+    if (t.kind === "auto") { LVS.Autos.toggleUI(true); if (window.showToast) window.showToast("🛺 " + (t.auto.driver.first || "The driver") + " nods: where to? Pick it in the list", 3000); return true; }
+    return false;
+  }
+  var boardT = 0, boardHint = null;
+  function boardUI(st, dt) {
+    boardT -= dt; if (boardT > 0) return; boardT = 0.25;
+    var b = LVS.State.$("btn-board"); if (!b) return;
+    var t = st.appMode === "game" ? boardTarget(st) : null;
+    b.style.display = t ? "block" : "none";
+    if (t && b.textContent !== t.label) b.textContent = t.label;
+    var touch = LVS.State.$("touch-controls"), hidden = !touch || touch.style.display === "none";
+    if (t && hidden && boardHint !== t.kind && window.showToast) window.showToast("Press H to board" + (t.kind === "bus" ? " the bus" : t.kind === "ferry" ? " the ferry" : " the auto") + " · F to take the wheel", 2600);
+    boardHint = t ? t.kind : null;
+  }
   function toggleEnterExit(st) {
     if (st.player.inVehicle && LVS.Traffic && LVS.Traffic.leaving(st)) return;    // a bus passenger: off at a stop (js/04d-traffic.js)
-    if (!st.player.inVehicle && LVS.Traffic && LVS.Traffic.tryBus(st)) return;      // on a bus at a stop: a ticket, not a hijack
     if (!st.player.inVehicle && st.player.ferry && LVS.Ferry && LVS.Ferry.helm(st)) return;   // on the ferry's deck: ⚓ the wheel (js/03n-ferry.js)
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
       if (v.onFerry && LVS.Ferry) {            // aboard the ferry: out onto her deck (js/03n-ferry.js)
         LVS.Ferry.stepOut(st, v);
-        var bcf = LVS.State.$("btn-car"); if (bcf) bcf.textContent = "🚗 ENTER CAR";
+        var bcf = LVS.State.$("btn-car"); if (bcf) bcf.textContent = "🚗 ENTER VEHICLE";
         var spf = LVS.State.$("speed-pill"); if (spf) spf.style.display = "none";
         return;
       }
@@ -673,7 +707,7 @@ LVS.Vehicles = (function () {
       });
       st.player.x = ex.x; st.player.z = ex.z; st.player.y = LVS.Physics.groundY(ex.x, ex.z);
       if (st.player.root) st.player.root.visible = true;
-      var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
+      var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
       var sp = LVS.State.$("speed-pill"); if (sp) sp.style.display = "none";
       return;
     }
@@ -692,7 +726,7 @@ LVS.Vehicles = (function () {
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into the " + best.desc + " and took it", best.mesh.position.x, best.mesh.position.z, { r: 18 });
     st.player.inVehicle = best;
     if (st.player.root) st.player.root.visible = false;
-    var bc2 = LVS.State.$("btn-car"); if (bc2) bc2.textContent = "🚪 EXIT CAR";
+    var bc2 = LVS.State.$("btn-car"); if (bc2) bc2.textContent = "🚪 EXIT VEHICLE";
     var sp2 = LVS.State.$("speed-pill"); if (sp2) sp2.style.display = "block";
     LVS.Audio.click();
   }
@@ -762,6 +796,7 @@ LVS.Vehicles = (function () {
   }
 
   function update(dt, st) {
+    boardUI(st, dt);
     var px = st.player.inVehicle ? st.player.inVehicle.mesh.position.x : st.player.x;
     var pz = st.player.inVehicle ? st.player.inVehicle.mesh.position.z : st.player.z;
     var playerSpeeding = false;
@@ -871,5 +906,5 @@ LVS.Vehicles = (function () {
     if (ex < ez) { ax = lx < 0 ? -1 : 1; pen = ex; } else { az = lz < 0 ? -1 : 1; pen = ez; }
     return { nx: ax * cy + az * sy, nz: -ax * sy + az * cy, pen: pen };
   }
-  return { boxHit: boxHit, footprint: footprint, build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
+  return { boardVehicle: boardVehicle, boardTarget: boardTarget, boxHit: boxHit, footprint: footprint, build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
 })();

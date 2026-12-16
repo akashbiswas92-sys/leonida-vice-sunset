@@ -322,18 +322,30 @@ LVS.React = (function () {
       if (home) {
         if (busyMe) return;                                      // home: get dressed
         if (t - E.t < 3 && !E.said) return;
-        if (E.gaveUp) return;
-        if (pp.redress && pp.redress(R)) {
+        if (E.gaveUp) { if (t > (E.retryAt || 0)) { E.gaveUp = false; E.fails = 0; } return; }      // now and then: try again
+        var ok = !!(pp.redress && pp.redress(R));
+        if (ok && exposedOf(R)) ok = false;                     // "dressed", but still bare: that didn't work
+        if (ok) {
           if (B && B.note) B.note("dress", R.name + " got dressed at home", R.x, R.z, { r: 10, by: R });
           R.bareSince = null; R.goHome = false; dropGoal(R);
           if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
         } else if ((E.fails = (E.fails || 0) + 1) >= 3) {
-          /* nothing to put on fits this body: don't stand there trying forever. They wrap
-             up as best they can (a borrowed body goes back to its own), and get on with life */
-          E.gaveUp = true; R.goHome = false; dropGoal(R);
+          /* nothing to put on fits this body. A borrowed body goes back to its owner and they're
+             in their own (dressed) body again; otherwise they wrap up as best they can and stay
+             in, trying again now and then. Never back out into the street bare. */
+          if (R.bodyOf && LVS.Cast && LVS.Cast.unswap) {
+            try { LVS.Cast.unswap(R, true); } catch (e) {}
+            if (!exposedOf(R)) {
+              if (B && B.note) B.note("dress", R.name + " got dressed at home", R.x, R.z, { r: 10, by: R });
+              R.bareSince = null; R.goHome = false; dropGoal(R);
+              if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
+              return;
+            }
+          }
+          E.gaveUp = true; E.retryAt = t + 90; R.goHome = false; dropGoal(R);
           if (R.undressed && pp.dress) pp.dress(R);
           if (window.console) console.warn("Couldn't dress " + R.name + " (no outfit fits this body)");
-          if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
+          if (!asleep(R)) try { pp.begin(R, "tv", false); } catch (e) {}
         }
         return;
       }

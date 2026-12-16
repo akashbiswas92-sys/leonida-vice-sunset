@@ -303,14 +303,19 @@ LVS.Traffic = (function () {
   }
 
   /* ---------------- you on a bus ---------------- */
-  function tryBus(st0) {
-    var p = st.player; if (p.inVehicle || p.swim || p.ferry) return false;
+  // a bus with its driver, at a stop, its door within 8 m of you
+  function busNear() {
+    var p = st.player; if (p.inVehicle || p.swim || p.ferry) return null;
     var best = null, bd = 64;
     V.forEach(function (v) {
       if (v.kind !== "bus" || !v.driver || v.state !== "stop") return;
       var dw = doorWorld(v), d = (dw.x - p.x) * (dw.x - p.x) + (dw.z - p.z) * (dw.z - p.z);
       if (d < bd) { bd = d; best = v; }
     });
+    return best;
+  }
+  function tryBus(st0) {
+    var p = st.player, best = busNear();
     if (!best) return false;
     if (st.cash < BUS_FARE) { toast("🚌 A ticket is ₹" + BUS_FARE + " — you haven't enough money"); return true; }
     var k = freeSeat(best); if (k < 0) { toast("🚌 The bus is full — wait for the next one"); return true; }
@@ -336,7 +341,7 @@ LVS.Traffic = (function () {
     var spot = LVS.Islands && !LVS.Islands.stand(dw.x, dw.z) ? world(v, { x: 1.9, z: 3.4 }) : dw;
     p.x = spot.x; p.z = spot.z; p.y = LVS.Physics.groundY(p.x, p.z); p.vy = 0; p.onGround = true;
     if (p.root) { p.root.visible = !st.instructor; p.root.rotation.set(0, p.yaw, 0); }
-    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
+    var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
     toast("🚌 Off at " + stopName(v.line.stops[v.stop]));
   }
   function placePlayer(v, s, pose) {
@@ -479,6 +484,6 @@ LVS.Traffic = (function () {
   }
 
   return { init: init, update: update, slots: slots, own: own, mine: mine, vehOf: vehOf, driverSpot: driverSpot, boardDriver: boardDriver,
-    endShift: endShift, jobText: jobText, tryBus: tryBus, leaving: leaving, jack: jack, lines: function () { return LINES; },
+    endShift: endShift, jobText: jobText, tryBus: tryBus, busNear: busNear, leaving: leaving, jack: jack, lines: function () { return LINES; },
     list: function () { return V; }, BUS_FARE: BUS_FARE, _next: next, _atStop: atStop };
 })();

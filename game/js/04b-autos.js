@@ -210,7 +210,7 @@ LVS.Autos = (function () {
       var p = st.player;
       p.inVehicle = null; p.riding = null; p.x = x; p.z = z; p.y = LVS.Physics.groundY(x, z); p.vy = 0; p.onGround = true;
       if (p.root) { p.root.visible = true; p.root.rotation.x = 0; }
-      var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER CAR";
+      var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE";
     } else {
       who.ride = null; who.x = x; who.z = z; who.state = "stay"; who.pose = null; who.seatH = 0;
     }

@@ -1010,6 +1010,8 @@ LVS.Population = (function () {
   function begin(R, act, teleport) {
     if (R.ride && R.ride.driver) { if (act !== "work") { if (R.ride.traffic && LVS.Traffic) LVS.Traffic.endShift(R); else if (LVS.Autos) LVS.Autos.endShift(R); } return; }   // finishing the shift first
     if (R.ride) return;                                                                   // in the back of an auto: it carries on
+    // undressed (js/06l-react.js): home and nowhere else (no errand, shift or plan sends them out) until dressed
+    if (R.bareSince && !R.played && !HOME_ACTS[act] && act !== "bath") { act = "tv"; if (!R.bareSince.gaveUp) R.goHome = true; }
     if (R.trip && tripIntercept(R, act)) return;
     if ((act === "temple" || act === "outing") && (teleport || !LVS.Autos || R.role === "kid")) act = "idle";
     release(R);
@@ -1116,6 +1118,7 @@ LVS.Population = (function () {
         there: R.trip.key === "temple" ? (walking ? "walking into the temple" : "praying before Lord Jagannath at Shri Jagannath Mandir") : "out at " + nm + " on the islands",
         back: "heading back to the auto stop at " + nm, backWait: "waiting for an auto home from " + nm, backRide: (R.trip.bus ? "riding the bus home from " : "riding home in an auto-rickshaw from ") + nm }[R.trip.stage] || "out at " + nm;
     }
+    if (R.bareSince && R.bareSince.gaveUp) return "staying in: nothing that fits to wear";
     if (R.bareSince && R.goHome) return LVS.City.buildingAt(R.x, R.z) === R.family.home.building ? "getting dressed" : "hurrying home to get dressed";
     if (a === "work") return walking ? "going to work" : jobText(R);
     var d = DOING[a] || "at home";
