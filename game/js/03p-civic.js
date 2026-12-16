@@ -983,6 +983,19 @@ LVS.Civic = (function () {
     };
     free.push(S); return S;
   }
+  /* other modules' usable things (🪑 the city's chairs, sofas, benches, beds, 🚽 toilets, 🚿 showers,
+     🍎 the fruit stalls…): each provider gives the nearest one to you as { d, label, act } */
+  var providers = [];
+  function provide(f) { providers.push(f); }
+  // sit, lie or stand at something for a while (or until you move / press GET UP when dur is Infinity)
+  function useAt(o) {
+    if (seat) return null;
+    var s2 = sitPlayer(o.x, o.z, o.y, o.yaw, o.h || 0, o.pose || null);
+    if (!o.pose) s2.pose = null;
+    s2.dur = o.dur || Infinity; s2.stand = !o.h; s2.done = o.done || null;
+    if (o.msg) toast(o.msg, 1800);
+    return s2;
+  }
   function unspot(S) { var i = free.indexOf(S); if (i >= 0) free.splice(i, 1); if (seat && (seat.meal && seat.meal.M === S.F || seat.glass && seat.glass.G === S.F)) seat = null; }
   function buySweets() { if (!pay(60)) return; feed({ food: 20 }); toast("🍬 A box of laddoos and kaju barfi — ₹60", 2200); }
   function toast(t, ms) { if (window.showToast) window.showToast(t, ms || 2400); }
@@ -1035,7 +1048,7 @@ LVS.Civic = (function () {
   }
   var cur = null, staffAcc = 0;
   function update(dt) {
-    if (!st || (!all.length && !free.length && !seat)) { if (useBtn && useBtn.style.display !== "none") useBtn.style.display = "none"; return; }
+    if (!st || (!all.length && !free.length && !seat && !providers.length)) { if (useBtn && useBtn.style.display !== "none") useBtn.style.display = "none"; return; }
     var p = st.player, px = p.inVehicle ? p.inVehicle.mesh.position.x : p.x, pz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z, cam = st.camera.position;
     // which building you're in, and what shows: upstairs lifts away above your storey
     var inB = null;
@@ -1098,6 +1111,10 @@ LVS.Civic = (function () {
           var d2 = Math.hypot(h.x - p.x, h.z - p.z); if (d2 > h.r || d2 >= best) return;
           var lab = h.label(); if (!lab) return; best = d2; hot = { act: h.act, label: lab };
         });
+        providers.forEach(function (f) {
+          var h; try { h = f(p, best); } catch (e) { h = null; }
+          if (h && h.d < best && h.label) { best = h.d; hot = { act: h.act, label: h.label }; }
+        });
       }
       var b = ensureBtn();
       var txt = seat ? "🚶 GET UP" : hot ? hot.label : null;
@@ -1127,7 +1144,7 @@ LVS.Civic = (function () {
   function names() { return all.map(function (B) { return B.name + " " + B.K.role; }).join(" "); }
   return {
     init: init, update: update, make: make, unmake: unmake, spot: spot, unspot: unspot, KINDS: KINDS, DEFAULTS: DEFAULTS, has: has, names: names, use: use,
-    indoor: function () { return cur; }, seated: function () { return !!seat; }, list: function () { return all; },
+    indoor: function () { return cur; }, seated: function () { return !!seat; }, provide: provide, useAt: useAt, feed: function (d) { feed(d); }, pay: function (n) { return pay(n); }, list: function () { return all; },
     claims: function (i) { return DEFAULTS.some(function (d) { return d.plot === i; }); },
     PROPS: Object.keys(PROPS).filter(function (k) { return k !== "firetruck"; }), propModel: function (name) { return propLoad(name).then(function (p) { return p ? p.clone(true) : null; }); },
     _bank: bankPanel, _acct: acct, _eatAt: function (B, i) { var h = B.hot[i]; if (h) h.act(); }

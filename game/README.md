@@ -138,6 +138,28 @@ In 🛠 Edit, touch a thing and drag: it moves with your finger (or the mouse) a
 you grabbed staying under it; over the sky or far off it slides along the ground at the pace
 your finger moves.
 
+One ✋ button (U) does whatever is in front of you: 🪑 SIT on any chair, sofa, bench, cot or
+swing (move or press 🚶 GET UP to stand; you face away from the backrest), 🛏 REST on a bed,
+🚽 USE TOILET, 🚿 SHOWER (you just freshen up, dressed), 🚰 WASH at a sink or bucket, 🥤 take a
+drink from a fridge, 🍎 PICK FRUIT at a market crate or the seafront fruit stalls (₹20; the pile
+gets smaller and fills up again), as well as eating, drinking, the ATM and the big buildings.
+
+🧗 Climbing (`js/11e-climb.js`), on the same button: **CLIMB OVER** a low wall, fence, divider or
+crate up to 2.6 m (up, over, and down the far side); **CLIMB TREE** (push the stick forward to go
+up, back to come down, ⬇ CLIMB DOWN to slide down); **CLIMB THE PIPE** up a building's wall where
+there's a storey inside above you, and level with it **🪟 IN THROUGH THE WINDOW** puts you on that
+floor (⬇ LET GO drops you).
+
+🗺 The map shows a symbol for every useful place (hospital, pharmacy, police, fire station, fuel
+pump, restaurants and dhabas, cafés and sweets, bank, ATM, shops, school, cinema, gym, library,
+wedding hall, offices, temple, park, bus stops, ferries), including what you build in the World
+Studio by its role. The legend on the side counts them; tap a row to hide or show that kind, ➜
+to jump to the nearest. "🏠 Show home of…" at the top lists every resident: pick one and their
+home is marked with a 🏠 pin, with Navigate and Take an auto there.
+
+Far off, trees stay the real tree (a simplified copy, made in the browser) out into the haze
+instead of turning into green blobs.
+
 Keys and buttons combine:
 
 - **Walk and punch, kick or block:** a fight move slows you to about
@@ -208,7 +230,8 @@ js/08b-studionav.js   shared studio camera: orbit, top/bottom, pan, zoom
 js/09-rigstudio.js    360° rigging studio (pins, weight painting, rest pose)
 js/10-mocapstudio.js  video motion-capture studio (MediaPipe pose)
 js/11-controls.js     keyboard, touch joystick, HUD buttons, minimap
-js/11c-worldmap.js    the world map (tap the minimap): zoom, pan, navigate, track
+js/11c-worldmap.js    the world map (tap the minimap): zoom, pan, navigate, track, symbols, legend, homes
+js/11e-climb.js       climbing: over walls, up trees, up drainpipes and in through windows
 js/12-main.js         engine boot, render loop, camera, player update,
                       hero wardrobe, loading progress pill
 sw.js                 service worker: caches assets on the device

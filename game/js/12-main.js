@@ -688,6 +688,7 @@ LVS.Main = (function () {
     var spd = mag > 0.08 ? (sprint ? 8.8 : 4.4) * mag : 0;
     // in the sea: the water moves and poses you (js/03o-swim.js); on the ferry's deck: it carries you (js/03n-ferry.js)
     if (p.swim && LVS.Swim && LVS.Swim.player(st, p, dt, ix, iz, mag, sprint)) return;
+    if (LVS.Climb && LVS.Climb.player(st, p, dt, ix, iz, mag)) return;            // 🧗 on a wall, a tree, over a fence (js/11e-climb.js)
     var aboard = !!(p.ferry && LVS.Ferry && LVS.Ferry.walk(st, p, dt, ix, iz, mag, spd));
 
     if (mag > 0.08 && !aboard) {

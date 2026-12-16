@@ -473,8 +473,10 @@ LVS.World = (function () {
     var fruitGeo = new THREE.SphereGeometry(0.09, 7, 5);
     var crateGeo = new THREE.BoxGeometry(1.6, 0.8, 0.9);
     var poleGeoS = new THREE.CylinderGeometry(0.04, 0.04, 2.3, 5);
+    var stalls = [];
     for (var mz = -150; mz <= 150; mz += 60) {
       var stall = new THREE.Group();
+      stalls.push({ x: -13.4, z: mz, fruits: [] });
       var table = new THREE.Mesh(crateGeo, crateMat);
       table.scale.set(1.3, 1, 1.6); table.position.y = 0.55;
       table.castShadow = true; stall.add(table);
@@ -491,12 +493,33 @@ LVS.World = (function () {
       for (var fr = 0; fr < 14; fr++) {
         var fruit = new THREE.Mesh(fruitGeo, fruitMats[fr % fruitMats.length]);
         fruit.position.set(-0.7 + (fr % 5) * 0.32, 1.02 + Math.floor(fr / 10) * 0.14, -0.45 + Math.floor(fr / 5) * 0.4);
-        stall.add(fruit);
+        stall.add(fruit); stalls[stalls.length - 1].fruits.push(fruit);
       }
       stall.position.set(-13.4, 0.17, mz);
       scene.add(stall);
       PH.addBox(-13.4, mz, 2.4, 2.1);
     }
+    // 🍎 ✋ PICK FRUIT at a stall (the USE button, js/03p-civic.js): one goes from the pile, back in a minute
+    (function reg() {
+      if (!LVS.Civic || !LVS.Civic.provide) { setTimeout(reg, 500); return; }
+      LVS.Civic.provide(function (p, best) {
+        if (p.inVehicle || p.swim || (p.lv || 0) !== 0) return null;
+        var hit = null, bd = Math.min(best, 1.0);
+        stalls.forEach(function (S) {
+          var d = Math.hypot(Math.max(0, Math.abs(p.x - S.x) - 1.2), Math.max(0, Math.abs(p.z - S.z) - 1.05));
+          if (d < bd) { bd = d; hit = S; }
+        });
+        if (!hit) return null;
+        var left = hit.fruits.filter(function (f) { return f.visible; });
+        if (!left.length) return { d: bd, label: "🍎 SOLD OUT — back soon", act: function () {} };
+        return { d: bd, label: "🍎 PICK FRUIT · ₹20", act: function () {
+          var C = LVS.Civic; if (!C.pay(20)) return;
+          var f = left[left.length - 1]; f.visible = false; setTimeout(function () { f.visible = true; }, 60000);
+          C.useAt({ x: p.x, z: p.z, y: p.y, yaw: Math.atan2(hit.x - p.x, hit.z - p.z), h: 0, pose: "counter", dur: 2.5,
+            done: function () { C.feed({ food: 15, water: 5 }); if (window.showToast) window.showToast("🍎 A juicy fresh fruit — ₹20", 2000); } });
+        } };
+      });
+    })();
 
     /* ----- east side: promenade, sea wall, tetrapods, beach, sea ----- */
     var wallMat = refs.wallMat = new THREE.MeshStandardMaterial({ color: 0xa8a098, roughness: 0.9 });

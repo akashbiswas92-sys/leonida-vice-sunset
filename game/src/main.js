@@ -60,6 +60,7 @@ import "../js/10b-keystudio.js";
 import "../js/11-controls.js";
 import "../js/11c-worldmap.js";
 import "../js/11d-worldstudio.js";
+import "../js/11e-climb.js";
 import "../js/11b-editor.js";
 import "../js/12-main.js";
 

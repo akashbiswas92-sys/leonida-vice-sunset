@@ -210,8 +210,10 @@ LVS.WorldAssets = (function () {
           mt.side = THREE.DoubleSide;
         }
       });
+      var lods = [];
       refs.cityTrees.forEach(function (tg, i) {
         var lod = new THREE.LOD();
+        lods.push(lod);
         lod.position.copy(tg.position);
         lod.position.y -= 0.06; // bury the scan's ground patch in the paving
         lod.userData.editId = tg.userData.editId;
@@ -221,9 +223,49 @@ LVS.WorldAssets = (function () {
         t.scale.setScalar(1.85 + (i % 3) * 0.15);
         t.rotation.y = i * 2.39;
         lod.addLevel(t, 0);
-        lod.addLevel(tg, 80); // far away the cheap blob tree is plenty
+        tg.visible = false;          // the old blob tree is kept only as the edit handle
+        lod.userData.blob = tg;
         scene.add(lod);
       });
+      // far off: the same tree, simplified (shared by all), so it never turns into a green blob
+      farTree(root).then(function (lo) {
+        if (!lo) return;
+        lods.forEach(function (lod, i) {
+          var near = lod.levels[0].object, f = lo.clone();
+          f.scale.copy(near.scale); f.rotation.copy(near.rotation);
+          lod.addLevel(f, 70);
+        });
+      }).catch(function () {});
+    });
+  }
+  /* A copy of a model with every mesh simplified to about a fifth of its triangles
+     (meshoptimizer, src/three-global.js); geometry shared by every clone. */
+  function farTree(root) {
+    if (!window.LVSSimplifier || !THREE.BufferGeometryUtils) return Promise.resolve(null);
+    return window.LVSSimplifier().then(function (S) {
+      var lo = root.clone();
+      lo.traverse(function (o) {
+        if (!o.isMesh) return;
+        var src = o.geometry, n = src.attributes.position.count, g = new THREE.BufferGeometry();
+        [["position", 3], ["normal", 3], ["uv", 2]].forEach(function (an) {
+          var a = src.attributes[an[0]]; if (!a) return;
+          var out = new Float32Array(n * an[1]);
+          for (var i = 0; i < n; i++) {
+            out[i * an[1]] = a.getX(i); out[i * an[1] + 1] = a.getY(i);
+            if (an[1] === 3) out[i * an[1] + 2] = a.getZ(i);
+          }
+          g.setAttribute(an[0], new THREE.BufferAttribute(out, an[1]));
+        });
+        if (src.index) g.setIndex(Array.from(src.index.array));
+        var m = THREE.BufferGeometryUtils.mergeVertices(g);
+        if (!m.index) return;
+        var idx = new Uint32Array(m.index.array);
+        var tri = S.simplify(idx, m.attributes.position.array, 3, Math.max(3, Math.floor(idx.length * 0.2 / 3) * 3), 0.03, [])[0];
+        if (tri.length >= 3) m.setIndex(new THREE.BufferAttribute(tri, 1));
+        m.computeBoundingSphere();
+        o.geometry = m; o.castShadow = false;
+      });
+      return lo;
     });
   }
 

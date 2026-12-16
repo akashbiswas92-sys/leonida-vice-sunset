@@ -224,7 +224,6 @@ LVS.City = (function () {
     pt.place.push({ x: x, z: z, m: m, yaw: yaw, col: o.col, bld: o.bld === undefined ? -1 : o.bld, lv: o.lv || 0 });
     if (type === "tree") {            // its simpler stand-ins, further off (they share its matrix)
       propType("treeMid").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
-      propType("treeLo").place.push({ x: x, z: z, m: m, yaw: yaw, col: false, bld: -1 });
     }
   }
   /* Colliders for props, once their size is known (models load async; the
@@ -297,8 +296,8 @@ LVS.City = (function () {
     if (pt.type === "tree") midTree(parts);
   }
   /* 🌳 the real tree, simplified (about a fifth of its 25 k triangles): drawn from where the
-     full one stops to 170 m, so a tree looks like itself all along the street; only beyond
-     that does the few-hundred-triangle stand-in (treeLo) take over. Made in the browser by
+     full one stops right out into the haze, so a tree looks like itself all along the street
+     (no blob stand-ins popping in and out). Made in the browser by
      meshoptimizer's simplifier (src/three-global.js), once the tree has loaded. */
   function midTree(parts) {
     if (!window.LVSSimplifier || !THREE.BufferGeometryUtils) return;
@@ -408,7 +407,7 @@ LVS.City = (function () {
     }
     Object.keys(props).forEach(function (type) {
       var pt = props[type]; if (!pt.ready) return;
-      var qd = LVS.Quality ? Math.max(0.6, LVS.Quality.draw()) : 1, far = (pt.def.far || 42) * qd, f2 = far * far, mn = (pt.def.min || 0) * qd, n = 0; pt.map = pt.map || [];   // (near and far scale together: no gaps)
+      var qd = LVS.Quality ? Math.max(0.6, LVS.Quality.draw()) : 1, far = (pt.def.far || 42) * (pt.def.keepFar ? Math.max(0.85, qd) : qd), f2 = far * far, mn = (pt.def.min || 0) * qd, n = 0; pt.map = pt.map || [];   // (near and far scale together: no gaps)
       for (var i = 0; i < pt.place.length; i++) {
         var pl = pt.place[i];
         if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; if (pl.lv && inside && inside.idx === pl.bld && pl.lv > lvShown) continue; }   // upstairs furniture hides with its storey
@@ -602,8 +601,8 @@ LVS.City = (function () {
       b.box(-0.3, 0.3, 1.15, 1.85, 0, 0.03, "#7a5534", "wood");
       b.box(-0.27, 0.27, 1.18, 1.82, 0.03, 0.035, "#dfe8ee", "glass");
     } },
-    treeMid: { far: 170, min: 55, noShadow: true },        // the real tree, simplified (midTree)
-    treeLo: { far: 300, min: 170, build: function (b) {   // far trees: a few hundred triangles
+    treeMid: { far: 640, min: 55, noShadow: true, keepFar: true },   // the real tree, simplified (midTree), right out to the haze
+    treeLo: { far: 300, min: 170, build: function (b) {   // (old far blob tree: no longer placed, the simplified real tree reaches the haze)
       b.cyl(0, 0, 0, 3.2, 0.22, "#5b4632", "plain", 6, false, 0.16);
       b.cyl(0, 0, 2.6, 4.6, 1.6, "#3f6b2c", "plain", 8, false, 2.6);
       b.cyl(0, 0, 4.6, 6.4, 2.6, "#467833", "plain", 8, true, 1.5);
@@ -727,14 +726,16 @@ LVS.City = (function () {
     (this.wins || []).forEach(function (o) { one(o, "window"); });
   };
   /* Flat roof slab (+ parapet) at height h, into the roof batch. */
-  Bld.prototype.roof = function (h, col) {
+  Bld.prototype.roof = function (h, col, noSides) {
     var W = this.W / 2, D = this.D / 2;
     this.box(-W - 0.1, W + 0.1, this.y0 + h, this.y0 + h + 0.25, -D - 0.1, D + 0.1, col || "#bdb5a8", "concrete", true, { bottom: true });
     var y = this.y0 + h + 0.25, pc = col || "#cfc6b8";
     this.box(-W - 0.1, W + 0.1, y, y + 0.6, D - 0.05, D + 0.1, pc, "facade", true);
     this.box(-W - 0.1, W + 0.1, y, y + 0.6, -D - 0.1, -D + 0.05, pc, "facade", true);
-    this.box(-W - 0.1, -W + 0.05, y, y + 0.6, -D, D, pc, "facade", true);
-    this.box(W - 0.05, W + 0.1, y, y + 0.6, -D, D, pc, "facade", true);
+    if (!noSides) {       // (blocks of flats draw these once their stairs are placed: a way out onto the terrace)
+      this.box(-W - 0.1, -W + 0.05, y, y + 0.6, -D, D, pc, "facade", true);
+      this.box(W - 0.05, W + 0.1, y, y + 0.6, -D, D, pc, "facade", true);
+    }
     return y;
   };
   /* Shop / facility signboard over the front (canvas texture). */
@@ -870,21 +871,39 @@ LVS.City = (function () {
         }
         B.curLv = 0;
       }
+      // 🏙 the roof terrace: a floor of its own (storey up + 1) inside the parapet
+      var roofY = B.y0 + WALL_H * (up + 1) + 0.15, RL = up + 1, PW = B.W / 2, PD = B.D / 2, PC = "#cfc6b8";
+      flo(-PW, PW, -PD, PD, roofY, RL);
+      sol(-PW - 0.1, PW + 0.1, PD - 0.05, PD + 0.1, RL); sol(-PW - 0.1, PW + 0.1, -PD - 0.1, -PD + 0.05, RL);
+      [-1, 1].forEach(function (sg2) {
+        var x0 = sg2 > 0 ? PW - 0.05 : -PW - 0.1, x1 = sg2 > 0 ? PW + 0.1 : -PW + 0.05;
+        var stairSide = open && sg2 === sd;
+        // on the stairs' side, a gap where the top flight lands
+        var gap = (up + 1) % 2 === 1 ? [-6.85, -5] : [5, 6.85];
+        var runs = stairSide ? [[-PD, gap[0]], [gap[1], PD]] : [[-PD, PD]];
+        runs.forEach(function (rn) {
+          if (rn[1] - rn[0] < 0.01) return;
+          var wr = B.rect(x0, x1, rn[0], rn[1]);
+          B.box(x0, x1, roofY, roofY + 0.6, rn[0], rn[1], PC, "facade", true);
+          PH.addRect(wr[0], wr[1], wr[2], wr[3], "building", 0, RL);
+        });
+      });
       if (!open) return;
-      // 🪜 the stairs: lane A carries the flights from storeys 0, 2 (front → back), lane B from 1, 3 (back → front)
+      // 🪜 the stairs: lane A carries the flights from storeys 0, 2 (front → back), lane B from 1, 3 (back → front),
+      // and one more from the top storey up onto the roof terrace
       var axX = B.c === 0, sgn = axX ? B.s : B.c;
-      for (var k = 0; k < up; k++) {
-        var lane = k % 2 ? [7.05, 7.95] : [6.15, 7.05], yA = k ? lvY(k) : g0, yB = lvY(k + 1), fwd = !(k % 2), n = 16;
+      for (var k = 0; k <= up; k++) {
+        var lane = k % 2 ? [7.05, 7.95] : [6.15, 7.05], yA = k ? lvY(k) : g0, yB = k === up ? roofY : lvY(k + 1), fwd = !(k % 2), n = 16;
         for (var i = 0; i < n; i++) {
           var t0 = i / n, t1 = (i + 1) / n, z0 = fwd ? 5 - 10 * t0 : -5 + 10 * t0, z1 = fwd ? 5 - 10 * t1 : -5 + 10 * t1, top = yA + (yB - yA) * t1;
           B.box(X(lane[0]), X(lane[1]), top - 0.22, top, z0, z1, "#b9b2a6", "concrete");
         }
         var rr = B.rect(X(lane[0]), X(lane[1]), -5, 5);
-        PH.addRamp(rr[0], rr[1], rr[2], rr[3], axX ? "x" : "z", fwd ? -sgn : sgn, yA, yB, k, k + 1);
+        PH.addRamp(rr[0], rr[1], rr[2], rr[3], axX ? "x" : "z", fwd ? -sgn : sgn, yA, yB, k, k + 1, n);
       }
-      var topY = lvY(up);
-      for (var L = 0; L <= up; L++) {
-        var yL = L ? lvY(L) : g0, back = L % 2 === 1;
+      var topY = roofY;               // the cage and its canopy reach over the flight to the roof
+      for (var L = 0; L <= up + 1; L++) {
+        var yL = L === up + 1 ? roofY : L ? lvY(L) : g0, back = L % 2 === 1;
         sol(X(7.95), X(8.08), -7.0, 6.95, L);                 // the cage on the outside
         sol(X(7.03), X(7.07), -5, 5, L);                      // between the lanes
         if (L === 0) sol(X(6.15), X(7.05), -5.12, -5.0, 0);   // under the first flight's top
@@ -998,7 +1017,7 @@ LVS.City = (function () {
       top = WALL_H * (upper + 1);
       B.box(-6.1, 6.1, B.y0 + top - 0.12, B.y0 + top + 0.02, -7.1, 7.1, "#d6cfc2", "concrete", true);
     }
-    var ry = B.roof(top - 0.1, "#cfc6b8");
+    var ry = B.roof(top - 0.1, "#cfc6b8", !!upper);
     var tp = B.w(-3.5 + r * 6, -4);   // black water tank on the roof (part of the roof)
     B.roofB.cyl(tp[0], tp[1], ry, ry + 1.1, 0.6, "#1d1f24", "plain", 12, true, 0.62);
     B.roofB.cyl(tp[0], tp[1], ry + 1.1, ry + 1.18, 0.2, "#1d1f24", "plain", 10);
@@ -1508,6 +1527,8 @@ LVS.City = (function () {
       if (b && b.levels) b.levels.forEach(function (g, f) { if (g) g.visible = f <= lvNow; });
       if (b === inside) { lvShown = lvNow; lastRefresh.t = -1; }
     }
+    // up on the roof terrace: its roof is the floor under your feet
+    if (b && b.upper && b.roof && b === inside) b.roof.visible = lvNow > b.upper;
     if (b !== inside) {
       lvShown = lvNow;
       // the chunk's merged roofs give way to each building's own roof,
@@ -1532,8 +1553,78 @@ LVS.City = (function () {
     }
   }
 
+  /* ✋ the same USE button as the restaurants (js/03p-civic.js) for the city's own furniture:
+     🪑 sit on any chair, sofa, bench or swing, 🛏 lie back on a bed, 🚽 use a toilet,
+     🚿 take a shower (dressed: you just freshen up), 🚰 wash at a sink, 🍎 pick fruit at a crate */
+  var USE = {
+    sofa: { l: "🛋 SIT", h: 0.45, pose: "tv", spread: true }, armchair: { l: "🪑 SIT", h: 0.45, pose: "tv" },
+    chair: { l: "🪑 SIT", h: 0.47, pose: "eat" }, mono: { l: "🪑 SIT", h: 0.44, pose: "tv" }, ochair: { l: "🪑 SIT", h: 0.5, pose: "study" },
+    schair: { l: "🪑 SIT", h: 0.44, pose: "study" }, bench: { l: "🪑 SIT", h: 0.45, pose: "tv", spread: true },
+    swing: { l: "🪑 SWING", h: 0.5, pose: "ride" }, cot: { l: "🪑 SIT", h: 0.46, pose: "tv", spread: true },
+    bed: { l: "🛏 REST", h: 0.6, pose: "tv", spread: true, rest: true }, single: { l: "🛏 REST", h: 0.6, pose: "tv", rest: true },
+    hospbed: { l: "🛏 REST", h: 0.7, pose: "tv", rest: true },
+    toilet: { l: "🚽 USE TOILET", h: 0.42, pose: "tv", dur: 6, msg: "🚽 …", done: "🚽 Done — wash your hands!", feed: { bladder: 60, hygiene: -5 } },
+    shower: { l: "🚿 SHOWER", h: 0, inside: true, pose: "shower", dur: 8, msg: "🚿 Splashing water…", done: "🚿 Fresh and clean", feed: { hygiene: 60 } },
+    bsink: { l: "🚰 WASH HANDS", h: 0, pose: "wash", dur: 3, done: "🧼 Clean hands", feed: { hygiene: 15 } },
+    ksink: { l: "🚰 WASH UP", h: 0, pose: "wash", dur: 4, done: "🧽 All washed up", feed: { hygiene: 5 } },
+    bucket: { l: "🪣 WASH", h: 0, pose: "wash", dur: 4, done: "💧 Splashed some water on your face", feed: { hygiene: 15 } },
+    produce: { l: "🍎 PICK FRUIT · ₹20", h: 0, pose: "counter", dur: 2.5, price: 20, done: "🍎 A crunchy fresh fruit — ₹20", feed: { food: 15, water: 5 } },
+    fridge: { l: "🥤 TAKE A DRINK", h: 0, pose: "counter", dur: 2.5, done: "🥤 A cold drink from the fridge", feed: { water: 25 } }
+  };
+    // +1 if the model's backrest is at its local +z, -1 at -z, 0 if it has none to speak of
+  function backSide(pt) {
+    if (!pt || pt._bk !== undefined) return pt ? pt._bk : 0;
+    var maxY = -1e9, minY = 1e9, pts = [];
+    (pt.subs || []).forEach(function (im) {
+      var a = im.geometry && im.geometry.attributes.position; if (!a) return;
+      for (var i = 0; i < a.count; i += Math.max(1, Math.floor(a.count / 3000))) { var y = a.getY(i); pts.push(y, a.getZ(i)); if (y > maxY) maxY = y; if (y < minY) minY = y; }
+    });
+    var cut = minY + (maxY - minY) * 0.72, sz = 0, n = 0, zmin = 1e9, zmax = -1e9;
+    for (var k = 0; k < pts.length; k += 2) { var z = pts[k + 1]; if (z < zmin) zmin = z; if (z > zmax) zmax = z; if (pts[k] > cut) { sz += z; n++; } }
+    var mid = (zmin + zmax) / 2, half = (zmax - zmin) / 2 || 1, m = n ? (sz / n - mid) / half : 0;
+    pt._bk = m > 0.25 ? 1 : m < -0.25 ? -1 : 0;
+    return pt._bk;
+  }
+  function nearUse(p, best) {
+    if (!p || p.inVehicle || p.swim) return null;
+    var lv = p.lv || 0, hit = null, bd = Math.min(best, 1.4);
+    Object.keys(USE).forEach(function (type) {
+      var pt = props[type]; if (!pt || !pt.ready) return;
+      for (var i = 0; i < pt.place.length; i++) {
+        var pl = pt.place[i]; if (pl.del) continue;
+        if (pl.bld >= 0 && (!nearB[pl.bld] || (pl.lv || 0) !== lv)) continue;
+        var dx = p.x - pl.x, dz = p.z - pl.z; if (Math.abs(dx) > 3 || Math.abs(dz) > 3) continue;
+        var py = pl.m.elements[13]; if (Math.abs(py - p.y) > 1.2) continue;
+        // the nearest edge of its footprint, not its middle: a long sofa or bed is sat on anywhere
+        var c = Math.cos(pl.yaw), sn = Math.sin(pl.yaw), lx = dx * c - dz * sn, lz = dx * sn + dz * c;
+        var sz = pt.size || [1, 1, 1], sc = pl.s || 1, hx = sz[0] * sc / 2, hz = sz[2] * sc / 2;
+        var ex = Math.max(0, Math.abs(lx) - hx), ez = Math.max(0, Math.abs(lz) - hz), d = Math.hypot(ex, ez);
+        if (d >= bd) continue;
+        bd = d; hit = { type: type, pl: pl, lx: lx, lz: lz, hx: hx, y: py };
+      }
+    });
+    if (!hit) return null;
+    var U = USE[hit.type], pl = hit.pl;
+    return { d: bd, label: U.l, act: function () {
+      var C = LVS.Civic; if (!C || !C.useAt) return;
+      if (U.price && !C.pay(U.price)) return;
+      // where you sit along it: the end nearest you on a sofa or bench, its middle otherwise
+      var off = U.spread ? Math.max(-hit.hx + 0.35, Math.min(hit.hx - 0.35, hit.lx)) : 0;
+      var c = Math.cos(pl.yaw), sn = Math.sin(pl.yaw), fz = U.h || U.inside ? 0.05 : 0.45;   // standing things: you stand in front
+      // a model's own "front" isn't always ours: sit facing away from its backrest (none: the side you came from)
+      var bs = U.h ? backSide(props[hit.type]) : 0;
+      var back = bs > 0 || (bs === 0 && U.h && PROPS[hit.type] && hit.lz < 0);
+      if (back) fz = -fz;
+      var x = pl.x + off * c + fz * sn, z = pl.z - off * sn + fz * c;
+      var face = (U.h ? pl.yaw : pl.yaw + Math.PI) + (back ? Math.PI : 0);
+      C.useAt({ x: x, z: z, y: hit.y, yaw: face, h: U.h, pose: U.pose, dur: U.dur || (U.rest ? Infinity : Infinity), msg: U.msg || (U.h ? "Move to get up" : null),
+        done: U.done ? function () { if (U.feed) C.feed(U.feed); if (window.showToast) window.showToast(U.done, 2000); } : null });
+    } };
+  }
+  (function reg() { if (LVS.Civic && LVS.Civic.provide) LVS.Civic.provide(nearUse); else setTimeout(reg, 500); })();
+
   return {
-    build: build, update: update, buildingAt: buildingAt,
+    build: build, update: update, buildingAt: buildingAt, nearUse: nearUse,
     places: function () { return places; },
     buildings: function () { return buildings; },
     mapRects: function () { return mapRects; },

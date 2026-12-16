@@ -341,10 +341,13 @@
 body:not([data-mode="game"]) .mind-bubble { display: none !important; }
 
 /* 🚪 doors and windows (js/03k-doors.js) */
-#door-hud { position: fixed; left: 50%; bottom: 150px; transform: translateX(-50%); display: none; gap: 6px; align-items: center; z-index: 40;
-  background: rgba(14, 18, 26, 0.78); border: 1px solid rgba(255,255,255,0.18); border-radius: 12px; padding: 5px 8px; color: #fff; font-size: 13px; }
-#door-hud button { background: #2c3a52; color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 8px; padding: 6px 10px; font-size: 13px; touch-action: none; }
-#door-hud span { padding: 0 4px; opacity: 0.85; }
+/* a slim strip at the top middle, under the top bar: out of the way of the view and the touch buttons */
+#door-hud { position: fixed; left: 50%; top: calc(env(safe-area-inset-top, 0px) + 104px); transform: translateX(-50%); display: none; gap: 4px; align-items: center; z-index: 60;
+  background: rgba(14, 18, 26, 0.7); border: 1px solid rgba(255,255,255,0.18); border-radius: 18px; padding: 3px 5px; color: #fff; font-size: 12px; white-space: nowrap; max-width: 92vw; }
+#door-hud button { background: #2c3a52; color: #fff; border: 1px solid rgba(255,255,255,0.25); border-radius: 14px; padding: 4px 9px; font-size: 12px; touch-action: none; white-space: nowrap; }
+#door-hud span { padding: 0 3px; opacity: 0.85; }
+@media (max-width: 520px) { #door-hud span { display: none; } }
+@media (max-height: 500px) { #door-hud { top: calc(env(safe-area-inset-top, 0px) + 78px); } }
 
     /* 📱 a phone held sideways (short screen): the top bar packs into fewer rows, the touch pad
        and joystick shrink a little, and the right-hand buttons fold into ☰ Menu (js/01-state.js) */

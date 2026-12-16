@@ -74,9 +74,10 @@ LVS.Doors = (function () {
     for (var a = c0; a <= c1; a++) for (var b = d0; b <= d1; b++) { var L = cells[a + "," + b]; if (L) out.push.apply(out, L); }
     return out;
   }
-  function nearest(x, z, r) {
+  function nearest(x, z, r, y) {
     var best = null, bd = r;
-    around(x, z, r).forEach(function (o) { var c = mid(o), d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = o; } });
+    around(x, z, r).forEach(function (o) { if (y !== undefined && o.y0 !== undefined && (o.y0 > y + 1.8 || o.y0 < y - 1.2)) return;   // only on your own storey
+      var c = mid(o), d = Math.hypot(c.x - x, c.z - z); if (d < bd) { bd = d; best = o; } });
     return best;
   }
 
@@ -131,8 +132,9 @@ LVS.Doors = (function () {
     if (!near || st.appMode !== "game") { hud.style.display = "none"; return; }
     hud.style.display = "flex";
     var name = near.kind === "door" ? "🚪 Door" : "🪟 Window", open = near.want > 0.2;
-    hud.querySelector("[data-d=open]").textContent = (open ? "Close " : "Open ") + (near.kind === "door" ? "door" : "window") + " (O)";
-    hud.querySelector("[data-d=lock]").textContent = near.locked ? "🔓 Unlock (L)" : "🔒 Lock (L)";
+    var keys = !!(window.matchMedia && window.matchMedia("(pointer:fine)").matches);   // key hints only with a keyboard: short on a phone
+    hud.querySelector("[data-d=open]").textContent = (near.kind === "door" ? "🚪 " : "🪟 ") + (open ? "Close" : "Open") + (keys ? " (O)" : "");
+    hud.querySelector("[data-d=lock]").textContent = (near.locked ? "🔓 Unlock" : "🔒 Lock") + (keys ? " (L)" : "");
     hud.querySelector("[data-d=name]").textContent = name;
   }
   function makeHud() {
@@ -158,7 +160,7 @@ LVS.Doors = (function () {
       tick = 0;
       var P = LVS.Population;
       if (P && P.residents) P.residents().forEach(function (R) { if (R.root && R.root.visible && Math.abs(R.x - px) < 40 && Math.abs(R.z - pz) < 40) bump(R.x, R.z, false, t); });
-      var nb = p.inVehicle ? null : nearest(px, pz, 1.8);
+      var nb = p.inVehicle ? null : nearest(px, pz, 1.8, p.y);
       if (nb !== near) { near = nb; syncHud(); }
     }
     // swing what's moving, shut the ones nobody's using

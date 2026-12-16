@@ -294,6 +294,7 @@ LVS.Traffic = (function () {
         var dw = doorWorld(v);
         if (R.state === "walk" && Math.hypot(R.x - dw.x, R.z - dw.z) > 1.0) return;
         q.boarding = false; R.state = "ride"; R.path = [];
+        if (!R.ride) { v.pax[k] = null; return; }               // got off some other way
         R.ride.where = "on the number " + v.line.name + " bus to " + stopName(q.dest);
         R.doing = "on the bus to " + stopName(q.dest);
       }
@@ -491,6 +492,9 @@ LVS.Traffic = (function () {
         return;
       }
       if (v.jacked) stepJacked(v, dt);
+      // the driver was called out of the seat by something else (a fight, a scare, going home…):
+      // the vehicle is left parked where it stands, and nobody reads a seat they no longer have
+      if (v.driver && (!v.driver.ride || v.driver.ride.traffic !== v)) { v.driver = null; v.state = "parked"; v.offDuty = false; c.speed = 0; }
       if (v.driver) {
         if (v.kind === "police" && st.wanted > 0) { seatPeople(v, dt); return; }   // the chase (js/04-vehicles.js)
         if (v.state === "stop" || v.state === "pause") {
@@ -504,7 +508,7 @@ LVS.Traffic = (function () {
         } else if (v.path.length) drive(v, dt);
         else if (v.state === "go" && v.wait > 0) { v.wait -= dt; c.speed *= Math.pow(0.05, dt); LVS.Vehicles.settle(c, dt); }
         else next(v);
-        if (think) v.driver.ride.where = whereText(v, v.driver);
+        if (think && v.driver && v.driver.ride) v.driver.ride.where = whereText(v, v.driver);
       } else if (!v.jacked || v.jacked.mode !== "chase") { c.speed *= Math.pow(0.02, dt); }
       seatPeople(v, dt);
       if (p.bus && p.bus.v === v) placePlayer(v, seatsOf(v)[p.bus.k] || seatOf(v), "ride");

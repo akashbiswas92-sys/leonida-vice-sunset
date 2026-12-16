@@ -337,7 +337,7 @@ LVS.Swim = (function () {
         // someone swimming up to them calms them: they hold on and make it back
         if (p.swim && Math.hypot(p.x - R.x, p.z - R.z) < 2.6) {
           W.help = -1; W.weak = false; helped = true;
-          R.ride.where = "being helped back to the shore";
+          if (R.ride) R.ride.where = "being helped back to the shore";
           toast("🤝 " + R.first + " grabs hold of you and calms down — they'll make it back now");
           if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("water", "{you} swam out and saved " + R.first + " from drowning", R.x, R.z, { r: 40, who: R });
         } else {

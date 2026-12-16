@@ -68,8 +68,10 @@ LVS.Physics = (function () {
      from y0 at the end where that axis is lowest (dir 1) or highest (dir -1),
      up to y1; it joins storey lo (bottom) to storey hi (top). */
   var ramps = [];
-  function addRamp(minX, maxX, minZ, maxZ, ax, dir, y0, y1, lo, hi) {
-    var r = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, ax: ax, dir: dir, y0: y0, y1: y1, lo: lo, hi: hi };
+  /* steps (optional): how many steps the flight has; you then stand on each tread, not on the
+     slope through them (feet stay on the steps) */
+  function addRamp(minX, maxX, minZ, maxZ, ax, dir, y0, y1, lo, hi, steps) {
+    var r = { minX: minX, maxX: maxX, minZ: minZ, maxZ: maxZ, ax: ax, dir: dir, y0: y0, y1: y1, lo: lo, hi: hi, n: steps || 0 };
     ramps.push(r); return r;
   }
   function rampAt(x, z, lv) {
@@ -78,7 +80,8 @@ LVS.Physics = (function () {
       if ((r.lo === lv || r.hi === lv) && x >= r.minX && x <= r.maxX && z >= r.minZ && z <= r.maxZ) {
         var t = r.ax === "x" ? (x - r.minX) / (r.maxX - r.minX) : (z - r.minZ) / (r.maxZ - r.minZ);
         if (r.dir < 0) t = 1 - t;
-        return { r: r, t: t, y: r.y0 + (r.y1 - r.y0) * t };
+        var ty = r.n ? Math.min(1, Math.ceil(t * r.n - 0.02) / r.n) : t;
+        return { r: r, t: t, y: r.y0 + (r.y1 - r.y0) * Math.max(0, ty) };
       }
     }
     return null;
@@ -193,6 +196,17 @@ LVS.Physics = (function () {
     if (it.y !== undefined) { unlink(fgrid, it, it.minX, it.maxX, it.minZ, it.maxZ); var b = floors.indexOf(it); if (b >= 0) floors.splice(b, 1); return; }
     unlink(grid, it, it.minX, it.maxX, it.minZ, it.maxZ); var c = boxes.indexOf(it); if (c >= 0) boxes.splice(c, 1);
   }
-  return { setOff: function (cat, off) { OFF[cat] = !!off; }, isOff: function (cat) { return !!OFF[cat]; }, clear: clear, remove: remove, addBox: addBox, addRect: addRect, addCircle: addCircle, circleNear: circleNear, addFloor: addFloor, addRamp: addRamp, rampAt: rampAt, levelFloor: levelFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
+  /* the solid boxes within r of (x, z) on storey lv, with the nearest point of each (🧗 js/11e-climb.js) */
+  function boxesNear(x, z, r, lv) {
+    var out = []; lv = lv || 0;
+    query(grid, x - r, x + r, z - r, z + r, function (b) {
+      if (OFF[b.cat] || (b.lv || 0) !== lv) return;
+      var nx = Math.max(b.minX, Math.min(b.maxX, x)), nz = Math.max(b.minZ, Math.min(b.maxZ, z)), d = Math.hypot(x - nx, z - nz);
+      if (d <= r) out.push({ b: b, nx: nx, nz: nz, d: d });
+    });
+    out.sort(function (a, c) { return a.d - c.d; });
+    return out;
+  }
+  return { boxesNear: boxesNear, setOff: function (cat, off) { OFF[cat] = !!off; }, isOff: function (cat) { return !!OFF[cat]; }, clear: clear, remove: remove, addBox: addBox, addRect: addRect, addCircle: addCircle, circleNear: circleNear, addFloor: addFloor, addRamp: addRamp, rampAt: rampAt, levelFloor: levelFloor, resolveCircle: resolveCircle, separate: separate, groundY: groundY,
     _counts: function () { return { boxes: boxes.length, circles: circles.length, floors: floors.length }; } };
 })();
