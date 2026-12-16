@@ -482,6 +482,49 @@ LVS.Vehicles = (function () {
     return g;
   }
 
+  /* Fewer draw calls: a car is ~40 small parts (≈75 draws with its wheels). The parts that never
+     move on their own are merged into one mesh per material; each wheel the same, inside its own
+     group (it still turns). `keep` (police light bars) stay as they are. ~75 → ~20 draws a car. */
+  function mergeStatic(g, keep) {
+    var U = THREE.BufferGeometryUtils; if (!U || !U.mergeGeometries) return g;
+    var skip = new Set(keep || []);
+    (g.userData.wheels || []).forEach(function (w) { skip.add(w); mergeInto(w, w, new Set()); });
+    mergeInto(g, g, skip);
+    return g;
+  }
+  function mergeInto(root, scope, skip) {
+    var buckets = {}, inv = new THREE.Matrix4();
+    root.updateMatrixWorld(true); inv.copy(root.matrixWorld).invert();
+    (function walk(o) {
+      o.children.slice().forEach(function (c) {
+        if (skip.has(c)) return;
+        if (c.isMesh && !c.isSkinnedMesh && !c.isInstancedMesh && c.parent === root && c.children.length === 0 && !Array.isArray(c.material) && c.visible) {
+          var m = c.material, k = m.uuid + "|" + c.castShadow + "|" + c.receiveShadow + "|" + c.renderOrder;
+          (buckets[k] || (buckets[k] = [])).push(c);
+        } else if (c.isGroup && c.parent === root && !skip.has(c)) { /* nested groups stay */ }
+      });
+    })(root);
+    Object.keys(buckets).forEach(function (k) {
+      var list = buckets[k]; if (list.length < 2) return;
+      var geos = list.map(function (c) {
+        var src = c.geometry, gg = new THREE.BufferGeometry();
+        ["position", "normal", "uv"].forEach(function (a) { if (src.attributes[a]) gg.setAttribute(a, src.attributes[a].clone()); });
+        if (!gg.attributes.normal) gg.computeVertexNormals();
+        if (!gg.attributes.uv) gg.setAttribute("uv", new THREE.BufferAttribute(new Float32Array(gg.attributes.position.count * 2), 2));
+        if (src.index) gg.setIndex(src.index.clone());
+        else { var n = gg.attributes.position.count, ix = new (n > 65535 ? Uint32Array : Uint16Array)(n); for (var i = 0; i < n; i++) ix[i] = i; gg.setIndex(new THREE.BufferAttribute(ix, 1)); }
+        gg.applyMatrix4(new THREE.Matrix4().multiplyMatrices(inv, c.matrixWorld));
+        return gg;
+      });
+      var merged = THREE.BufferGeometryUtils.mergeGeometries(geos, false); geos.forEach(function (x) { x.dispose(); });
+      if (!merged) return;
+      var first = list[0], mm = new THREE.Mesh(merged, first.material);
+      mm.castShadow = first.castShadow; mm.receiveShadow = first.receiveShadow; mm.renderOrder = first.renderOrder;
+      list.forEach(function (c) { root.remove(c); });
+      root.add(mm);
+    });
+  }
+
   function build(scene, st) {
     ensureShared();
     st.cars = []; st.police = [];
@@ -498,7 +541,7 @@ LVS.Vehicles = (function () {
     ];
     for (var i = 0; i < fleet.length; i++) {
       var lane = i % 2 === 0 ? (i % 4 === 0 ? -6.3 : -2.2) : (i % 4 === 1 ? 6.3 : 2.2);
-      var m = fleet[i].mk();
+      var m = mergeStatic(fleet[i].mk());
       m.position.set(lane, 0, -100 + i * 28);
       if (fleet[i].bus && LVS.GlbVehicles) LVS.GlbVehicles.dress(m, "bus");      // the user's bus model (js/04c-glbvehicles.js)
       m.rotation.y = lane < 0 ? 0 : Math.PI;
@@ -512,7 +555,7 @@ LVS.Vehicles = (function () {
       });
     }
     for (var p = 0; p < 2; p++) {
-      var pm = makePoliceSUV();
+      var pm = makePoliceSUV(); mergeStatic(pm, [pm.userData.lb1, pm.userData.lb2]);
       pm.position.set(p === 0 ? -6.3 : 6.3, 0, -140 + p * 260);
       if (LVS.GlbVehicles) LVS.GlbVehicles.dress(pm, "police");                   // the Mumbai Police jeep model
       scene.add(pm);

@@ -4,6 +4,7 @@
 import "./three-global.js";
 import "../js/00-boot.js";
 import "../js/01-state.js";
+import "../js/01b-quality.js";
 import "../js/02-audio.js";
 import "../js/03-physics.js";
 import "../js/03-world.js";

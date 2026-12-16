@@ -206,6 +206,7 @@ LVS.City = (function () {
   };
   var props = {};   // type -> { def, place: [], subs: [InstancedMesh], cap }
   var propRoot = null, lastRefresh = { x: 1e9, z: 1e9, t: -1 };
+  if (LVS.Quality) LVS.Quality.onChange(function () { lastRefresh.t = -1; });   // ⚙ draw distance changed
 
   function propType(type) {
     if (!props[type]) props[type] = { type: type, def: PROPS[type] || PROC[type] || {}, place: [], subs: [], ready: false };
@@ -385,7 +386,7 @@ LVS.City = (function () {
     }
     Object.keys(props).forEach(function (type) {
       var pt = props[type]; if (!pt.ready) return;
-      var far = pt.def.far || 42, f2 = far * far, n = 0; pt.map = pt.map || [];
+      var far = (pt.def.far || 42) * (LVS.Quality ? Math.max(0.6, LVS.Quality.draw()) : 1), f2 = far * far, n = 0; pt.map = pt.map || [];
       for (var i = 0; i < pt.place.length; i++) {
         var pl = pt.place[i];
         if (pl.bld >= 0) { if (!nearB[pl.bld]) continue; if (pl.lv && inside && inside.idx === pl.bld && pl.lv > lvShown) continue; }   // upstairs furniture hides with its storey

@@ -563,6 +563,7 @@ LVS.IslandLife = (function () {
     if (window.console) console.log("LOG IslandLife: pressed " + moved + " points, " + SPIRES.length + " towers, " + n + " plants in " + chunks.length + " chunks, " + nt + " trunks, " + Math.round(performance.now() - t0) + " ms");
   }
   var acc = 0, last = { x: 1e9, z: 1e9 };
+  if (LVS.Quality) LVS.Quality.onChange(function () { last.x = 1e9; });     // draw distance changed: look again
   function update(dt) {
     timeU.value += dt;
     if (!built) { acc += dt; if (acc > 1) { acc = 0; build(); } return; }
@@ -575,7 +576,8 @@ LVS.IslandLife = (function () {
       var c = chunks[i], d = Math.max(0, Math.hypot(c.x - p.x, c.z - p.z) - CH * 0.7);
       for (var s = 0; s < c.sets.length; s++) {
         var S = c.sets[s];
-        S.im.visible = S.lod === 0 ? d < S.near : (d >= S.near && d < S.max);
+        var M = LVS.Quality ? LVS.Quality.draw() : 1;
+        S.im.visible = S.lod === 0 ? d < S.near * Math.max(0.6, M) : (d >= S.near * Math.max(0.6, M) && d < S.max * M);
       }
     }
   }

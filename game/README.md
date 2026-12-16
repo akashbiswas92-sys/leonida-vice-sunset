@@ -36,6 +36,28 @@ npm run preview      # play the built game: http://localhost:4173/
 - Materials have no `skinning` / `morphTargets` flags any more: a skinned mesh is always skinned.
 - Shadows: `PCFShadowMap` (r187's soft PCF; `PCFSoftShadowMap` was removed). The water shader includes `colorspace_fragment` (was `encodings_fragment`).
 
+### ⚙ Graphics and drawing cost (`js/01b-quality.js`)
+
+🎛 Studios → **⚙ Graphics** (tap to step through Auto, Low, Medium, High; kept in `lvs-quality`).
+
+| | Shadows | Pixel ratio | Plants and props drawn to |
+|---|---|---|---|
+| Low | off | 1 | 40 % of their distance (city props never under 60 %) |
+| Medium | 1024 map | up to 1.25 | 70 % |
+| High | 2048 map | up to 1.5 | all of it |
+
+**Auto** picks by device (a phone with 6 GB+ and 8 cores: Medium; other phones: Low;
+computers: High) and steps down one level when the game runs under 26 fps for 8 s.
+
+Measured at the start street (draw calls / triangles a frame): before this work
+2,130 / 2.33 M; High now 1,571 / 2.32 M; Medium 1,432 / 2.06 M; Low 741 / 0.93 M.
+Where the savings came from:
+- the temple's inner hall (~300 draw calls, walled in) is only drawn within 90 m of it;
+- a car was ~40 parts, ~75 draw calls: the parts that never move on their own are
+  merged into one mesh per material when it's built, and each wheel the same
+  (it still turns), ~21–29 a car (`mergeStatic`, js/04-vehicles.js);
+- Low and Medium draw the islands' plants and the city's props less far, and Low has no shadow pass.
+
 ### Checks (run automatically on every push)
 
 ```powershell
@@ -1619,6 +1641,12 @@ button; the clock speed and 🔊 Voices are here too). Tap someone to open:
   The picker lists every 3D character: the one you play (you then go on
   as the resident, in that body) and ones living in another resident
   (they move over). The resident you're playing can be swapped too.
+
+
+**Left undressed?** A 3D character you stop playing (you swap to someone else) who
+has no clothes on, or only underwear, notices within a few seconds, says so, and
+puts their outfit back on: the one they last wore, else their own default
+(`dressLeftBodies`, js/06c-cast.js). Residents do the same at home (js/06l-react.js).
 
 ### 👀 Street reactions (`js/06l-react.js`)
 

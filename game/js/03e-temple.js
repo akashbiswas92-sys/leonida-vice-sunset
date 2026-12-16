@@ -488,10 +488,15 @@ LVS.Temple = (function () {
   }
 
   /* ---------------- each frame ---------------- */
+  var sanc = null;
   function update(dt) {
     if (!built || !st) return;
     var p = st.player, px = p.inVehicle ? p.inVehicle.mesh.position.x : p.x, pz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
-    if (Math.hypot(px - CXW, pz - (ROOM.z0 + ROOM.z1) / 2) > 60) return;
+    var dT = Math.hypot(px - CXW, pz - (ROOM.z0 + ROOM.z1) / 2);
+    // the hall inside is only drawn from near the temple (it's ~300 draw calls, and walled in)
+    if (!sanc) sanc = st.scene.getObjectByName("sanctum");
+    if (sanc) { var showS = dT < 90; if (sanc.visible !== showS) sanc.visible = showS; }
+    if (dT > 60) return;
     var t = st.elapsed;
     flames.forEach(function (f) {
       var k = 0.85 + 0.15 * Math.sin(t * 13 + f.ph) + 0.08 * Math.sin(t * 29 + f.ph * 2);

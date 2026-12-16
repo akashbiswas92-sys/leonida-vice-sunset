@@ -54,7 +54,35 @@ LVS.Cast = (function () {
     snap.root.rotation.set(0, yaw, 0);
     snap.root.visible = true;
     if (!snap.root.parent) st.scene.add(snap.root);
+    p.dressT = 3 + Math.random() * 3;   // left bare (or in underwear)? they put their clothes back on in a moment
     return p;
+  }
+  /* A 3D character you stopped playing, left with no clothes on (or only underwear): after a few
+     seconds they notice, say so, and put their outfit back on (the one they last wore, else their own
+     default). Bodies that came with their own clothes are left as they are. */
+  var DRESS_LINES = ["Arre, my clothes! One second…", "Oops, let me put something on.", "Hai Ram, I'm not dressed!", "Wait, wait, clothes first!"];
+  function bareNow(snap) {
+    var src = snap && snap.customSrc; if (!src || !src.userData || !src.userData.baseBody || !LVS.Main.currentOutfit) return false;
+    var o = LVS.Main.currentOutfit(src);
+    return !o || !!(LVS.Brain && LVS.Brain.bareOutfit && LVS.Brain.bareOutfit(o));
+  }
+  function dressLeftBodies(dt) {
+    Object.keys(recs).forEach(function (k) {
+      var q = recs[k].ped; if (!q || q.off || !q.cust || q.dressT === undefined || q.dressT === null) return;
+      q.dressT -= dt; if (q.dressT > 0) return;
+      q.dressT = null;
+      if (!bareNow(q.cust)) return;
+      var o = LVS.Main.redressBody && LVS.Main.redressBody(q.cust);
+      if (!o) return;
+      if (LVS.Talk && LVS.Talk.shout) try {
+        var who = { root: q.mesh, first: q.castName || "", name: q.castName || "", role: "adult" };       // a speaker for the bubble
+        Object.defineProperty(who, "x", { get: function () { return q.x; } });
+        Object.defineProperty(who, "z", { get: function () { return q.z; } });
+        Object.defineProperty(who, "y", { get: function () { return q.mesh ? q.mesh.position.y : 0; } });
+        LVS.Talk.shout(who, DRESS_LINES[Math.floor(Math.random() * DRESS_LINES.length)]);
+      } catch (e) {}
+      if (window.showToast && Math.hypot(q.x - st.player.x, q.z - st.player.z) < 40) window.showToast("👗 " + (q.castName || "They") + " got dressed (" + o.name + ")", 2200);
+    });
   }
   /* Free roaming: stroll to a spot nearby, stand a while, stroll on. On a
      seafront footpath they keep to it; anywhere else they wander around
@@ -601,6 +629,7 @@ LVS.Cast = (function () {
 
   function update(dt) {
     if (!st) return;
+    dressLeftBodies(dt);
     if (st.watch) {
       var R = st.watch, p = st.player;
       if (R.played || R.gone || (watchFrom && Math.hypot(p.x - watchFrom.x, p.z - watchFrom.z) > 0.3) || p.inVehicle) stopWatch();

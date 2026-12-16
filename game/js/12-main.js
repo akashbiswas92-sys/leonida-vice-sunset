@@ -195,6 +195,8 @@ LVS.Main = (function () {
     { id: "keys", label: "🎞 Keyframe Studio", note: "pose by hand, keys on a timeline, elastic stretch", need: "rig",
       go: function () { var on = LVS.KeyStudio.isOpen(); closeSideStudios(); if (!on) LVS.KeyStudio.toggle(true); },
       on: function () { return LVS.KeyStudio && LVS.KeyStudio.isOpen(); } },
+    { id: "quality", label: function () { return "⚙ Graphics: " + LVS.Quality.label(); }, note: "tap to change: Auto, Low, Medium, High",
+      go: function () { var l = LVS.Quality.cycle(); if (window.showToast) window.showToast("⚙ Graphics: " + l, 1800); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
       go: function () { closeSideStudios(); openMoCap("game"); } },
     { id: "fashion", label: "👠 Fashion Studio", note: "clothes, nails, makeup", need: "rig",
@@ -224,13 +226,14 @@ LVS.Main = (function () {
       if (s.id === "fashion" && !LVS.FashionStudio) return;
       if (s.id === "face" && !LVS.FaceStudio) return;
       if (s.id === "world" && !LVS.WorldStudio) return;
+      if (s.id === "quality" && !LVS.Quality) return;
       var ok = studioOk(s), on = s.on && s.on(), p = LVS.State.state.player;
       var b = document.createElement("button");
       b.type = "button"; b.dataset.studio = s.id;
       b.style.cssText = "display:flex;flex-direction:column;align-items:flex-start;width:100%;text-align:left;margin:0 0 6px;padding:8px 12px;" +
         "border-radius:12px;border:1px solid " + (on ? "rgba(224,69,123,0.9)" : "rgba(255,255,255,0.18)") + ";" +
         "background:" + (on ? "rgba(224,69,123,0.35)" : "rgba(40,36,58,0.9)") + ";color:#fff;font:600 14px system-ui;cursor:pointer;" + (ok ? "" : "opacity:.45;");
-      b.innerHTML = s.label + (on ? " ✓" : "") + '<span style="font:400 11px system-ui;opacity:.7;margin-top:2px">' +
+      b.innerHTML = (typeof s.label === "function" ? s.label() : s.label) + (on ? " ✓" : "") + '<span style="font:400 11px system-ui;opacity:.7;margin-top:2px">' +
         (ok ? (on ? "open, tap to close" : s.note) : (s.need === "custom" ? "needs a loaded 3D character" : "play as a character first")) + "</span>";
       b.onclick = function () {
         if (!studioOk(s)) return;
@@ -791,6 +794,7 @@ LVS.Main = (function () {
 
     loadingPill();
     LVS.World.build(st.scene, st);
+    if (LVS.Quality) LVS.Quality.init(st);                // ⚙ graphics by device: shadows, resolution, draw distance (js/01b-quality.js)
     if (LVS.Islands) LVS.Islands.build(st.scene, st);      // the islands, the sea link, the outskirts
     if (LVS.Temple) LVS.Temple.build(st.scene, st);        // Shri Jagannath Mandir
     if (LVS.Water) LVS.Water.init(st.scene, st);           // the sea, lakes and rivers (js/03f-water.js)
