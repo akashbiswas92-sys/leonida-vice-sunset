@@ -30,29 +30,36 @@ LVS.IslandLife = (function () {
   function makeTextures() {
     var R = rnd(7);
     // a cluster of leaves: many small leaves in several greens, thinning to the edge
-    tex.leaf = canvas(256, 256, function (g, w, h) {
-      for (var i = 0; i < 900; i++) {
-        var a = R() * Math.PI * 2, d = Math.pow(R(), 0.6) * 118, x = 128 + Math.cos(a) * d, y = 128 + Math.sin(a) * d * 0.92;
-        var l = 9 + R() * 9, sh = 0.75 + R() * 0.5 - d / 400;
-        g.save(); g.translate(x, y); g.rotate(R() * Math.PI * 2);
-        g.fillStyle = "rgb(" + Math.round(48 * sh) + "," + Math.round(98 * sh + R() * 18) + "," + Math.round(34 * sh) + ")";
-        g.beginPath(); g.ellipse(0, 0, l, l * 0.42, 0, 0, Math.PI * 2); g.fill();
-        g.strokeStyle = "rgba(20,40,12,0.35)"; g.lineWidth = 1; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke();
+    tex.leaf = canvas(512, 512, function (g, w, h) {
+      // a cluster of small leaves, darker and denser inside, sunlit yellow-greens on the outer ones
+      var cx = w / 2, cy = h / 2, RR = w * 0.46;
+      g.strokeStyle = "rgba(74,56,40,0.9)"; g.lineWidth = 3;
+      for (var k = 0; k < 9; k++) { var a2 = R() * Math.PI * 2; g.beginPath(); g.moveTo(cx, cy); g.quadraticCurveTo(cx + Math.cos(a2 + 0.3) * RR * 0.4, cy + Math.sin(a2 + 0.3) * RR * 0.4, cx + Math.cos(a2) * RR * 0.8, cy + Math.sin(a2) * RR * 0.8); g.stroke(); }
+      for (var i = 0; i < 3400; i++) {
+        var a = R() * Math.PI * 2, d = Math.pow(R(), 0.55) * RR, x = cx + Math.cos(a) * d, y = cy + Math.sin(a) * d * 0.92;
+        var l = 6 + R() * 6, edge = d / RR, sh = 0.55 + R() * 0.35 + edge * 0.35;
+        var yel = R() < 0.25 ? 18 : 0;
+        g.save(); g.translate(x, y); g.rotate(a + (R() - 0.5) * 1.6);
+        g.fillStyle = "rgb(" + Math.round((40 + yel) * sh) + "," + Math.round((92 + yel * 0.8) * sh + R() * 16) + "," + Math.round(30 * sh) + ")";
+        g.beginPath(); g.ellipse(0, 0, l, l * 0.38, 0, 0, Math.PI * 2); g.fill();
+        if (l > 9) { g.strokeStyle = "rgba(15,35,10,0.35)"; g.lineWidth = 0.8; g.beginPath(); g.moveTo(-l, 0); g.lineTo(l, 0); g.stroke(); }
         g.restore();
       }
-      // twigs showing through
-      g.strokeStyle = "rgba(70,52,36,0.9)"; g.lineWidth = 2;
-      for (var k = 0; k < 6; k++) { var a2 = R() * Math.PI * 2; g.beginPath(); g.moveTo(128, 128); g.lineTo(128 + Math.cos(a2) * 70, 128 + Math.sin(a2) * 70); g.stroke(); }
     });
     // a coconut frond: the midrib, and leaflets both sides drooping towards the tip
-    tex.frond = canvas(64, 256, function (g, w, h) {
-      for (var y = 6; y < h - 4; y += 2) {
-        var t = y / h, L = 29 * Math.sin(Math.min(1, t * 1.1) * Math.PI) * (1 - t * 0.3) + 3;
-        var sh = 0.8 + R() * 0.35;
-        g.strokeStyle = "rgb(" + Math.round(78 * sh) + "," + Math.round(112 * sh) + "," + Math.round(42 * sh) + ")"; g.lineWidth = 1.6;
-        [-1, 1].forEach(function (sd) { g.beginPath(); g.moveTo(32, y); g.quadraticCurveTo(32 + sd * L * 0.5, y + 6, 32 + sd * L, y + 20 + t * 10); g.stroke(); });
+    tex.frond = canvas(128, 512, function (g, w, h) {
+      // a coconut frond: the midrib, and long narrow leaflets both sides drooping towards the tip
+      var mid = w / 2;
+      for (var y = 8; y < h - 6; y += 3) {
+        var t = y / h, L = (w / 2 - 4) * Math.sin(Math.min(1, t * 1.15) * Math.PI) * (1 - t * 0.25) + 4;
+        var sh = 0.7 + R() * 0.45, yel = t > 0.8 || R() < 0.12 ? 30 : 0;
+        g.strokeStyle = "rgb(" + Math.round((70 + yel) * sh) + "," + Math.round((112 + yel * 0.4) * sh) + "," + Math.round(38 * sh) + ")"; g.lineWidth = 2.2;
+        [-1, 1].forEach(function (sd) {
+          if (R() < 0.06) return;       // a torn gap here and there
+          g.beginPath(); g.moveTo(mid, y); g.quadraticCurveTo(mid + sd * L * 0.45, y + 8, mid + sd * L, y + 26 + t * 18); g.stroke();
+        });
       }
-      g.strokeStyle = "#8a8f4a"; g.lineWidth = 3; g.beginPath(); g.moveTo(32, 0); g.lineTo(32, h); g.stroke();
+      g.strokeStyle = "#9a9250"; g.lineWidth = 4; g.beginPath(); g.moveTo(mid, 0); g.lineTo(mid, h); g.stroke();
     });
     // pine needles round a cone layer
     tex.pine = canvas(128, 128, function (g, w, h) {
@@ -117,16 +124,26 @@ LVS.IslandLife = (function () {
     m.userData.depth = new THREE.MeshDepthMaterial({ depthPacking: THREE.RGBADepthPacking, map: map, alphaTest: 0.5, side: THREE.DoubleSide });
     return m;
   }
+  function scan(m, id, rx, ry) {
+    var tl = new THREE.TextureLoader();
+    tl.load("assets/nature/" + id + "_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; m.map = t; m.color.set(0xffffff); m.needsUpdate = true; });
+    tl.load("assets/nature/" + id + "_nor.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(rx, ry); m.normalMap = t; m.needsUpdate = true; });
+  }
   function makeMaterials() {
     mats.leaf = foliage(tex.leaf, { sway: 0.012 });
     mats.frond = foliage(tex.frond, { sway: 0.03 });
+    mats.fern = foliage(tex.frond, { sway: 0.08, color: 0x8fc070 });
     mats.pine = foliage(tex.pine, { sway: 0.006 });
     mats.grass = foliage(tex.grass, { sway: 0.25 });
     mats.dry = foliage(tex.dry, { sway: 0.25 });
     mats.bark = new THREE.MeshStandardMaterial({ map: tex.bark, roughness: 0.95 });
     mats.palmBark = new THREE.MeshStandardMaterial({ map: tex.palmBark, roughness: 0.9 });
+    // scanned bark and rock (Poly Haven, assets/nature/) replace the drawn ones as they load
+    scan(mats.bark, "bark_brown_02", 2, 1);
+    scan(mats.palmBark, "palm_bark", 1, 1);
     mats.nut = new THREE.MeshStandardMaterial({ color: 0x6d6a2a, roughness: 0.7 });
-    mats.rock = new THREE.MeshStandardMaterial({ color: 0x8a857c, roughness: 0.95, flatShading: true });
+    mats.rock = new THREE.MeshStandardMaterial({ color: 0x8a857c, roughness: 0.95 });
+    scan(mats.rock, "rock_face_03", 1.5, 1.5);
   }
 
   /* ---------------- geometry helpers ---------------- */
@@ -199,11 +216,11 @@ LVS.IslandLife = (function () {
   }
   function palm(seed, far) {
     var R = rnd(seed), parts = [];
-    var h = 7 + R() * 4, T = trunk(h, 0.24, 0.16, far ? 4 : 7, far ? 2 : 8, 2.2 + R() * 1.5, R, 0.6);
+    var h = 8 + R() * 5, T = trunk(h, 0.26, 0.17, far ? 4 : 8, far ? 3 : 10, 3.5 + R() * 4.5, R, 0.6);    // coconut palms lean, some a long way
     parts.push({ geo: T.g, mat: mats.palmBark });
-    var top = T.top, nf = far ? 5 : 11;
+    var top = T.top, nf = far ? 6 : 15;
     for (var f = 0; f < nf; f++) {
-      var a = f / nf * Math.PI * 2 + R() * 0.3, len = 3.8 + R() * 1.2, up = 0.55 + R() * 0.35, droop = 2.0 + R() * 0.9, wd = 0.95;
+      var a = f / nf * Math.PI * 2 + R() * 0.3, len = 4.2 + R() * 1.6, up = 0.45 + R() * 0.45, droop = 2.0 + R() * 1.2, wd = 1.15;
       var seg = far ? 2 : 5, pos = [], uv = [], idx = [];
       for (var s = 0; s <= seg; s++) {
         var t = s / seg, d = t * len, y = d * up - droop * t * t * len * 0.45;
@@ -219,6 +236,25 @@ LVS.IslandLife = (function () {
       parts.push({ geo: g, mat: mats.frond });
     }
     if (!far) for (var c = 0; c < 5; c++) { var nut = new THREE.IcosahedronGeometry(0.16, 0); nut.translate(top.x + Math.cos(c * 1.3) * 0.28, top.y - 0.25 - (c % 2) * 0.12, top.z + Math.sin(c * 1.3) * 0.28); parts.push({ geo: nut, mat: mats.nut }); }
+    return merge(parts);
+  }
+  // a fern: a rosette of arching fronds from the forest floor
+  function fern(seed) {
+    var R = rnd(seed), parts = [], nf = 9;
+    for (var f = 0; f < nf; f++) {
+      var a = f / nf * Math.PI * 2 + R() * 0.4, len = 0.9 + R() * 0.5, up = 1.1 + R() * 0.4, droop = 1.6 + R() * 0.6, wd = 0.42;
+      var pos = [], uv = [], idx = [];
+      for (var s = 0; s <= 4; s++) {
+        var t = s / 4, d = t * len, y = 0.05 + d * up - droop * t * t * len * 0.55;
+        var cx = Math.cos(a) * d, cz = Math.sin(a) * d, px = -Math.sin(a) * wd / 2, pz = Math.cos(a) * wd / 2;
+        pos.push(cx - px, y, cz - pz, cx + px, y, cz + pz); uv.push(0, t, 1, t);
+        if (s) { var k = s * 2; idx.push(k - 2, k - 1, k, k - 1, k + 1, k); }
+      }
+      var g = new THREE.BufferGeometry(); g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3)); g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2)); g.setIndex(idx);
+      g.computeVertexNormals();
+      var N = g.attributes.normal; for (var q = 0; q < N.count; q++) N.setXYZ(q, 0, 1, 0);
+      parts.push({ geo: g, mat: mats.fern });
+    }
     return merge(parts);
   }
   function pine(seed, far) {
@@ -248,9 +284,15 @@ LVS.IslandLife = (function () {
     return merge(parts);
   }
   function rock(seed) {
-    var R = rnd(seed), g = new THREE.IcosahedronGeometry(1, 1), P = g.attributes.position;
-    for (var i = 0; i < P.count; i++) { var k = 0.75 + R() * 0.45; P.setXYZ(i, P.getX(i) * k * 1.3, P.getY(i) * k * 0.75, P.getZ(i) * k); }
-    g = g.toNonIndexed(); g.computeVertexNormals(); g.translate(0, 0.25, 0);
+    // a weathered boulder: a sphere pushed about by a few broad bumps (smooth, like granite on a beach)
+    var R = rnd(seed), g = new THREE.SphereGeometry(1, 20, 14), P = g.attributes.position, v = new THREE.Vector3();
+    var bumps = []; for (var b = 0; b < 6; b++) bumps.push([new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), (R() - 0.4) * 0.45]);
+    for (var i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i); var n = v.clone().normalize(), k = 1;
+      bumps.forEach(function (bp) { k += bp[1] * Math.max(0, n.dot(bp[0])) * Math.max(0, n.dot(bp[0])); });
+      v.multiplyScalar(k); P.setXYZ(i, v.x * 1.35, Math.max(-0.35, v.y * 0.8), v.z);
+    }
+    g.computeVertexNormals(); g.translate(0, 0.3, 0);
     return merge([{ geo: g, mat: mats.rock }]);
   }
   function makeProtos() {
@@ -260,6 +302,7 @@ LVS.IslandLife = (function () {
     protos.palmFar = [palm(5, true), palm(9, true)];
     protos.pine = [pine(3)]; protos.pineFar = [pine(3, true)];
     protos.bush = [bush(4), bush(8)];
+    protos.fern = [fern(13), fern(29)];
     protos.grass = [tuft(mats.grass)]; protos.dry = [tuft(mats.dry)];
     protos.rock = [rock(2), rock(6)];
   }
@@ -269,6 +312,7 @@ LVS.IslandLife = (function () {
     palm: { far: "palmFar", near: 240, max: 1100, shadow: true },
     pine: { far: "pineFar", near: 240, max: 1100, shadow: true },
     bush: { near: 160, max: 160 },
+    fern: { near: 90, max: 90 },
     grass: { near: 70, max: 70 },
     dry: { near: 70, max: 70 },
     rock: { near: 420, max: 420, shadow: true }
@@ -409,10 +453,16 @@ LVS.IslandLife = (function () {
       var h = I.islandY(jx, jz); if (h === null || h < I.COAST + 0.15) continue;
       var sl = slope(jx, jz), town = inTown(jx, jz), lump = LUMP[k], q = R();
       if (town && (c === 4 || lump > 1.2)) continue;                      // where the buildings stand
+      // the shore: coconut palms leaning out over the sand, boulders where the land meets the sea
+      if (h < 2.4 && !town && sl < 1.2) {
+        if (q < 0.06) { put("palm", jx, jz, 0.85 + R() * 0.35, R() * 6.28, Math.floor(R() * 2)); continue; }
+        if (h < 1.4 && q < 0.11) { put("rock", jx, jz, 0.7 + R() * 2.4, R() * 6.28, Math.floor(R() * 2)); continue; }
+      }
       if (c === 2) {
         if (sl < 0.9) {
           if (lump > 0.8 && !town ? q < 0.58 : q < 0.07) put("tree", jx, jz, 0.8 + R() * 0.55, R() * 6.28, Math.floor(R() * 3));
           else if (q < 0.16) put("bush", jx, jz, 0.7 + R() * 0.6, R() * 6.28, Math.floor(R() * 2));
+          else if (lump > 0.8 && !town && q < 0.75) put("fern", jx, jz, 0.8 + R() * 0.6, R() * 6.28, Math.floor(R() * 2));   // ferns under the canopy
           else if (h < 3.5 && q < 0.2) put("palm", jx, jz, 0.85 + R() * 0.3, R() * 6.28, Math.floor(R() * 2));
         } else if (q < 0.04) put("rock", jx, jz, 0.6 + R() * 1.4, R() * 6.28, Math.floor(R() * 2));
       } else if (c === 1) {
@@ -500,6 +550,7 @@ LVS.IslandLife = (function () {
     var isl = LVS.Islands.object(); if (!isl) return;
     var mesh = null; isl.traverse(function (o) { if (o.isMesh && !mesh) mesh = o; });
     if (!mesh) return;
+    if (LVS.Terrain) { LVS.Terrain.island(mesh.material, { sea: 0 }); return; }     // real ground scans (js/03r-terrain.js); below, the older tint
     var tl = new THREE.TextureLoader(), base = LVS.assetBase ? LVS.assetBase() : "";
     function T(u) { var t = tl.load(base + u); t.wrapS = t.wrapT = THREE.RepeatWrapping; t.anisotropy = 4; return t; }
     var U = { tGrass: { value: T("assets/city/grass_diff.jpg") }, tSand: { value: T("assets/world/sand_diff.jpg") }, tRock: { value: T("assets/world/concrete_diff.jpg") } };

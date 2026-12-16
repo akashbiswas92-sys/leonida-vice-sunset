@@ -150,6 +150,21 @@ up, back to come down, ⬇ CLIMB DOWN to slide down); **CLIMB THE PIPE** up a bu
 there's a storey inside above you, and level with it **🪟 IN THROUGH THE WINDOW** puts you on that
 floor (⬇ LET GO drops you).
 
+🏝 The land and the coast (`js/03r-terrain.js`, `js/03f-water.js`, `js/03g-islandlife.js`): the
+islands' ground is shaded from real CC0 ground scans laid in world space: dry sand above the tide line
+and darker damp sand at the water's edge, meadow grass, leaf-litter forest floor under the trees, and
+bare rock on anything steep (mapped from three sides so it never smears). The island model's painted
+atlas only says what grows where. The sea is turquoise over sandy shallows and deepens to blue, with
+foam along the waterline; its colour follows a smoothed seabed so the shallows shelve off gently.
+Coconut palms lean out over the beaches with rounded boulders at the shore, ferns grow under the
+forest canopy, and bark and rock use scanned textures.
+
+🌉 The Sagar Setu sea link has twin cable-stayed towers like Mumbai's sea link: an inverted Y whose
+legs stand clear of the deck either side, rising as one tall mast with two fans of real cables down
+to the deck edges, concrete crash barriers with a steel rail, hammerhead piers. Over the seafront
+road runs an elevated concrete corridor on piers in the divider (`js/03s-flyover.js`), and the
+divider kerbs are painted in black-and-yellow stripes.
+
 🚗 Solid ground (`js/04-vehicles.js`, `js/03d-islands.js`): a vehicle's whole body collides, nose to
 tail, so trunks, posts, the temple's walls and the sea link's railings stop it; a head-on hit stops
 it dead, a glancing one scrapes along. It can't climb a slope steeper than about 32°. Drive into a
@@ -210,6 +225,8 @@ js/03c-worldassets.js swaps in scanned Poly Haven assets as they load: HDRI sky
                       + image lighting, PBR ground/plaster, trees, street props
 js/03b-city.js        the city district: street grid, walk-in houses, flats,
                       shops, hospital, school, police station, park
+js/03r-terrain.js     the islands' ground shaded from real scans (sand, grass, forest floor, rock)
+js/03s-flyover.js     the elevated corridor on piers over the seafront road
 js/03d-islands.js     the wider world: north outskirts, Sagar Setu sea link,
                       the Navadweep Islands (island.glb), tracks, places, road graph
 js/03e-temple.js      Shri Jagannath Mandir (temple.glb): walk-in passages,
@@ -1938,6 +1955,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | Asset | Source | Licence |
 |---|---|---|
 | Sky HDRI, asphalt, pavers, plaster, sand, concrete textures | [Poly Haven](https://polyhaven.com) | CC0 |
+| Nature scans (`assets/nature/`): damp beach sand, leafy grass, forest floor, rock face, coastal rocks, palm and brown bark (`tools/fetch-nature.mjs`) | [Poly Haven](https://polyhaven.com) | CC0 |
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
 | District residents (`assets/people/base/`) | MakeHuman base mesh and targets | CC0 |

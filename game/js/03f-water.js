@@ -75,29 +75,29 @@ LVS.Water = (function () {
     "  vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 V = toCam / dist;",
     "  vec2 p = vW.xz;",
     "  vec2 n2 = rip(p, 0.045, vec2(0.012, 0.008)) + 0.7 * rip(p, 0.11, vec2(-0.019, 0.014)) + 1.2 * rip(p, 0.011, vec2(0.004, -0.003));",
-    "  n2 *= uChop * (1.0 - clamp(dist / 1400.0, 0.0, 0.8));",
+    "  n2 *= uChop * 0.75 * (1.0 - clamp(dist / 900.0, 0.0, 0.85));",
     "  vec3 N = normalize(vec3(n2.x, 1.0, n2.y));",
-    "  float depth = vDepth;",
+    "  float depth = vDepth, cdepth = -1.0;",
     "  if (uDepthMode > 0.5) {",
-    "    depth = 30.0;",
-    "    vec2 uv = (p - uGroundRect.xy) / uGroundRect.zw;",
-    "    if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) { float g = texture2D(uGround, uv).r; depth = vW.y - mix(" + D0.toFixed(1) + ", " + D1.toFixed(1) + ", g); if (g < 0.003) depth = 30.0; }",
+        "    vec2 uv = (p - uGroundRect.xy) / uGroundRect.zw;",
+    "    if (uv.x > 0.0 && uv.y > 0.0 && uv.x < 1.0 && uv.y < 1.0) { vec2 gg = texture2D(uGround, uv).rg; depth = min(vDepth, vW.y - mix(" + D0.toFixed(1) + ", " + D1.toFixed(1) + ", gg.r)); cdepth = min(vDepth, vW.y - mix(" + D0.toFixed(1) + ", " + D1.toFixed(1) + ", gg.g)); if (gg.r < 0.003) depth = vDepth; if (gg.g < 0.003) cdepth = vDepth; }",
     "  }",
     "  float cosT = max(dot(N, V), 0.0);",
-    "  float F = 0.02 + 0.98 * pow(1.0 - cosT, 5.0);",
+    "  float F = 0.02 + 0.7 * pow(1.0 - cosT, 5.0);",
     "  vec3 R = reflect(-V, N); R.y = abs(R.y);",
-    "  vec3 sky = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.5));",
+    "  vec3 sky = mix(uHorizon, uZenith, pow(clamp(R.y, 0.0, 1.0), 0.35)) * 0.92;",
     "  float sd = max(dot(R, uSunDir), 0.0);",
     "  vec3 spec = uSunCol * (pow(sd, 900.0) * 7.0 + pow(sd, 90.0) * 0.35);",
-    "  float dd = clamp(depth / 7.0, 0.0, 1.0);",
+    "  float dd = clamp((cdepth < 0.0 ? depth : cdepth) / 9.0, 0.0, 1.0);",
     "  vec3 body = mix(uShallow, uDeep, sqrt(dd)) * (0.08 + 0.92 * uDay);",
     "  body += uShallow * 0.18 * uDay * max(dot(normalize(vec3(N.x, 0.15, N.z)), -uSunDir), 0.0);",
+    "  F *= smoothstep(0.0, 0.6, depth);",
     "  vec3 col = mix(body, sky, F) + spec;",
     "  float fo = 1.0 - smoothstep(0.05, 0.75, depth);",
     "  float fnz = texture2D(uNormal, p * 0.21 + vec2(uTime * 0.03, uTime * 0.01)).b;",
     "  fo *= smoothstep(0.35, 0.8, fnz + 0.3 * sin(depth * 10.0 - uTime * 1.7));",
     "  col = mix(col, vec3(0.93, 0.96, 0.97) * (0.15 + 0.85 * uDay), clamp(fo, 0.0, 1.0) * 0.85);",
-    "  float alpha = mix(0.35, 1.0, smoothstep(0.0, 2.2, depth));",
+    "  float alpha = smoothstep(0.0, 0.35, depth) * mix(0.3, 1.0, smoothstep(0.25, 2.6, depth));",   // clear at the very edge: the waterline follows the sand, not the triangles
     "  alpha = clamp(max(alpha, F + fo * 0.6), 0.0, 1.0);",
     "  gl_FragColor = vec4(col, alpha);",
     "  #include <tonemapping_fragment>",
@@ -114,7 +114,7 @@ LVS.Water = (function () {
       uNormal: { value: null }, uGround: { value: null }, uGroundRect: { value: new THREE.Vector4(0, 0, 1, 1) },
       uSunDir: { value: new THREE.Vector3(0.4, 0.7, -0.3).normalize() }, uSunCol: { value: new THREE.Color(1, 0.95, 0.85) },
       uHorizon: { value: new THREE.Color(0.75, 0.82, 0.88) }, uZenith: { value: new THREE.Color(0.2, 0.42, 0.75) },
-      uDeep: { value: lin(o.deep || 0x0b3d5c) }, uShallow: { value: lin(o.shallow || 0x2fb3a8) }
+      uDeep: { value: lin(o.deep || 0x0a4f78) }, uShallow: { value: lin(o.shallow || 0x3fd6c6) }
     }]);
     u.uNormal.value = normTex;
     var m = new THREE.ShaderMaterial({ uniforms: u, vertexShader: VS, fragmentShader: FS, fog: true, transparent: true, depthWrite: true });
@@ -132,6 +132,15 @@ LVS.Water = (function () {
       var v = h === null ? 0 : Math.max(1, Math.min(255, Math.round((h - D0) / (D1 - D0) * 255)));
       data[o] = data[o + 1] = data[o + 2] = v; data[o + 3] = 255;
     }
+    // green: the same seabed, blurred over ~10 m, for the water's colour, so the turquoise shelves off
+    // smoothly from the beach instead of following the model's big flat triangles
+    var B = new Float32Array(N * N), B2 = new Float32Array(N * N), RB = 4;
+    for (var q = 0; q < N * N; q++) B[q] = data[q * 4];
+    for (var pass = 0; pass < 2; pass++) {
+      for (var j2 = 0; j2 < N; j2++) for (var i2 = 0; i2 < N; i2++) { var s2 = 0, n2 = 0; for (var a2 = -RB; a2 <= RB; a2++) { var ii = i2 + a2; if (ii < 0 || ii >= N) continue; s2 += B[j2 * N + ii]; n2++; } B2[j2 * N + i2] = s2 / n2; }
+      for (var j3 = 0; j3 < N; j3++) for (var i3 = 0; i3 < N; i3++) { var s3 = 0, n3 = 0; for (var b3 = -RB; b3 <= RB; b3++) { var jj = j3 + b3; if (jj < 0 || jj >= N) continue; s3 += B2[jj * N + i3]; n3++; } B[j3 * N + i3] = s3 / n3; }
+    }
+    for (var q2 = 0; q2 < N * N; q2++) data[q2 * 4 + 1] = Math.round(Math.max(data[q2 * 4] ? 1 : 0, B[q2]));
     var t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
     t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearFilter; t.needsUpdate = true;
     t.userData = { rect: new THREE.Vector4(r.x0, r.z0, r.x1 - r.x0, r.z1 - r.z0) };
@@ -245,7 +254,7 @@ LVS.Water = (function () {
       if (!I || !I.ready()) { setTimeout(whenIslands, 800); return; }
       try {
         groundTex = makeGroundTex();
-        if (groundTex && far) { far.material.uniforms.uGround.value = groundTex; far.material.uniforms.uGroundRect.value = groundTex.userData.rect; far.material.uniforms.uDepthMode.value = 1; }
+        [far, ocean].forEach(function (w) { if (!groundTex || !w || !w.material.uniforms) return; var u = w.material.uniforms; u.uGround.value = groundTex; u.uGroundRect.value = groundTex.userData.rect; u.uDepthMode.value = 1; });   // the islands' shelves show through both seas
         buildLakes();
       } catch (e) { if (window.console) console.warn("Water:", e.message); }
     }

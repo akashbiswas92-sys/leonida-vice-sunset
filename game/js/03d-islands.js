@@ -380,6 +380,8 @@ LVS.Islands = (function () {
     var sandMat = new THREE.MeshStandardMaterial({ color: 0xdcc49a, roughness: 1 });
     var sand = new THREE.Mesh(new THREE.PlaneGeometry(44, 262), sandMat);
     sand.rotation.x = -Math.PI / 2; sand.position.set(40, -0.04, -339); sand.receiveShadow = true; g.add(sand);
+    tl.load("assets/world/sand_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(11, 65); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; sandMat.map = t; sandMat.color.set(0xf2e6d2); sandMat.needsUpdate = true; });
+    tl.load("assets/world/sand_nor.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(11, 65); sandMat.normalMap = t; sandMat.needsUpdate = true; });
     // the seafront road runs on north, then west to the temple gate
     // (the city's own asphalt and lane dashes: the road doesn't change where the city ends)
     var r1 = new THREE.Mesh(new THREE.PlaneGeometry(18, 52), new THREE.MeshStandardMaterial({ color: 0x45474c, roughness: 0.94 }));
@@ -416,6 +418,12 @@ LVS.Islands = (function () {
     var deckMat = new THREE.MeshStandardMaterial({ map: roadTex(), roughness: 0.92 });
     var steel = new THREE.MeshStandardMaterial({ color: 0xdfe3e8, roughness: 0.35, metalness: 0.6 });
     var lampMat = new THREE.MeshStandardMaterial({ color: 0xfff2c8, emissive: 0xffd68a, emissiveIntensity: 1.2 });
+    var barrier = new THREE.MeshStandardMaterial({ color: 0xd9d6cf, roughness: 0.8 });
+    var cableMat = new THREE.MeshStandardMaterial({ color: 0xf1f3f5, roughness: 0.4, metalness: 0.3 });
+    // smooth pale concrete like the real link's towers (the scanned concrete, when its maps are in)
+    var tl = new THREE.TextureLoader();
+    tl.load("assets/world/concrete_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 6); t.colorSpace = THREE.SRGBColorSpace; conc.map = t; conc.color.set(0xf0ece4); conc.needsUpdate = true; var t2 = t.clone(); t2.repeat.set(8, 1); t2.needsUpdate = true; barrier.map = t2; barrier.needsUpdate = true; });
+    tl.load("assets/world/concrete_nor.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(2, 6); conc.normalMap = t; conc.needsUpdate = true; });
     // the deck, ramp and all, as one strip: top, sides and underside, sampled every 2 m
     var xs = []; for (var x = RAMP0; x <= BX1 + 4; x += 2) xs.push(x);
     var top = [], uv = [], idx = [], hw = BW / 2;
@@ -441,60 +449,80 @@ LVS.Islands = (function () {
     });
     var sg = new THREE.BufferGeometry(); sg.setAttribute("position", new THREE.Float32BufferAttribute(side, 3)); sg.setIndex(sidx); sg.computeVertexNormals();
     var sm = new THREE.Mesh(sg, conc); sm.castShadow = true; sm.receiveShadow = true; g.add(sm);
-    var under = new THREE.Mesh(new THREE.PlaneGeometry(BX1 - 56, BW), conc);
-    under.rotation.x = Math.PI / 2; under.position.set((56 + BX1) / 2, deckY - 1.4, BZ); g.add(under);
-    // railings, lamps and piers
-    var railGeo = new THREE.BoxGeometry(2.05, 0.12, 0.12), postGeo = new THREE.BoxGeometry(0.12, 1.05, 0.12);
-    var rails = new THREE.InstancedMesh(railGeo, steel, xs.length * 4), posts = new THREE.InstancedMesh(postGeo, steel, xs.length * 2);
+    var under = new THREE.Mesh(new THREE.PlaneGeometry(BX1 - RAMP1, BW), conc);       // only where the deck is level: on the ramp it would poke through
+    under.rotation.x = Math.PI / 2; under.position.set((RAMP1 + BX1) / 2, deckY - 1.4, BZ); g.add(under);
+    // concrete crash barriers both sides (a parapet with a steel rail on top), lamps and piers
+    var parGeo = new THREE.BoxGeometry(2.04, 0.85, 0.32), railGeo = new THREE.BoxGeometry(2.05, 0.08, 0.1);
+    var pars = new THREE.InstancedMesh(parGeo, barrier, xs.length * 2), rails = new THREE.InstancedMesh(railGeo, steel, xs.length * 2);
     var m = new THREE.Matrix4(), q = new THREE.Quaternion(), e = new THREE.Euler(), sc = new THREE.Vector3(1, 1, 1), p = new THREE.Vector3(), ri = 0, pi = 0;
     xs.forEach(function (x, i) {
       if (i === 0) return;
       var y0 = bridgeY(x - 2), y1 = bridgeY(x), ang = Math.atan2(y1 - y0, 2);
-      [BZ - hw + 0.1, BZ + hw - 0.1].forEach(function (zz) {
-        [0.55, 1.05].forEach(function (hh) {
-          e.set(0, 0, ang); q.setFromEuler(e); p.set(x - 1, (y0 + y1) / 2 + hh, zz); m.compose(p, q, sc); rails.setMatrixAt(ri++, m);
-        });
-        e.set(0, 0, 0); q.setFromEuler(e); p.set(x, y1 + 0.52, zz); m.compose(p, q, sc); posts.setMatrixAt(pi++, m);
+      [BZ - hw + 0.16, BZ + hw - 0.16].forEach(function (zz) {
+        e.set(0, 0, ang); q.setFromEuler(e);
+        p.set(x - 1, (y0 + y1) / 2 + 0.42, zz); m.compose(p, q, sc); pars.setMatrixAt(pi++, m);
+        p.set(x - 1, (y0 + y1) / 2 + 1.1, zz); m.compose(p, q, sc); rails.setMatrixAt(ri++, m);
       });
     });
-    rails.count = ri; posts.count = pi; g.add(rails); g.add(posts);
+    pars.count = pi; rails.count = ri; pars.castShadow = true; pars.receiveShadow = true; g.add(pars); g.add(rails);
+    // rail posts every 2 m between parapet and rail
+    var postGeo = new THREE.BoxGeometry(0.07, 0.3, 0.07), posts = new THREE.InstancedMesh(postGeo, steel, xs.length * 2), qi = 0;
+    xs.forEach(function (x) { [BZ - hw + 0.16, BZ + hw - 0.16].forEach(function (zz) { m.makeTranslation(x, bridgeY(x) + 0.98, zz); posts.setMatrixAt(qi++, m); }); });
+    posts.count = qi; g.add(posts);
     for (var lx = 30; lx < BX1; lx += 40) {
       [BZ - hw + 0.3, BZ + hw - 0.3].forEach(function (zz, s) {
-        var y = bridgeY(lx);
+        var y = bridgeY(lx) + 0.85;
         var pole = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 7, 6), steel); pole.position.set(lx, y + 3.5, zz); g.add(pole);
         var arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.6), steel); arm.position.set(lx, y + 7, zz + (s ? -0.8 : 0.8)); g.add(arm);
         var lamp = new THREE.Mesh(new THREE.BoxGeometry(0.5, 0.15, 0.3), lampMat); lamp.position.set(lx, y + 6.9, zz + (s ? -1.5 : 1.5)); g.add(lamp);
       });
     }
-    var pierGeo = new THREE.CylinderGeometry(1.2, 1.4, 1, 12);
+    // piers: a tapered column under the deck's middle with a hammerhead cap, standing in the sea
+    var pierGeo = new THREE.CylinderGeometry(1.5, 1.9, 1, 16);
     for (var px = 70; px < BX1 - 4; px += 30) {
-      [BZ - 3.5, BZ + 3.5].forEach(function (zz) {
-        var h = bridgeY(px) - 1.4 + 6;
-        var pr = new THREE.Mesh(pierGeo, conc); pr.scale.y = h; pr.position.set(px, -6 + h / 2, zz); pr.castShadow = true; g.add(pr);
-      });
-      var cap = new THREE.Mesh(new THREE.BoxGeometry(2.4, 1, BW - 1), conc); cap.position.set(px, bridgeY(px) - 1.8, BZ); g.add(cap);
+      var ph = bridgeY(px) - 2.4 + 8;
+      var pr = new THREE.Mesh(pierGeo, conc); pr.scale.set(1, ph, 1.5); pr.position.set(px, -8 + ph / 2, BZ); pr.castShadow = true; g.add(pr);
+      var cap = new THREE.Mesh(new THREE.BoxGeometry(2.8, 1.1, BW - 0.6), conc); cap.position.set(px, bridgeY(px) - 1.95, BZ); cap.castShadow = true; g.add(cap);
     }
-    // the cable-stayed towers (an inverted Y each) with their fans of stays
-    var towerX = [175, 265];
+    // the cable-stayed towers, like the sea link's: an inverted Y whose legs stand clear either side of
+    // the deck, meet well above the traffic and rise as one tall mast; two planes of stays fan down
+    // from the mast to the deck's edges
+    var towerX = [175, 265], cab = [];
+    function prism(a, b, w0, w1, d0, d1) {        // a tapered four-sided column from point a to point b
+      var dir = new THREE.Vector3().subVectors(b, a), L = dir.length();
+      var geo = new THREE.CylinderGeometry(1, 1, L, 4, 1);
+      var P = geo.attributes.position;
+      for (var i = 0; i < P.count; i++) { var t = (P.getY(i) + L / 2) / L, w = w0 + (w1 - w0) * t, d = d0 + (d1 - d0) * t; P.setX(i, P.getX(i) * w); P.setZ(i, P.getZ(i) * d); }
+      geo.rotateY(Math.PI / 4); geo.computeVertexNormals();
+      var mesh = new THREE.Mesh(geo, conc);
+      mesh.position.copy(a).add(b).multiplyScalar(0.5);
+      mesh.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+      mesh.castShadow = true; mesh.receiveShadow = true;
+      return mesh;
+    }
     towerX.forEach(function (tx) {
-      var y = bridgeY(tx), TH = 58;
+      var y = bridgeY(tx), TH = 96, join = y + 26, legZ = hw + 2.2;
       [-1, 1].forEach(function (sd) {
-        var leg = new THREE.Mesh(new THREE.BoxGeometry(1.4, TH * 0.62, 1.6), conc);
-        leg.position.set(tx, y + TH * 0.31 - 1, BZ + sd * 4.2); leg.rotation.x = -sd * 0.16; leg.castShadow = true; g.add(leg);
+        g.add(prism(new THREE.Vector3(tx, -6, BZ + sd * legZ), new THREE.Vector3(tx, join, BZ + sd * 0.9), 2.2, 1.5, 2.0, 1.4));
       });
-      var mast = new THREE.Mesh(new THREE.BoxGeometry(1.6, TH * 0.42, 1.8), conc); mast.position.set(tx, y + TH * 0.79 - 1, BZ); mast.castShadow = true; g.add(mast);
-      var cap2 = new THREE.Mesh(new THREE.ConeGeometry(1.2, 3, 4), conc); cap2.position.set(tx, y + TH + 0.5, BZ); cap2.rotation.y = Math.PI / 4; g.add(cap2);
-      var below = new THREE.Mesh(new THREE.BoxGeometry(3, deckY + 6, 3), conc); below.position.set(tx, (deckY - 6) / 2, BZ); g.add(below);
-      var cv = [];
-      for (var k = 1; k <= 10; k++) {
+      g.add(prism(new THREE.Vector3(tx, join - 1.5, BZ), new THREE.Vector3(tx, y + TH, BZ), 2.4, 1.1, 1.9, 0.9));
+      var strut = new THREE.Mesh(new THREE.BoxGeometry(2.2, 1.6, 2 * legZ + 1.5), conc); strut.position.set(tx, y - 2.2, BZ); strut.castShadow = true; g.add(strut);
+      for (var k = 1; k <= 14; k++) {
         [-1, 1].forEach(function (dir) {
-          var ax = tx + dir * k * 4.6, ay = bridgeY(ax) + 0.3;
-          [-1, 1].forEach(function (sd) { cv.push(tx, y + TH * 0.62 + k * 1.6, BZ, ax, ay, BZ + sd * (hw - 0.6)); });
+          var ax = tx + dir * (8 + k * 6.2), ay = bridgeY(ax) + 1.2, my = join + 12 + k * 3.8;
+          [-1, 1].forEach(function (sd) { cab.push([tx, my, BZ + sd * 0.7, ax, ay, BZ + sd * (hw + 0.35)]); });
         });
       }
-      var cg = new THREE.BufferGeometry(); cg.setAttribute("position", new THREE.Float32BufferAttribute(cv, 3));
-      g.add(new THREE.LineSegments(cg, new THREE.LineBasicMaterial({ color: 0xeef2f6 })));
     });
+    // the stays as real cables (thin cylinders), every one an instance
+    var cg = new THREE.CylinderGeometry(0.07, 0.07, 1, 5, 1), cm = new THREE.InstancedMesh(cg, cableMat, cab.length), va = new THREE.Vector3(), vb = new THREE.Vector3(), up = new THREE.Vector3(0, 1, 0);
+    cab.forEach(function (c, i) {
+      va.set(c[0], c[1], c[2]); vb.set(c[3], c[4], c[5]);
+      var d = new THREE.Vector3().subVectors(vb, va), L = d.length();
+      q.setFromUnitVectors(up, d.normalize()); p.copy(va).add(vb).multiplyScalar(0.5); sc.set(1, L, 1);
+      m.compose(p, q, sc); cm.setMatrixAt(i, m);
+    });
+    sc.set(1, 1, 1); g.add(cm);
     scene.add(g);
   }
 
@@ -553,6 +581,7 @@ LVS.Islands = (function () {
       meshGeo = mesh.geometry;
       raster(mesh.geometry);
       var m = mesh.material; m.side = THREE.FrontSide; m.metalness = 0; m.roughness = 1; m.envMapIntensity = 0.6;
+      if (LVS.Terrain) LVS.Terrain.island(m, { sea: 0 });       // real ground scans over the painted atlas (js/03r-terrain.js)
       island = gl.scene;
       island.scale.set(S, S, S); island.rotation.y = Math.PI; island.position.set(CX, -SEA * S - DROP, CZ);
       island.traverse(function (o) { if (o.isMesh) { o.receiveShadow = true; o.castShadow = false; } });
