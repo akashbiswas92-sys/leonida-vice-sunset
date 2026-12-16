@@ -245,6 +245,8 @@ LVS.City = (function () {
   function propOf(obj, instanceId) {
     var type = obj && obj.userData.propType, pt = type && props[type];
     if (!pt || !pt.map || instanceId === undefined || pt.map[instanceId] === undefined) return null;
+    // a far-off tree is the simple stand-in (treeLo) of a real one, placed with it: edit the real tree
+    if (type === "treeLo" && props.tree && props.tree.place[pt.map[instanceId]]) return { type: "tree", i: pt.map[instanceId] };
     return { type: type, i: pt.map[instanceId] };
   }
   function propGet(type, i) {
@@ -257,6 +259,10 @@ LVS.City = (function () {
     var g = propGet(type, i), base = pl.base || (pl.base = (function () { var sc = new THREE.Vector3(); pl.m.decompose(new THREE.Vector3(), new THREE.Quaternion(), sc); return [sc.x, sc.y, sc.z]; })());
     if (e.x !== undefined) pl.x = e.x; if (e.z !== undefined) pl.z = e.z; if (e.yaw !== undefined) pl.yaw = e.yaw; if (e.s !== undefined) pl.s = e.s;
     if (e.del !== undefined) pl.del = !!e.del; if (e.walk !== undefined) pl.walk = !!e.walk;
+    if (type === "tree" && props.treeLo) {            // its far stand-in moves, turns, goes with it
+      var lo = props.treeLo.place[i];
+      if (lo) { lo.x = pl.x; lo.z = pl.z; lo.yaw = pl.yaw; lo.s = pl.s; lo.del = pl.del; }
+    }
     var y = e.y !== undefined ? e.y : g.y, s = pl.s || 1;
     pl.m.compose(new THREE.Vector3(pl.x, y, pl.z), new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), pl.yaw), new THREE.Vector3(base[0] * s, base[1] * s, base[2] * s));
     if (pl._col) { PH.remove(pl._col); pl._col = null; }

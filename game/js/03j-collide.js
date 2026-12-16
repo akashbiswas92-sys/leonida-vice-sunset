@@ -85,9 +85,25 @@ LVS.Collide = (function () {
         var dx = o.x - cp.x, dz = o.z - cp.z, rr = cr * 0.92 + o.r, d2 = dx * dx + dz * dz;
         if (d2 >= rr * rr) return;
         var d = Math.sqrt(d2) || 1e-3, nx = d2 > 1e-8 ? dx / d : Math.cos(c.yaw || 0), nz = d2 > 1e-8 ? dz / d : -Math.sin(c.yaw || 0);
-        var push = rr - d;
-        if (sp > 3 && sV.strength > 0) push += Math.min(2.5, sp * 0.05 * sV.strength);       // thrown clear
-        o.x += nx * push; o.z += nz * push; o.set(o.x, o.z);
+        // someone in front of a moving car is knocked to the side, never carried along ahead of it
+        if (sp > 1) {
+          var fx = Math.sin(c.yaw || 0), fz = Math.cos(c.yaw || 0), ahead = nx * fx + nz * fz;
+          if (ahead > 0.35) {
+            var side = (nx * fz - nz * fx) >= 0 ? 1 : -1, lx = fz * side, lz = -fx * side;
+            nx = nx * 0.35 + lx; nz = nz * 0.35 + lz; var nl = Math.hypot(nx, nz) || 1; nx /= nl; nz /= nl;
+          }
+        }
+        var push = rr - d, key = o.who === "player" ? st.player : o.who;
+        // thrown clear ONCE per hit (not every frame you're still touching it: that used to carry
+        // someone along in front of a car, metres a frame, into walls and out to sea)
+        var fresh = sp > 4 && sV.strength > 0 && performance.now() - (hitT.get(key) || 0) >= 1500;
+        if (fresh) push += Math.min(1.6, sp * 0.04 * sV.strength);
+        var ox = o.x, oz = o.z, tx = o.x + nx * push, tz = o.z + nz * push;
+        if (!isFinite(tx) || !isFinite(tz)) return;
+        if (LVS.Islands && LVS.Islands.step) { var stp = LVS.Islands.step(ox, oz, tx, tz); tx = stp.x; tz = stp.z; }   // never into the sea
+        var lv = o.who === "player" ? (st.player.lv || 0) : (o.who.lv || 0);
+        var rc = LVS.Physics.resolveCircle(tx, tz, o.r, 0, lv); tx = rc.x; tz = rc.z;     // nor through a wall
+        o.x = tx; o.z = tz; o.set(o.x, o.z);
         if (sp > 4 && sV.strength > 0) hitBy(o, c, sp);
       });
     });

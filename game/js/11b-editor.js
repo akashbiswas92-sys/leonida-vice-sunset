@@ -78,6 +78,7 @@ LVS.Editor = (function () {
   function applyOne(key, e) {
     var C = LVS.City, mp = /^prop:(.+):(\d+)$/.exec(key), mt = /^ptype:(.+)$/.exec(key);
     if (mp) return !!(C && C.propSet && C.propSet(mp[1], +mp[2], e));
+    if (/^inst:/.test(key)) return applyInstSaved(key, e);
     if (mt) { var g0 = C && C.propGet && C.propGet(mt[1], 0); if (!g0) return false; for (var pi = 0; C.propGet(mt[1], pi); pi++) C.propSet(mt[1], pi, { walk: !!e.walk }); return true; }
     var obj = resolveKey(key);
     if (!obj) return false;
@@ -99,7 +100,7 @@ LVS.Editor = (function () {
     var tries = 0;
     var t = setInterval(function () {
       pending = pending.filter(function (k) { return !applyOne(k, all[k]); });
-      if (!pending.length || ++tries > 20) clearInterval(t);
+      if (!pending.length || ++tries > 60) clearInterval(t);     // the islands' plants can take a while to grow
     }, 1500);
     pending = pending.filter(function (k) { return !applyOne(k, all[k]); });
   }
@@ -110,15 +111,22 @@ LVS.Editor = (function () {
     ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
     ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
     ray.setFromCamera(ndc, st.camera);
-    var hits = ray.intersectObjects(st.scene.children, true);
+    var hits = ray.intersectObjects(st.scene.children, true), blockD = Infinity;
     for (var i = 0; i < hits.length; i++) {
       var o = hits[i].object;
+      if (hits[i].distance > blockD + 3) break;     // behind the ground or a hill you tapped: not that
+
       if (o === proxy) return proxy;
       // one piece of the city's furniture or street props
       if (o.isInstancedMesh && o.userData.propType && LVS.City && LVS.City.propOf) {
         var pr = LVS.City.propOf(o, hits[i].instanceId);
         if (pr && proxy && proxy.parent && proxy.userData.prop.type === pr.type && proxy.userData.prop.i === pr.i) return proxy;
         if (pr) return makeProxy(pr);
+      }
+      // one tree, palm, bush or roadside thing out of a big shared (instanced) set
+      if (o.isInstancedMesh && hits[i].instanceId !== undefined && !o.userData.propType && (function () { for (var q0 = o; q0; q0 = q0.parent) if (!q0.visible) return false; return true; })()) {
+        var ip = instProxy(o, hits[i].instanceId);
+        if (ip) return ip;
       }
       // something you built in World Studio
       for (var w = o; w; w = w.parent) if (w.userData && w.userData.ws) return w;
@@ -131,7 +139,7 @@ LVS.Editor = (function () {
       // skip the ground / road / sea / sky (anything enormous)
       var box = new THREE.Box3().setFromObject(o);
       var size = box.getSize(new THREE.Vector3());
-      if (Math.max(size.x, size.z) > 80) continue;
+      if (Math.max(size.x, size.z) > 80) { var fl = o.name === "far-sea" || /sky/i.test(o.name || ""); if (!fl) blockD = Math.min(blockD, hits[i].distance); continue; }
       return o;
     }
     return null;
@@ -150,17 +158,125 @@ LVS.Editor = (function () {
     st.scene.add(proxy);
     return proxy;
   }
-  function kindOf(obj) { return !obj ? null : obj.userData.prop ? "prop" : obj.userData.ws ? "ws" : "scene"; }
+  /* ---------- one instance of an InstancedMesh (island trees and plants, roadside rows) ----------
+     A tree is drawn by several instanced meshes at once (near and far versions, one per part):
+     its "members" are every instance in the same set standing on the same spot (island life) or
+     with the same index in the same row (roadside props). A box stands in for it; on release the
+     members follow, the trunk's collider moves too, and the edit is saved by where it first stood. */
+  var instRec = {};          // key -> { key, fam, x0, z0, members: [{ im, idx, base }], D: Matrix4, col, colR }
+  var _m1 = new THREE.Matrix4(), _v1 = new THREE.Vector3(), _q1 = new THREE.Quaternion(), _s1 = new THREE.Vector3();
+  function famOf(im) {
+    for (var a = im; a; a = a.parent) if (a.name === "island-life") return { fam: "il", root: a };
+    var m = /^w:(.+):\d+$/.exec(im.userData.editId || ""); if (m) return { fam: "w:" + m[1], root: st.scene, tag: m[1] };
+    return null;
+  }
+  function instPos(im, idx) { im.getMatrixAt(idx, _m1); return _v1.setFromMatrixPosition(_m1).clone(); }
+  function findMembers(F, x0, z0, idx0) {
+    var out = [];
+    if (F.fam === "il") {
+      F.root.traverse(function (o) {
+        if (!o.isInstancedMesh) return;
+        var a = o.instanceMatrix.array;
+        for (var k = 0; k < o.count; k++) {
+          var dx = a[k * 16 + 12] - x0, dz = a[k * 16 + 14] - z0;
+          if (dx * dx + dz * dz < 0.0004) { var mm = new THREE.Matrix4(); o.getMatrixAt(k, mm); out.push({ im: o, idx: k, base: mm }); }
+        }
+      });
+    } else {
+      st.scene.children.forEach(function (o) {
+        if (!o.isInstancedMesh || (o.userData.editId || "").indexOf("w:" + F.tag + ":") !== 0 || idx0 >= o.count) return;
+        var mm = new THREE.Matrix4(); o.getMatrixAt(idx0, mm); out.push({ im: o, idx: idx0, base: mm });
+      });
+    }
+    return out;
+  }
+  function instKey(F, x0, z0, idx) { return "inst:" + F.fam + ":" + (F.fam === "il" ? x0.toFixed(2) + "," + z0.toFixed(2) : idx); }
+  function recFor(im, idx) {
+    for (var k in instRec) { var R = instRec[k]; for (var j = 0; j < R.members.length; j++) if (R.members[j].im === im && R.members[j].idx === idx) return R; }
+    return null;
+  }
+  function makeRec(F, x0, z0, idx) {
+    var key = instKey(F, x0, z0, idx);
+    if (instRec[key]) return instRec[key];
+    var mem = findMembers(F, x0, z0, idx); if (!mem.length) return null;
+    var R = { key: key, fam: F.fam, x0: x0, z0: z0, idx: idx, members: mem, D: new THREE.Matrix4() };
+    if (F.fam === "il" && LVS.Physics.circleNear) { R.col = LVS.Physics.circleNear(x0, z0, 0.6, "tree"); if (R.col) R.colR = R.col.r; }
+    instRec[key] = R;
+    return R;
+  }
+  function applyInst(R, D, del, hex) {
+    if (D) R.D.copy(D);
+    R.del = !!del;
+    R.members.forEach(function (m) {
+      if (R.del) _m1.makeScale(0, 0, 0); else _m1.multiplyMatrices(R.D, m.base);
+      m.im.setMatrixAt(m.idx, _m1); m.im.instanceMatrix.needsUpdate = true;
+      if (hex !== undefined && hex !== null && m.im.instanceColor) { m.im.setColorAt(m.idx, new THREE.Color(hex)); m.im.instanceColor.needsUpdate = true; }
+      m.im.boundingSphere = null; m.im.boundingBox = null;          // three.js works them out again (raycasts, culling)
+    });
+    if (R.col !== undefined || R.fam === "il") {
+      if (R.col) { LVS.Physics.remove(R.col); R.col = null; }
+      if (!R.del && R.colR) {
+        R.D.decompose(_v1, _q1, _s1);
+        var p = new THREE.Vector3(R.x0, 0, R.z0).applyMatrix4(R.D);
+        R.col = LVS.Physics.addCircle(p.x, p.z, R.colR * _s1.x, "tree");
+      }
+    }
+  }
+  function instProxy(im, idx) {
+    var F = famOf(im); if (!F) return null;
+    var R = recFor(im, idx);
+    if (!R) { var p0 = instPos(im, idx); R = makeRec(F, p0.x, p0.z, idx); }
+    if (!R) return null;
+    if (proxy && proxy.parent && proxy.userData.inst === R) return proxy;
+    if (proxy && proxy.parent) proxy.parent.remove(proxy);
+    // the box: the members' shape where they stand now, measured about the original spot
+    var bb = new THREE.Box3(), gb = new THREE.Box3(), T0 = new THREE.Matrix4().makeTranslation(-R.x0, 0, -R.z0);
+    R.members.forEach(function (m) {
+      if (!m.im.geometry.boundingBox) m.im.geometry.computeBoundingBox();
+      gb.copy(m.im.geometry.boundingBox).applyMatrix4(_m1.multiplyMatrices(T0, m.base)); bb.union(gb);
+    });
+    var sz = bb.getSize(new THREE.Vector3()), c = bb.getCenter(new THREE.Vector3());
+    if (Math.max(sz.x, sz.z) > 60) return null;                   // not one thing after all
+    var geo = new THREE.BoxGeometry(Math.max(0.3, sz.x), Math.max(0.3, sz.y), Math.max(0.3, sz.z));
+    geo.translate(c.x, c.y, c.z);
+    proxy = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: 0x00ffcc, wireframe: true, transparent: true, opacity: 0.6 }));
+    _m1.multiplyMatrices(R.D, new THREE.Matrix4().makeTranslation(R.x0, 0, R.z0));
+    _m1.decompose(proxy.position, proxy.quaternion, proxy.scale);
+    proxy.userData.inst = R; proxy.userData.noEdit = true;
+    st.scene.add(proxy);
+    return proxy;
+  }
+  // the editor's box → the members' new transform
+  function instFromProxy(R) {
+    proxy.updateMatrix();
+    return new THREE.Matrix4().multiplyMatrices(proxy.matrix, new THREE.Matrix4().makeTranslation(-R.x0, 0, -R.z0));
+  }
+  function applyInstSaved(key, e) {
+    var m = /^inst:(il|w:.+):(-?[\d.]+),(-?[\d.]+)$/.exec(key), mw = /^inst:(w:.+):(\d+)$/.exec(key), F = null, R = null;
+    if (m && m[1] === "il") {
+      var il = st.scene.getObjectByName("island-life"); if (!il) return false;
+      R = makeRec({ fam: "il", root: il }, +m[2], +m[3], -1);
+    } else if (mw) {
+      F = { fam: mw[1], root: st.scene, tag: mw[1].slice(2) };
+      var probe = st.scene.children.filter(function (o) { return o.isInstancedMesh && (o.userData.editId || "").indexOf("w:" + F.tag + ":") === 0; })[0];
+      if (!probe) return false;
+      var p0 = instPos(probe, +mw[2]); R = makeRec(F, p0.x, p0.z, +mw[2]);
+    }
+    if (!R) return false;
+    applyInst(R, e.m ? new THREE.Matrix4().fromArray(e.m) : null, e.del, e.c);
+    return true;
+  }
+  function kindOf(obj) { return !obj ? null : obj.userData.inst ? "inst" : obj.userData.prop ? "prop" : obj.userData.ws ? "ws" : "scene"; }
   var selKind = null, s0 = 1;
   function select(obj) {
     if (proxy && obj !== proxy) { if (proxy.parent) proxy.parent.remove(proxy); proxy = null; }
     sel = obj;
     selKind = kindOf(obj);
-    selKey = !obj ? null : selKind === "prop" ? "prop:" + obj.userData.prop.type + ":" + obj.userData.prop.i : selKind === "ws" ? "ws:" + obj.userData.ws : keyFor(obj);
+    selKey = !obj ? null : selKind === "inst" ? obj.userData.inst.key : selKind === "prop" ? "prop:" + obj.userData.prop.type + ":" + obj.userData.prop.i : selKind === "ws" ? "ws:" + obj.userData.ws : keyFor(obj);
     selDynamic = isDynamicKey(selKey);
     s0 = obj ? obj.scale.x : 1;
     if (helper) { st.scene.remove(helper); helper = null; }
-    if (sel && selKind !== "prop") {
+    if (sel && selKind !== "prop" && selKind !== "inst") {
       helper = new THREE.BoxHelper(sel, 0x00ffcc);
       st.scene.add(helper);
     }
@@ -174,7 +290,19 @@ LVS.Editor = (function () {
     ev.preventDefault(); ev.stopPropagation();
     var p = pick(ev);
     if (p !== sel) { select(p); dragging = false; return; }
-    if (sel) { dragging = true; lastX = ev.clientX; lastY = ev.clientY; }
+    if (sel) {
+      dragging = true; lastX = ev.clientX; lastY = ev.clientY; grabOff = null;
+      if (mode === "move" && !selDynamic && groundHit(ev, sel.position.y)) grabOff = new THREE.Vector3(hit.x - sel.position.x, 0, hit.z - sel.position.z);
+    }
+  }
+  var grabOff = null;
+  function groundHit(ev, y) {
+    var cv = st.renderer.domElement, r = cv.getBoundingClientRect();
+    ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
+    ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
+    ray.setFromCamera(ndc, st.camera);
+    plane.set(new THREE.Vector3(0, 1, 0), -y);
+    return ray.ray.intersectPlane(plane, hit);
   }
   function onMove(ev) {
     if (!on || !dragging || !sel) return;
@@ -182,12 +310,10 @@ LVS.Editor = (function () {
     var dx = ev.clientX - lastX, dy = ev.clientY - lastY;
     lastX = ev.clientX; lastY = ev.clientY;
     if (mode === "move" && !selDynamic) {
-      var cv = st.renderer.domElement, r = cv.getBoundingClientRect();
-      ndc.x = ((ev.clientX - r.left) / r.width) * 2 - 1;
-      ndc.y = -((ev.clientY - r.top) / r.height) * 2 + 1;
-      ray.setFromCamera(ndc, st.camera);
-      plane.set(new THREE.Vector3(0, 1, 0), -sel.position.y);
-      if (ray.ray.intersectPlane(plane, hit)) sel.position.set(hit.x, sel.position.y, hit.z);
+      if (groundHit(ev, sel.position.y)) {          // the spot you grabbed stays under your finger
+        var gx = hit.x - (grabOff ? grabOff.x : 0), gz = hit.z - (grabOff ? grabOff.z : 0);
+        if (Math.hypot(gx - sel.position.x, gz - sel.position.z) < 25) sel.position.set(gx, sel.position.y, gz);   // (not a leap to the horizon)
+      }
     } else if (mode === "rotate" && !selDynamic) {
       sel.rotation.y += dx * 0.01;
     } else if (mode === "rotate" && isPerson(selKey)) {          // people: turn them where they face
@@ -210,6 +336,10 @@ LVS.Editor = (function () {
     if (selKind === "prop") {
       var pr = sel.userData.prop, e = { x: sel.position.x, z: sel.position.z, y: sel.position.y, yaw: sel.rotation.y, s: sel.scale.x };
       LVS.City.propSet(pr.type, pr.i, e); saveEdit(selKey, e); return;
+    }
+    if (selKind === "inst") {
+      var R = sel.userData.inst, D = instFromProxy(R);
+      applyInst(R, D, false); saveEdit(selKey, { m: D.toArray(), del: false }); return;
     }
     if (selKind === "ws") {
       var g = LVS.WorldStudio.fromEditor(sel.userData.ws, { x: sel.position.x, z: sel.position.z, yaw: sel.rotation.y, scaleBy: sel.scale.x / (s0 || 1) });
@@ -246,6 +376,8 @@ LVS.Editor = (function () {
     color.oninput = function () {
       if (!sel || !selKey) return;
       var hex = parseInt(color.value.slice(1), 16);
+      if (selKind === "inst") { var R = sel.userData.inst; applyInst(R, null, R.del, hex); saveEdit(selKey, { c: hex }); return; }
+      if (selKind === "prop") return;               // the box only stands in for it
       tintObject(sel, hex);
       saveEdit(selKey, { c: hex });
     };
@@ -300,6 +432,7 @@ LVS.Editor = (function () {
   }
   function remove() {
     if (selKind === "prop") { var pr = sel.userData.prop; LVS.City.propSet(pr.type, pr.i, { del: true }); saveEdit(selKey, { del: true }); }
+    else if (selKind === "inst") { applyInst(sel.userData.inst, null, true); saveEdit(selKey, { del: true }); }
     else if (selKind === "ws") LVS.WorldStudio.fromEditor(sel.userData.ws, { del: true });
     else { saveEdit(selKey, { del: true }); st.scene.remove(sel); }
   }

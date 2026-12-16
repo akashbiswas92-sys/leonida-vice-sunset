@@ -712,6 +712,8 @@ empty plots or reshape the land instead.
 | What you tap | Move | Turn | Size | Colour | Delete | 🔁 Replace | 🧱 Solid |
 |---|---|---|---|---|---|---|---|
 | The city's furniture and street props (sofas, tables, beds, stalls, benches…), one at a time | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ (↔ or every one of its kind) |
+| Street trees, near or far (a far tree is its near tree's stand-in: editing either moves both) | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
+| The islands' trees, palms, pines and bushes, and the roadside rows (palms, lamps…), one at a time | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | (the trunk moves with the tree) |
 | What you built in 🏗 World Studio | ✓ | ✓ | ✓ | | ✓ | ✓ | ✓ |
 | Other scene models | ✓ | ✓ | ✓ | ✓ | ✓ | ✓ | |
 | You and the residents | | ✓ (where they face) | ✓ | ✓ | | 👥 Cast → 🔁 Swap | |
@@ -722,6 +724,13 @@ puts anything from the World Studio library (your uploads too) in its place,
 facing the same way. Edits are kept (`lvs-edits-v1`); ⟲ Reset forgets one.
 The city's buildings themselves are merged into blocks for speed and can't be
 moved one by one.
+
+Plants and roadside things are drawn as big shared sets (one draw for hundreds
+of trees). Tapping one makes a wireframe box for just that one; every part of
+it (its near and far versions, trunk and leaves) follows the box when you let
+go, and its trunk's collider moves with it. The edit is kept by where the tree
+first stood (`inst:il:x,z` or `inst:w:<row>:<n>`), so it comes back after a
+reload once the islands have grown.
 
 ## 🤝 Action Studio (`js/06n-actionstudio.js`)
 
@@ -790,6 +799,21 @@ how much you can **see through** it, and for moving things a **strength**:
 - 🧍 People: you and the residents and passers-by bump into each other
   instead of walking through. Strength is how firmly someone standing still
   holds their ground.
+
+
+**Hit by a car.** A moving car throws you clear once per hit (at most 1.6 m,
+then a 1.5 s pause), not every frame you're still touching it: that used to
+carry someone along in front of a car, metres a frame, through walls and out
+to sea. Every shove is checked against walls (on your storey) and the
+coastline.
+
+**Safety net** (`keepSafe`, js/12-main.js). If anything leaves you somewhere
+you could never walk to (open sea, a broken position, far off the map), you're
+put back on the nearest land, or where you last stood. Your body is also
+kept in the scene, shown (unless 🎓 Instructor hides you) and never
+frustum-culled: a skinned body's bounds are worked out once, and a hit, a
+fall or a clip that moves the hips could carry it outside them, so three.js
+stopped drawing it. That is how a swapped character used to vanish.
 
 ## Shri Jagannath Mandir (`js/03e-temple.js`)
 

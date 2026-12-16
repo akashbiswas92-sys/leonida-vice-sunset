@@ -571,9 +571,50 @@ LVS.Main = (function () {
     st.sprintAuto = dR > 40;
     return { ix: Math.sin(a), iz: Math.cos(a), mag: 1 };
   }
+  /* Safety net: if anything (a shove, a knock-back, a bad animation frame) leaves you somewhere
+     you could never walk to (open sea, NaN, far off the map), you're put back where you last stood. */
+  var safeP = null;
+  function keepSafe(st, p) {
+    var bad = !isFinite(p.x) || !isFinite(p.z) || !isFinite(p.y) || Math.abs(p.x) > 5000 || Math.abs(p.z) > 5000 || p.y < -20;
+    if (!bad && LVS.Islands && LVS.Islands.stand && !LVS.Islands.stand(p.x, p.z)) bad = true;
+    if (bad) {
+      // where you last stood, if that's near (a shove that went too far); else the nearest land
+      var near = safeP && isFinite(p.x) && isFinite(p.z) && Math.hypot(p.x - safeP.x, p.z - safeP.z) < 60;
+      var land = !near && isFinite(p.x) && isFinite(p.z) ? nearestLand(p.x, p.z) : null;
+      if (land) { p.x = land.x; p.z = land.z; p.lv = 0; p.y = LVS.Physics.groundY(p.x, p.z); }
+      else if (safeP) { p.x = safeP.x; p.z = safeP.z; p.y = safeP.y; p.lv = safeP.lv; }
+      else { p.x = 0; p.z = 0; p.y = LVS.Physics.groundY(0, 0); p.lv = 0; }
+      p.vy = 0; p.onGround = true;
+      if (p.root) { p.root.position.set(p.x, p.y, p.z); p.root.visible = !st.instructor; }
+      return;
+    }
+    if (p.onGround) safeP = { x: p.x, z: p.z, y: p.y, lv: p.lv || 0 };
+    // ...and your body never just vanishes: still in the scene, shown, and never frustum-culled
+    // (a skinned body's bounds are worked out once; a hit, a fall or a clip that moves the hips
+    // can carry the body outside them, and three.js then skips drawing it)
+    if (p.root && (++visCheck % 30) === 0) {
+      if (!p.root.parent && st.scene) st.scene.add(p.root);
+      if (!st.instructor && !p.root.visible && st.appMode === "game") p.root.visible = true;
+      if (p.root !== culledFor) { culledFor = p.root; p.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.frustumCulled = false; }); }
+    }
+  }
+  var visCheck = 0, culledFor = null;
+  // the closest spot you can stand on, searching outward in rings (null if none within 240 m)
+  function nearestLand(x, z) {
+    var I = LVS.Islands;
+    for (var r = 2; r <= 240; r += 2) {
+      var n = Math.max(8, Math.round(r * 1.6));
+      for (var k = 0; k < n; k++) {
+        var a = k / n * Math.PI * 2, tx = x + Math.cos(a) * r, tz = z + Math.sin(a) * r;
+        if (I.stand(tx, tz) && !LVS.Physics.resolveCircle(tx, tz, 0.4, 0, 0).hit) return { x: tx, z: tz };
+      }
+    }
+    return null;
+  }
   function updatePlayer(dt) {
     var st = LVS.State.state, p = st.player;
     if (p.inVehicle) return;
+    keepSafe(st, p);
     var ix = (st.keys["KeyD"] || st.keys["ArrowRight"] ? 1 : 0) - (st.keys["KeyA"] || st.keys["ArrowLeft"] ? 1 : 0) + st.joyX;
     var iz = (st.keys["KeyS"] || st.keys["ArrowDown"] ? 1 : 0) - (st.keys["KeyW"] || st.keys["ArrowUp"] ? 1 : 0) + st.joyY;
     var mag = Math.min(1, Math.hypot(ix, iz));
