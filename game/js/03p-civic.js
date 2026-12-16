@@ -426,10 +426,13 @@ LVS.Civic = (function () {
     prop(B, -1, "lamp", -hx - 0.6, fz + 1.0, 0); prop(B, -1, "lamp", hx + 0.6, fz + 1.0, 0);
     prop(B, -1, "bench", -hx * 0.7, fz - 0.9, Math.PI); prop(B, -1, "bench", hx * 0.7, fz - 0.9, Math.PI);
     wall(B, -hx - 0.75, -hx - 0.45, fz + 0.85, fz + 1.15, 0); wall(B, hx + 0.45, hx + 0.75, fz + 0.85, fz + 1.15, 0);
-    var P = LVS.IslandLife && LVS.IslandLife.protos && LVS.IslandLife.protos();
+    // the garden plants are your models: they come once the islands' plants are ready
+    if (LVS.IslandLife && LVS.IslandLife.onPlants) LVS.IslandLife.onPlants(function (P) { gardenPlants(B, P, hx, hz, fz, y); });
+  }
+  function gardenPlants(B, P, hx, hz, fz, y) {
     [[-hx - 1.6, fz + 1.1, "palm"], [hx + 1.6, fz + 1.1, "palm"], [0, -hz - 4.2, "bush"]].forEach(function (t, i) {
       var pr = P && P[t[2]] && P[t[2]][i % P[t[2]].length]; if (!pr) return;
-      var m = new THREE.Mesh(pr.geo, pr.mats); m.position.set(t[0], y, t[1]); m.scale.setScalar(t[2] === "palm" ? 0.8 : 1.1); m.rotation.y = i * 1.3; m.castShadow = true; m.userData.noEdit = true;
+      var m = new THREE.Mesh(pr.geo, pr.mats); m.position.set(t[0], y, t[1]); m.scale.setScalar(t[2] === "palm" ? 0.8 : 1.1); var ln = pr.lean; m.rotation.y = ln && Math.hypot(ln.x, ln.z) > 0.4 ? Math.atan2(ln.z, ln.x) + (t[0] < 0 ? Math.PI : 0) : i * 1.3;     // a leaning palm leans away from the walls m.castShadow = true; m.userData.noEdit = true;
       var dm = pr.mats[pr.mats.length - 1].userData.depth; if (dm) m.customDepthMaterial = dm; B.outside.add(m);
       var w = toW(B, t[0], t[1]); B.cap.cols.push(PH().addCircle(w.x, w.z, 0.35));
     });

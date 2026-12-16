@@ -666,7 +666,7 @@ LVS.World = (function () {
       g.rotation.y = pz * 0.37;
       scene.add(g);
       PH.addCircle(10.2, pz, 0.3, "tree");
-      palms.push({ crown: crown, phase: pz * 0.31 });
+      palms.push({ crown: crown, phase: pz * 0.31, g: g });
 
       // leafy rain tree on the city side (offset half a step)
       var lz = pz + 8;
@@ -690,6 +690,21 @@ LVS.World = (function () {
         PH.addCircle(-10.0, lz, 0.35, "tree");
       }
     }
+
+    // once your palm and coconut models are in, they take the promenade palms' places
+    (function hook() {
+      if (!(LVS.IslandLife && LVS.IslandLife.onPlants)) { setTimeout(hook, 500); return; }
+      LVS.IslandLife.onPlants(function (P) {
+        var list = P && P.palm; if (!list || !list.length || !list[0].geo.attributes.color) return;     // (the old palms are only replaced by yours)
+        palms.forEach(function (pm, i) {
+          var r = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1, pr = list[Math.floor(r * 997) % list.length];
+          var m = new THREE.Mesh(pr.geo, pr.mats); m.castShadow = true; m.receiveShadow = true; m.userData.noEdit = true;
+          var dm = pr.mats[pr.mats.length - 1].userData.depth; if (dm) m.customDepthMaterial = dm;
+          m.position.copy(pm.g.position); var ln = pr.lean; m.rotation.y = ln && Math.hypot(ln.x, ln.z) > 0.4 ? Math.atan2(ln.z, ln.x) + (r - 0.5) * 1.2 : r * Math.PI * 2; m.scale.setScalar(0.68 + r * 0.22);
+          pm.g.visible = false; pm.g.parent.add(m); pm.model = m;
+        });
+      });
+    })();
 
     /* ----- street lights on the divider + bus stop ----- */
     var poleMat = new THREE.MeshStandardMaterial({ color: 0x4a5058, roughness: 0.5, metalness: 0.6 });

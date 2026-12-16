@@ -163,7 +163,8 @@ forest canopy, and bark and rock use scanned textures.
 forests, meadow grass and grass tufts are the supplied low-poly models (two palms, a woodland and a
 tropical tree cluster, golden meadow grass, a grass cluster and a sod block). Each is drawn at random,
 turned, sized and shaded a little differently, so no two stands look alike; small shrubs are the
-tropical cluster scaled down. `tools/prepare-veg.mjs` bakes each model's texture into vertex
+tropical cluster scaled down. The same palms line the seafront promenade (leaning out over the sea) and the
+civic gardens. `tools/prepare-veg.mjs` bakes each model's texture into vertex
 colours and writes a near and a far level of detail (1.1 MB for all seven), and the forest
 colliders are taken from where each model's own trunks meet the ground. If they fail to load,
 the hand-built plants are used instead.

@@ -308,7 +308,7 @@ LVS.IslandLife = (function () {
      can't load), the drawn plants below stand in. */
   var VEG = { palm: { h: 10.5, sway: 0.012 }, coconut: { h: 8.8, sway: 0.012 }, woodland: { w: 13 }, tropical: { w: 14 },
     meadow: { h: 1.05, sway: 0.18 }, grass: { w: 0.95, sway: 0.15 }, sod: { w: 1.5, sink: 0.33 } };
-  var vegState = 0, veg = {};
+  var vegState = 0, veg = {}, plantCbs = [];
   function sway(m, k) {
     m.onBeforeCompile = function (sh) {
       sh.uniforms.uTime = timeU;
@@ -349,6 +349,10 @@ LVS.IslandLife = (function () {
       c[0] += P.getX(i); c[1] += P.getZ(i); c[2]++;
     }
     Object.keys(cells).forEach(function (key) { var c = cells[key]; if (c[2] >= 12) trunks.push([c[0] / c[2], c[1] / c[2]]); });
+    // which way it leans (the top's centre against the foot's): city palms lean out over the sea
+    var top = [0, 0, 0], h = sz.y * k;
+    for (var j = 0; j < P.count; j++) if (P.getY(j) > h * 0.7) { top[0] += P.getX(j); top[1] += P.getZ(j); top[2]++; }
+    if (top[2]) lods.near.lean = { x: top[0] / top[2], z: top[1] / top[2] };
     return { near: lods.near, far: lods.far || null, trunks: trunks, k: k };
   }
   function scaled(pr, f) {           // the same plant, smaller (a shrub from a tree cluster)
@@ -397,9 +401,9 @@ LVS.IslandLife = (function () {
     protos.pine = [pine(3)]; protos.pineFar = [pine(3, true)];
     protos.bush = [bush(4), bush(8)];
     protos.fern = [fern(13), fern(29)];
-    useVeg();
     protos.grass = [tuft(mats.grass)]; protos.dry = [tuft(mats.dry)];
     protos.rock = [rock(2), rock(6)];
+    useVeg();                                  // your models replace the hand-built ones they stand for
   }
   // near/far, how far each kind is drawn, whether it casts a shadow
   var KINDS = {
@@ -702,6 +706,7 @@ LVS.IslandLife = (function () {
     roads();
     if (LVS.Settlements && LVS.Settlements.reserve) RES = LVS.Settlements.reserve(api);
     makeTextures(); makeMaterials(); makeProtos();
+    setTimeout(function () { var l = plantCbs; plantCbs = []; l.forEach(function (cb) { try { cb(protos); } catch (e) { if (window.console) console.warn(e); } }); }, 0);
     var lists = scatter(), n = buildChunks(lists);
     // trunks are solid (the collision setup, js/03j-collide.js, can make trees passable)
     var TR = { tree: 0.32, palm: 0.22, pine: 0.26 }, nt = 0;
@@ -764,12 +769,15 @@ LVS.IslandLife = (function () {
     scene = sc; st = state;
     root = new THREE.Group(); root.name = "island-life"; root.userData.noEdit = true;
     scene.add(root);
+    setTimeout(function () { if (vegState === 0) loadVeg(); }, 0);       // fetch the plant models straight away
   }
+  // run cb(protos) once the plants (your models) are ready: city palms and gardens use them too
+  function onPlants(cb) { if (built) cb(protos); else plantCbs.push(cb); }
   var api = {
     init: init, update: update, reseat: reseat,
     cells: function () { return { CELL: CELL, LUMP: LUMP, ROAD: ROAD, G: G }; },
     cellOf: cellOf, cellW: cellW, towns: function () { return TOWNS; }, inTown: inTown, spires: function () { return SPIRES; },
-    root: function () { return root; }, ready: function () { return built; }, materials: function () { return mats; }, protos: function () { return protos; }
+    root: function () { return root; }, ready: function () { return built; }, materials: function () { return mats; }, protos: function () { return protos; }, onPlants: onPlants
   };
   return api;
 })();
