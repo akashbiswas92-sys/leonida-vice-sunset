@@ -424,9 +424,12 @@ LVS.FashionStudio = (function () {
     up.appendChild(el("div", "font-weight:600;margin-bottom:3px", "⬆ Add your own (.glb)"));
     var kind = el("select", "background:#2a2638;color:#fff;border:1px solid rgba(255,255,255,.25);border-radius:8px;padding:3px;margin-right:6px");
     kind.innerHTML = "<option value='garment'>Clothes</option><option value='shoes'>Shoes (a pair, side by side)</option>";
-    var fi = el("input"); fi.type = "file"; fi.accept = ".glb,model/gltf-binary"; fi.style.cssText = "max-width:190px";
-    fi.onchange = function () { if (fi.files && fi.files[0]) addFile(fi.files[0], kind.value); };
-    up.appendChild(kind); up.appendChild(fi);
+    // a clear button (the browser's own file box is dark on dark here); no type filter, as phones
+    // often don't know .glb and grey it out in their picker; the name is checked once chosen
+    var fi = el("input"); fi.type = "file"; fi.style.display = "none";
+    fi.onchange = function () { if (fi.files && fi.files[0]) addFile(fi.files[0], kind.value); fi.value = ""; };
+    var pickB = button("📂 Choose a .glb file", true, function () { fi.click(); });
+    up.appendChild(kind); up.appendChild(pickB); up.appendChild(fi);
     up.appendChild(el("div", "opacity:.6;margin-top:3px", "A plain mesh (no bones needed), standing upright, front facing +Z. It is fitted to her body; fix it with Fit ▾."));
     body.appendChild(up);
     if (!r) body.appendChild(el("div", "opacity:.8", "Play as a character to dress her."));

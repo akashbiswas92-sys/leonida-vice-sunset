@@ -364,3 +364,19 @@ body:not([data-mode="game"]) .mind-bubble { display: none !important; }
       #fight-pad { transform: scale(0.84); transform-origin: bottom right; margin-top: -24px; }
       #btn-car, #btn-board, #btn-use { min-width: 150px; padding: 8px 14px; font-size: 11px; }
     }
+
+/* 🦴 studios on a short screen (a phone sideways, full screen): the header packs into one
+   scrolling row, the stage gives up height, and the footer (sliders, Save) scrolls in its own
+   box so nothing is cut off at the bottom */
+.studio-ftr { max-height: 62dvh; overflow-y: auto; overscroll-behavior: contain; }
+@media (max-height: 520px) {
+  .studio-hdr { padding: 4px 8px; gap: 4px; }
+  .studio-tip { display: none; }
+  .studio-title { font-size: 13px; }
+  .stab { padding: 5px 8px; }
+  .tool-row { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .tool-row::-webkit-scrollbar { display: none; }
+  .tool-row .tbtn { flex-shrink: 0; padding: 4px 8px; }
+  .studio-stage { min-height: 96px; }
+  .studio-ftr { max-height: 56dvh; padding: 4px 8px calc(6px + env(safe-area-inset-bottom, 0px)); gap: 4px; }
+}

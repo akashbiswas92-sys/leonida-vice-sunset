@@ -30,7 +30,7 @@ LVS.Main = (function () {
     p.root.position.set(p.x, p.y, p.z);
     st.scene.add(p.root);
     if (LVS.Cast && LVS.Cast.playerRebuilt) LVS.Cast.playerRebuilt();   // a resident you play keeps the new body
-    ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
+    ["btn-rerig", "btn-restpose"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
     updateOutfitButton();
@@ -136,7 +136,7 @@ LVS.Main = (function () {
   /* The player now controls another character (Cast switch). */
   function playerChanged() {
     var p = LVS.State.state.player, isCustom = !!(p.rig && !p.rig.isProcedural);
-    ["btn-rerig", "btn-restpose", "btn-flip"].forEach(function (id) {
+    ["btn-rerig", "btn-restpose"].forEach(function (id) {
       var el = LVS.State.$(id); if (el) el.style.display = isCustom ? "inline-block" : "none";
     });
     updateOutfitButton();

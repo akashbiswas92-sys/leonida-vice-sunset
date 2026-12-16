@@ -521,7 +521,8 @@ LVS.WorldStudio = (function () {
     // upload
     h += '<details style="margin:6px 0 8px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,0.06)"><summary style="cursor:pointer;font-weight:600">⬆ Load your own model (.glb / .gltf)</summary>' +
       '<div style="display:grid;gap:5px;margin-top:6px">' +
-      '<input type="file" id="ws-file" accept=".glb,.gltf,model/gltf-binary" style="color:#fff">' +
+      '<label style="' + BTN + 'display:inline-block;text-align:center;background:rgba(39,120,90,0.95)">📂 Choose a .glb / .gltf file<input type="file" id="ws-file" style="display:none"></label>' +
+      '<div id="ws-fname" style="font-size:12px;opacity:.8">No file chosen yet</div>' +
       '<input id="ws-uname" placeholder="Name (e.g. Sunrise Public School)" style="padding:5px;border-radius:8px;border:0">' +
       '<select id="ws-ucat" style="padding:5px;border-radius:8px">' + Object.keys(CATS).map(function (c) { return '<option value="' + c + '"' + (c === tab ? " selected" : "") + ">" + CATS[c] + "</option>"; }).join("") + "</select>" +
       '<select id="ws-urole" style="padding:5px;border-radius:8px">' + ROLES.map(function (r) { return '<option value="' + r + '">' + (r ? "Role: " + r : "Role in the world…") + "</option>"; }).join("") + "</select>" +
@@ -683,6 +684,7 @@ LVS.WorldStudio = (function () {
     if (a === "desel") { sel = null; render(); return; }
     if (a === "upload") {
       var f = panel.querySelector("#ws-file").files[0]; if (!f) { toast("Choose a .glb or .gltf file first"); return; }
+      if (!/\.(glb|gltf)$/i.test(f.name)) { toast("That isn't a .glb or .gltf file"); return; }
       var meta = { name: panel.querySelector("#ws-uname").value.trim(), cat: panel.querySelector("#ws-ucat").value, role: panel.querySelector("#ws-urole").value, desc: panel.querySelector("#ws-udesc").value.trim(), size: panel.querySelector("#ws-usize").value, walk: panel.querySelector("#ws-uwalk").checked };
       upload(f, meta).then(function (id) { tab = meta.cat; toast("Added to your library — tap it to place it"); render(); }).catch(function (e) { toast("Could not save the file: " + (e && e.message ? e.message : e)); });
     }
@@ -710,7 +712,16 @@ LVS.WorldStudio = (function () {
     if (open && !panel) {
       panel = document.createElement("div"); panel.id = "world-studio"; panel.style.cssText = CSS;
       panel.addEventListener("click", onClick);
-      panel.addEventListener("change", function (e) { if (e.target && e.target.id === "ws-wimport" && e.target.files[0]) importWorld(e.target.files[0]); });
+      panel.addEventListener("change", function (e) {
+        if (e.target && e.target.id === "ws-wimport" && e.target.files[0]) importWorld(e.target.files[0]);
+        if (e.target && e.target.id === "ws-file" && e.target.files[0]) {          // chosen: show it, name it, point at the button that adds it
+          var f = e.target.files[0], fn = panel.querySelector("#ws-fname"), nm = panel.querySelector("#ws-uname"), ub = panel.querySelector('[data-a="upload"]');
+          var ok = /\.(glb|gltf)$/i.test(f.name);
+          if (fn) fn.textContent = ok ? "✅ " + f.name + " (" + (f.size / 1048576).toFixed(1) + " MB) — fill in below, then add it" : "⚠ " + f.name + " isn't a .glb or .gltf file";
+          if (ok && nm && !nm.value) nm.value = f.name.replace(/\.(glb|gltf)$/i, "").replace(/[_-]+/g, " ").slice(0, 40);
+          if (ok && ub) { ub.style.boxShadow = "0 0 0 2px #7dffb0"; try { ub.scrollIntoView({ block: "nearest", behavior: "smooth" }); } catch (x) {} }
+        }
+      });
       ["pointerdown", "touchstart", "keydown", "wheel"].forEach(function (ev) { panel.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
       document.body.appendChild(panel);
     }
