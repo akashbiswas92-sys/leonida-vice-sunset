@@ -1009,6 +1009,7 @@ LVS.Population = (function () {
     } else if (act === "temple" || act === "outing") {
       var key = act === "temple" ? "temple" : OUTINGS[(R.seed + clock.day) % OUTINGS.length];
       R.trip = { act: act, key: key, stage: "toStand", t0: gameNow() }; R.tripReady = false;
+      if (key === "temple" && LVS.Temple && LVS.Temple.want) LVS.Temple.want();         // 📦 streamed in for them (js/03e-temple.js)
       end = standWait(R);
       then = { act: act, tripWait: true };
       pts = toStand(R, end);

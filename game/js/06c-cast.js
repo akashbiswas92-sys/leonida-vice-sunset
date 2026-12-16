@@ -452,6 +452,7 @@ LVS.Cast = (function () {
     stopWatch();
     leaveCurrent();
     var tp = to.ped, take = tp.cust;
+    if (LVS.Pedestrians.fullDetail) LVS.Pedestrians.fullDetail(tp);           // you play them close up
     tp.off = true; tp.cust = null; tp.mesh = null;
     p.x = tp.x; p.z = tp.z; p.y = LVS.Physics.groundY(p.x, p.z); p.vy = 0; p.onGround = true;
     p.yaw = take.root.rotation.y;
@@ -573,6 +574,7 @@ LVS.Cast = (function () {
     if (!rec.ped || rec.ped.off || !rec.ped.cust) { toast(rec.name + " isn't free right now"); return false; }
     if (R.bodyOf) unswap(R, true);
     var snap = rec.ped.cust;
+    if (LVS.Pedestrians.fullDetail) LVS.Pedestrians.fullDetail(rec.ped);      // a resident lives in it now
     rec.ped.off = true; rec.ped.cust = null; rec.ped.mesh = null;
     rec.inResident = R; R.bodyOf = id;
     P.setBody(R, snap);

@@ -482,17 +482,24 @@ LVS.Temple = (function () {
       built = true;
     });
   }
-  function build(sc, state) {
-    scene = sc; st = state;
-    load().catch(function (e) { if (window.console) console.warn("Temple:", e && e.message ? e.message : e); });
+  /* 📦 streamed: the temple (1.9 MB) stands out on the north outskirts, so it isn't part of the
+     start. It loads when you (or your car) come within 200 m (the start is ~300 m away), when someone sets off to pray, or
+     after the first minute and a half anyway; whatever needs it waits for ready(). */
+  var loading = false;
+  function build(sc, state) { scene = sc; st = state; }
+  function want() {
+    if (loading || !scene) return;
+    loading = true;
+    load().catch(function (e) { loading = false; if (window.console) console.warn("Temple:", e && e.message ? e.message : e); });
   }
 
   /* ---------------- each frame ---------------- */
   var sanc = null;
   function update(dt) {
-    if (!built || !st) return;
+    if (!st) return;
     var p = st.player, px = p.inVehicle ? p.inVehicle.mesh.position.x : p.x, pz = p.inVehicle ? p.inVehicle.mesh.position.z : p.z;
     var dT = Math.hypot(px - CXW, pz - (ROOM.z0 + ROOM.z1) / 2);
+    if (!built) { if (!loading && (dT < 200 || st.elapsed > 90)) want(); return; }
     // the hall inside is only drawn from near the temple (it's ~300 draw calls, and walled in)
     if (!sanc) sanc = st.scene.getObjectByName("sanctum");
     if (sanc) { var showS = dT < 90; if (sanc.visible !== showS) sanc.visible = showS; }
@@ -540,7 +547,7 @@ LVS.Temple = (function () {
   function wayIn() { return [{ x: CXW, z: GATE.z1 + 2.5 }, { x: CXW, z: GATE.z1 - 0.5 }, { x: CXW, z: DOOR.z1 + 0.6 }, { x: CXW, z: ROOM.z1 - 1.2 }]; }
 
   return {
-    build: build, update: update, camera: camera, ground: ground, blocked: blocked, inside: inside, inSanctum: inSanctum,
+    build: build, want: want, update: update, camera: camera, ground: ground, blocked: blocked, inside: inside, inSanctum: inSanctum,
     prayerSpot: prayerSpot, wayIn: wayIn, gate: function () { return { x: CXW, z: GATE.z1 + 2 }; },
     rect: function () { return { x0: GX0, x1: GX0 + GNX * GC, z0: GZ0, z1: GZ0 + GNZ * GC }; },
     footprint: { x0: wx(-0.86), x1: wx(0.86), z0: wz(-0.96), z1: wz(0.96) }, ready: function () { return built; }

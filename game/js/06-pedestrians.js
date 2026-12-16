@@ -249,6 +249,82 @@ LVS.Pedestrians = (function () {
     strip.forEach(function (o) { if (o.parent) o.parent.remove(o); });
   }
 
+  /* 👥 Cheaper crowd people.
+     packGroups: a crowd model comes in 8-14 pieces (one draw call each) over 2-4 materials; its
+     triangles are put in material order so there's one piece per material.
+     makeLod: a simpler version (about a quarter of the triangles, same skeleton and skin
+     weights), worn from 22 m away; made in the background once the simplifier is there. */
+  function packGroups(g) {
+    if (g.index || g.groups.length < 2) return;
+    var total = g.attributes.position.count, sum = 0;
+    g.groups.forEach(function (gr) { sum += gr.count; });
+    if (sum !== total) return;
+    var order = g.groups.slice().sort(function (a, b) { return a.materialIndex - b.materialIndex || a.start - b.start; });
+    Object.keys(g.attributes).forEach(function (k) {
+      var a = g.attributes[k], n = a.itemSize, src = a.array, dst = new src.constructor(src.length), w = 0;
+      order.forEach(function (gr) { dst.set(src.subarray(gr.start * n, (gr.start + gr.count) * n), w); w += gr.count * n; });
+      g.setAttribute(k, new THREE.BufferAttribute(dst, n, a.normalized));
+    });
+    g.clearGroups();
+    var at = 0;
+    order.forEach(function (gr) {
+      var last = g.groups[g.groups.length - 1];
+      if (last && last.materialIndex === gr.materialIndex) last.count += gr.count; else g.addGroup(at, gr.count, gr.materialIndex);
+      at += gr.count;
+    });
+  }
+  var LOD_OF = new WeakMap(), LOD_SET = new WeakSet(), LOD_WIP = new WeakSet();
+  function makeLod(g) {
+    if (!window.LVSSimplifier || !THREE.BufferGeometryUtils || LOD_OF.has(g) || LOD_WIP.has(g)) return;
+    var pa = g.attributes.position;
+    if (!pa || pa.isInterleavedBufferAttribute || !(pa.array instanceof Float32Array)) return;
+    LOD_WIP.add(g);
+    window.LVSSimplifier().then(function (S) {
+      var m;
+      if (g.index) {                     // indexed (a 3D character): share every vertex attribute, only the triangles differ
+        m = new THREE.BufferGeometry();
+        Object.keys(g.attributes).forEach(function (k) { m.setAttribute(k, g.attributes[k]); });
+        m.morphAttributes = g.morphAttributes; m.morphTargetsRelative = g.morphTargetsRelative;
+        g.groups.forEach(function (gr) { m.addGroup(gr.start, gr.count, gr.materialIndex); });
+      } else m = THREE.BufferGeometryUtils.mergeVertices(g);      // a crowd model: weld it first
+      var src = g.index || m.index, idx = src.array, pos = m.attributes.position.array;
+      var parts = m.groups.length ? m.groups : [{ start: 0, count: idx.length, materialIndex: 0 }], out = [], groups = [], at = 0;
+      parts.forEach(function (gr) {
+        var part = new Uint32Array(idx.subarray(gr.start, gr.start + Math.min(gr.count, idx.length - gr.start)));
+        var tri = part.length > 900 ? S.simplify(part, pos, 3, Math.max(3, Math.floor(part.length * 0.25 / 3) * 3), 0.01, ["LockBorder"])[0] : part;
+        if (tri.length < 3) tri = part;
+        out.push(tri); groups.push({ start: at, count: tri.length, materialIndex: gr.materialIndex }); at += tri.length;
+      });
+      var all = new Uint32Array(at), w = 0; out.forEach(function (t) { all.set(t, w); w += t.length; });
+      m.setIndex(new THREE.BufferAttribute(all, 1));
+      m.clearGroups(); if (g.groups.length) groups.forEach(function (gr) { m.addGroup(gr.start, gr.count, gr.materialIndex); });
+      if (!g.boundingSphere) g.computeBoundingSphere();
+      m.boundingSphere = g.boundingSphere; m.boundingBox = g.boundingBox;
+      LOD_OF.set(g, m); LOD_SET.add(m);
+    }).catch(function (e) { if (window.console) console.warn("Crowd LOD:", e && e.message); }).then(function () { LOD_WIP.delete(g); });
+  }
+  /* wear the near or the far version of each skinned piece. Something else may swap a piece's
+     geometry meanwhile (an outfit change, a soft-body edit): that one is left alone. */
+  function lodSwap(p, far) {
+    if (p.lodFar === far && !far) return;
+    p.mesh.traverse(function (o) {
+      if (!o.isSkinnedMesh) return;
+      var ud = o.userData;
+      if (far) {
+        if (LOD_SET.has(o.geometry)) return;
+        var cnt = o.geometry.index ? o.geometry.index.count : o.geometry.attributes.position.count;
+        if (cnt < 9000) return;                                  // small already
+        var lg = LOD_OF.get(o.geometry);
+        if (!lg) { makeLod(o.geometry); return; }
+        ud.fullG = o.geometry; ud.lodG = lg; o.geometry = lg;
+      } else if (ud.lodG) {
+        if (o.geometry === ud.lodG) o.geometry = ud.fullG;
+        ud.lodG = ud.fullG = null;
+      }
+    });
+    p.lodFar = far;
+  }
+
   /* Load the vendored cast plus its shared animation clips. */
   function loadPool() {
     if (LVS._poolPromise) return LVS._poolPromise;
@@ -256,6 +332,7 @@ LVS.Pedestrians = (function () {
       return Promise.all(ROSTER.map(function (def) {
         return loadFbxUrl(PEOPLE_BASE + def.dir + "/" + def.dir + ".fbx").then(function (g) {
           prepRocketboxAvatar(g, def);
+          g.traverse(function (o) { if (o.isSkinnedMesh) { packGroups(o.geometry); makeLod(o.geometry); } });
           def.gltf = { scene: g, animations: [] };
           return def;
         }).catch(function () { return null; });
@@ -606,9 +683,24 @@ LVS.Pedestrians = (function () {
           p.mesh.position.y = 0.17 + Math.sin(t * 0.7) * 0.008;
         }
       }
-      if (p.human) p.human.mixer.update(dt);
+      // 👥 cheap far people: past the drawing distance (⚙ Graphics) they aren't drawn and their
+      // animation waits; past 30 m they cast no shadow. The 3D characters are seen from further.
+      var fx = st.focus ? st.focus.x : px, fz = st.focus ? st.focus.z : pz, dd = Math.hypot(p.x - fx, p.z - fz);
+      var show = dd < farPeople * (p.cast ? 1.6 : 1);
+      if (!show && p.mesh.visible) { p.mesh.visible = false; p.farHid = true; }
+      else if (show && p.farHid) { p.mesh.visible = true; p.farHid = false; }
+      if (show && (p.human || p.cast) && (p.lodT = (p.lodT || 0) - dt) <= 0) { p.lodT = 0.5; lodSwap(p, dd > 22); }
+      var shd = dd < 30;
+      if (shd !== p.shd) { p.shd = shd; p.mesh.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) o.castShadow = shd; }); }
+      if (p.human) {
+        p.animDt = (p.animDt || 0) + dt;
+        if (show || p.animDt > 1) { p.human.mixer.update(p.animDt); p.animDt = 0; }
+      }
     }
   }
+  var farPeople = 80;
+  function setFar() { farPeople = 80 * (LVS.Quality ? Math.max(0.55, LVS.Quality.draw()) : 1); }
+  setTimeout(function () { setFar(); if (LVS.Quality && LVS.Quality.onChange) LVS.Quality.onChange(setFar); }, 0);
 
   /* One realistic adult from the crowd's pool (for the islands' townsfolk,
      js/03h-settlements.js): resolves with { root, mixer, actions } or null. */
@@ -621,5 +713,5 @@ LVS.Pedestrians = (function () {
       return e ? cloneFromEntry(e, tint || 0, 0.96 + (Math.abs(i * 37) % 9) / 100, 0) : null;
     }).catch(function () { return null; });
   }
-  return { build: build, update: update, cloneHuman: cloneHuman, cloneHero: cloneHero, groundFeet: groundFeet, clonePerson: clonePerson };
+  return { build: build, update: update, fullDetail: function (p) { if (p && p.mesh) lodSwap(p, false); }, cloneHuman: cloneHuman, cloneHero: cloneHero, groundFeet: groundFeet, clonePerson: clonePerson };
 })();

@@ -18,8 +18,31 @@ import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 
 /* Every GLTF loader in the game reads meshopt-compressed models (the build
    compresses assets/*.glb, tools/compress-assets.mjs) as well as plain ones. */
+/* A model asked for twice (the city's trees and the seafront's trees are the same
+   tree.glb) is downloaded once: the file is kept for a minute after the last ask,
+   and each ask gets its own copy parsed from it. */
+const shared = new Map();
+const KEEP_MS = 60000;
 class LVSGLTFLoader extends GLTFLoader {
   constructor(manager) { super(manager); this.setMeshoptDecoder(MeshoptDecoder); }
+  load(url, onLoad, onProgress, onError) {
+    if (typeof url !== "string" || /^(blob|data):/.test(url) || this.path || typeof fetch !== "function") return super.load(url, onLoad, onProgress, onError);
+    const abs = new URL(url, document.baseURI).href;
+    let e = shared.get(abs);
+    if (!e) {
+      e = { p: fetch(abs).then((r) => { if (!r.ok) throw new Error(r.status + " " + url); return r.arrayBuffer(); }) };
+      shared.set(abs, e);
+    }
+    clearTimeout(e.timer);
+    e.timer = setTimeout(() => shared.delete(abs), KEEP_MS);
+    const dir = this.resourcePath || abs.slice(0, abs.lastIndexOf("/") + 1);
+    const fail = (err) => { if (onError) onError(err); else console.error(err); };
+    this.manager.itemStart(abs);
+    e.p.then((buf) => {
+      try { this.parse(buf, dir, (g) => { onLoad(g); this.manager.itemEnd(abs); }, (err) => { fail(err); this.manager.itemError(abs); this.manager.itemEnd(abs); }); }
+      catch (err) { fail(err); this.manager.itemError(abs); this.manager.itemEnd(abs); }
+    }, (err) => { shared.delete(abs); fail(err); this.manager.itemError(abs); this.manager.itemEnd(abs); });
+  }
 }
 
 const THREE = Object.assign({}, THREE_MODULE);
@@ -28,3 +51,12 @@ THREE.SkeletonUtils = SkeletonUtils;
 THREE.BufferGeometryUtils = BufferGeometryUtils;
 THREE.ColorManagement.enabled = false;
 window.THREE = THREE;
+
+/* The mesh simplifier (meshoptimizer), fetched only when it's first wanted: it makes the
+   simpler far-away versions of the crowd's people (js/06-pedestrians.js). */
+let simp = null;
+window.LVSSimplifier = function () {
+  if (!simp) simp = import("meshoptimizer/simplifier").then((m) => m.MeshoptSimplifier.ready.then(() => m.MeshoptSimplifier));
+  return simp;
+};
+

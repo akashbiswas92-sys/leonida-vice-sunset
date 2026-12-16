@@ -58,6 +58,40 @@ Where the savings came from:
   (it still turns), ~21–29 a car (`mergeStatic`, js/04-vehicles.js);
 - Low and Medium draw the islands' plants and the city's props less far, and Low has no shadow pass.
 
+👥 **Cheaper crowds** (js/06-pedestrians.js): people were a third of every frame
+(256 draw calls, 740 k triangles at the start street); now 95 and ~315 k. With them the
+whole frame on High is 1,405 / 1.89 M.
+- A crowd model came in 8–14 pieces over 2–4 materials. Its triangles are now put in
+  material order, so each walker is one draw call per material (`packGroups`).
+- From 22 m away people wear a simpler version: about a quarter of the triangles, same
+  skeleton and skin weights. It's made in the browser by meshoptimizer's simplifier,
+  fetched on its own (54 kB) once the crowd has loaded (`makeLod`, `lodSwap`).
+  - Walking 3D characters get one too. It shares their vertex data, so clothing
+    cut-outs and soft parts still work.
+  - A body goes back to full detail the moment you play it, or a resident moves into it.
+- People past the drawing distance aren't drawn and their animation waits: 80 m on
+  High, 56 m on Medium, 44 m on Low; 3D characters 1.6× that. Past 30 m they cast no shadow.
+
+📦 **Loaded when needed** (first visit 41.2 → 38.3 MB before the game starts):
+- The temple (1.9 MB) loads when you come within 200 m, when a resident sets off to
+  pray, or after the first minute and a half, whichever is first (js/03e-temple.js).
+- A model two parts of the game both ask for is downloaded once (tree.glb was fetched
+  twice: 1.2 MB). The shared GLTF loader keeps a file for a minute after the last ask
+  (src/three-global.js).
+
+**What step 2 left out, on purpose:**
+- **A Web Worker for the simulation:** the measured cost of all the people's thinking,
+  the traffic and the world is ~5 ms a frame, so moving it off the main thread would
+  gain little. Drawing was the cost, and that's what was cut.
+- **Rapier physics:** the game's walls, doors and people are flat 2D circles and
+  rectangles, which cost well under a millisecond. A 3D physics engine would add ~2 MB
+  of download for things the game doesn't do yet (ragdolls, stacking, rolling cars).
+  Worth it the day those are wanted.
+- **WebGPU:** three.js's WebGPU renderer needs its own shader language. 19 hand-written
+  shader changes would all have to be rewritten: water, glass reflections, clothing
+  cut-outs, soft parts, faces, island plants and more. WebGL2 runs on every phone, and
+  the savings above came without it.
+
 ### Checks (run automatically on every push)
 
 ```powershell
