@@ -188,6 +188,7 @@ LVS.Physics = (function () {
   }
   function remove(it) {
     if (!it) return;
+    if (it.ax !== undefined) { var ri = ramps.indexOf(it); if (ri >= 0) ramps.splice(ri, 1); return; }
     if (it.r !== undefined) { unlink(cgrid, it, it.x - it.r, it.x + it.r, it.z - it.r, it.z + it.r); var a = circles.indexOf(it); if (a >= 0) circles.splice(a, 1); return; }
     if (it.y !== undefined) { unlink(fgrid, it, it.minX, it.maxX, it.minZ, it.maxZ); var b = floors.indexOf(it); if (b >= 0) floors.splice(b, 1); return; }
     unlink(grid, it, it.minX, it.maxX, it.minZ, it.maxZ); var c = boxes.indexOf(it); if (c >= 0) boxes.splice(c, 1);

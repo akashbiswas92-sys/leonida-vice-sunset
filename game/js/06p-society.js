@@ -80,7 +80,7 @@ LVS.Society = (function () {
     }
     return m;
   }
-  function bankExists() { return D.jobs.some(function (j) { return /bank/i.test(j.name); }); }
+  function bankExists() { return (LVS.Civic && LVS.Civic.has("bank")) || D.jobs.some(function (j) { return /bank/i.test(j.name); }); }
   function pay(R, amt) {
     var m = acct(R);
     if (m.cash >= amt) { m.cash -= amt; return true; }
@@ -566,7 +566,9 @@ LVS.Society = (function () {
   var WANTED_MOVES = [["eat", "eating at a table"], ["drink", "drinking"], ["pay", "paying at a counter"], ["phone", "talking on a phone"], ["sweep", "sweeping"], ["carry", "carrying a bag"], ["type", "typing at a desk"], ["pray", "praying"], ["cradle", "holding a baby"], ["swim", "swimming"]];
   function missing() {
     var names = LVS.City.places().map(function (p) { return (p.label || "") + " " + p.kind; }).join(" ").toLowerCase() + " " + D.jobs.map(function (j) { return j.name; }).join(" ").toLowerCase() +
-      " " + (LVS.Islands && LVS.Islands.places ? LVS.Islands.places().map(function (q) { return q.name; }).join(" ").toLowerCase() : "");
+      " " + (LVS.Islands && LVS.Islands.places ? LVS.Islands.places().map(function (q) { return q.name; }).join(" ").toLowerCase() : "") +
+      " " + (LVS.Civic ? LVS.Civic.names().toLowerCase() : "") +          // the town's big buildings (js/03p-civic.js)
+      " " + (LVS.WorldStudio && LVS.WorldStudio.items ? LVS.WorldStudio.items().map(function (it) { return (it.name || "") + " " + (it.role || ""); }).join(" ").toLowerCase() : "");
     var b = WANTED_PLACES.filter(function (w) { return w[2] && !w[1].test(names); }).map(function (w) { return w[2]; });
     var G = LVS.Gestures, have = G && G.names ? G.names().join(" ") : "";
     var anim = WANTED_MOVES.filter(function (w) { return have.indexOf(w[0]) < 0; }).map(function (w) { return w[1] + " (make it in 🎥 MoCap → 🤝 Your actions)"; });
@@ -795,7 +797,7 @@ LVS.Society = (function () {
     window.addEventListener("beforeunload", function () { if (D) save(); });
   }
 
-  return { init: init, update: update, override: override, restore: restore, addCitizen: addCitizen, earn: earn, pay: pay, acct: acct, needs: needs, ageOf: ageOf,
+  return { init: init, update: update, override: override, restore: restore, addCitizen: addCitizen, earn: earn, pay: pay, acct: acct, needs: needs, needsOf: needs, ageOf: ageOf,
     jobs: function () { load(); return D.jobs; }, missing: missing, command: command, setInstructor: setInstructor, instructing: function () { return ins.on; }, select: select,
     open: open, data: function () { return load(); }, save: save, _newDay: newDay, _marry: marry, _growUp: growUp, _tick: tickPerson, bankExists: bankExists };
 })();

@@ -11,6 +11,7 @@ LVS.Controls = (function () {
       if (e.code === "Space" && st.player.onGround && !st.player.inVehicle) { st.player.vy = 7.0; st.player.onGround = false; LVS.Audio.jump(); }
       if (e.code === "KeyE") { if (st.player.swim && LVS.Swim) LVS.Swim.dive(); else st.emoteTimer = 2.4; }      // in the water: 🤿 dive
       if (e.code === "KeyF") LVS.Vehicles.toggleEnterExit(st);
+      if (e.code === "KeyU" && LVS.Civic) LVS.Civic.use();                 // ✋ use what's in front of you: the ATM, a table, a cooler (js/03p-civic.js)
       if (e.code === "KeyH" && LVS.Vehicles.boardVehicle) LVS.Vehicles.boardVehicle(st);           // 🎫 ride as a passenger
       // camera: + / − zoom, Page Up / Page Down tilt, B cycles the views
       if (e.code === "Equal" || e.code === "NumpadAdd") st.camZoom = Math.max(0.35, (st.camZoom || 1) / 1.15);

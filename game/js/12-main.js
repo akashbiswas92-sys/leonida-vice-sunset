@@ -771,7 +771,7 @@ LVS.Main = (function () {
     var dist = (M === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6)) * zoom;
     var ang = M === 2 ? p.yaw : (st.camYaw + Math.PI);
     var up = M === 1 ? 2.4 : 1.3;
-    var indoor = !!(LVS.City && LVS.City.indoor() && (!p.inVehicle || st.focus));
+    var indoor = !!(((LVS.City && LVS.City.indoor()) || (LVS.Civic && LVS.Civic.indoor())) && (!p.inVehicle || st.focus));
     // 📷 First person: from your eyes, looking where the camera points (drag to look round and up or down)
     if (M === 4 && !st.focus && !p.inVehicle) {
       st.camIndoor = 0;
@@ -864,6 +864,8 @@ LVS.Main = (function () {
     if (LVS.Doors) LVS.Doors.init(st);
     if (LVS.Ferry) LVS.Ferry.init(st);                      // ⛴ the ferry across the bay (js/03n-ferry.js)
     if (LVS.Swim) LVS.Swim.init(st);                        // 🌊 swimming and drowning (js/03o-swim.js)
+    if (LVS.Food) LVS.Food.init(st);                        // 🍛 plates of food and glasses of water (js/03q-food.js)
+    if (LVS.Civic) LVS.Civic.init(st);                      // 🏛 the bank, restaurant, cinema… inside and out (js/03p-civic.js)
     if (LVS.Storeys) LVS.Storeys.init(st);                  // 🏢 storeys, stairs and lifts in the blocks of flats (js/03m-storeys.js)
     if (LVS.Reflect) LVS.Reflect.init(st);           // 🪞 reflective glass and mirrors (js/03l-reflect.js)              // 🚪 doors and windows that open, shut and lock (js/03k-doors.js)
     if (LVS.Relations) LVS.Relations.init(st);              // 💞 how two people feel about each other (js/06o-relations.js)
@@ -980,6 +982,8 @@ LVS.Main = (function () {
           if (LVS.ActionStudio) LVS.ActionStudio.update(dt);
           if (LVS.Relations) LVS.Relations.update(dt);
           if (LVS.Society) LVS.Society.update(dt);
+          if (LVS.Civic) LVS.Civic.update(dt);         // 🏛 the big buildings: which storey shows, ✋ USE, staff (js/03p-civic.js)
+          if (LVS.Food) LVS.Food.update(dt);
           if (LVS.Storeys) LVS.Storeys.update(dt);     // 🏢 which storey you're on, the lift (js/03m-storeys.js)
           if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.Doors) LVS.Doors.update(dt);

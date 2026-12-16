@@ -17,20 +17,28 @@ LVS.Storeys = (function () {
   var st = null, hud = null, ride = null, cabins = [], shown = null, ready = false;
   var FLOOR_NAMES = ["G", "1", "2", "3", "4", "5"];
 
-  function list() { return LVS.City && LVS.City.storeys ? LVS.City.storeys() : []; }
+  // the blocks of flats' lifts, and others added later (the town's big buildings, js/03p-civic.js)
+  var extra = [];
+  function list() { var a = LVS.City && LVS.City.storeys ? LVS.City.storeys() : []; return extra.length ? a.concat(extra) : a; }
+  function addLift(s) { s.at = 0; extra.push(s); if (ready) cabin(s); return s; }
+  function removeLift(s) { var i = extra.indexOf(s); if (i >= 0) extra.splice(i, 1); if (s.cab && s.cab.parent) s.cab.parent.remove(s.cab); if (ride && ride.s === s) ride = null; if (shown && shown.s === s) hideHud(); }
 
-  function makeCabins() {
-    var mat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 });
-    var floorM = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.8 });
-    var lampM = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
-    list().forEach(function (s) {
+  var mat = null, floorM = null, lampM = null;
+  function makeCabins() { list().forEach(function (s) { if (!s.cab) cabin(s); }); }
+  function cabin(s) {
+    if (!mat) {
+      mat = new THREE.MeshStandardMaterial({ color: 0x9aa3ad, metalness: 0.6, roughness: 0.35 });
+      floorM = new THREE.MeshStandardMaterial({ color: 0x3b3f45, roughness: 0.8 });
+      lampM = new THREE.MeshBasicMaterial({ color: 0xfff3d6 });
+    }
+    {
       var L = s.lift, w = L.maxX - L.minX - 0.06, d = L.maxZ - L.minZ - 0.06, g = new THREE.Group();
       var fl = new THREE.Mesh(new THREE.BoxGeometry(w, 0.08, d), floorM); fl.position.y = -0.04; g.add(fl);
       var ce = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, d), mat); ce.position.y = 2.45; g.add(ce);
       var lamp = new THREE.Mesh(new THREE.BoxGeometry(w * 0.5, 0.02, d * 0.5), lampM); lamp.position.y = 2.41; g.add(lamp);
       g.position.set(L.x, s.ys[0], L.z); g.userData.noEdit = true;
       st.scene.add(g); cabins.push(g); s.cab = g; s.at = 0;
-    });
+    }
   }
 
   /* ---------------- the lift's buttons ---------------- */
@@ -71,6 +79,7 @@ LVS.Storeys = (function () {
   function update(dt) {
     if (!st) return;
     if (!ready) { if (!list().length || !st.scene) return; makeCabins(); ready = true; }
+    else if (extra.length && extra[extra.length - 1].cab === undefined) makeCabins();
     var p = st.player, PH = LVS.Physics;
     if (p.inVehicle || p.riding) { p.lv = 0; ride = null; hideHud(); return; }
     // 🛗 riding the lift: you and the cabin go up together
@@ -104,5 +113,5 @@ LVS.Storeys = (function () {
   }
 
   function init(state) { st = state; }
-  return { init: init, update: update, go: go, list: list, riding: function () { return !!ride; } };
+  return { init: init, update: update, go: go, list: list, addLift: addLift, removeLift: removeLift, riding: function () { return !!ride; } };
 })();

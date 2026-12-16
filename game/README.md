@@ -116,6 +116,7 @@ The game goes live on GitHub Pages only when they pass.
 | Tilt the camera | Page Up / Page Down | drag up or down |
 | Camera view | B (📷 Chase, Wide, Front, Top, First person) | 📷 button |
 | Doors and windows | O open/close, L lock | the buttons next to one |
+| Use what's in front of you (ATM, a table, a water cooler, a film, a desk…) | U | ✋ button (shows when there's something to use) |
 | Full screen (hides the browser's bars) | ⛶ Full screen button | ⛶ button; on a phone or tablet the game goes full screen when you tap ▶ ENTER VICE CITY |
 
 Keys and buttons combine:
@@ -814,9 +815,101 @@ jeep) visible inside.
 - **🪞 Wall mirror** and **🪞 Tall mirror (stand)** (🪑 Prop): true planar
   mirrors that show you and the street, drawn only while near and facing you.
 
-Placed vehicles are parked scenery (they don't drive), and the generated
-towns, villages and forests can't be removed one by one — build on the
-empty plots or reshape the land instead.
+- **🏛 The town's buildings** (🏢 Building): 🏦 Bank, 👑 Restaurant, 🍬 Sweet shop,
+  🍢 Roadside dhaba, 🚒 Fire station, 🏢 Office block, 🏋 Gym & akhara, 🎬 Cinema,
+  📚 Library, 💐 Wedding hall — walk-in, with floors, stairs and lifts
+  (`js/03p-civic.js`, below). The first time the world loads they're put on
+  the islands' empty plots; after that they're yours to move, copy or delete.
+- **🚒 Fire engine (drive it)** (🚗 Vehicle): parked where you put it; 🚗 ENTER
+  VEHICLE to drive it (its roof beacons flash while it's out), and it stays
+  where you leave it.
+- **🍽 Interior & food**: tables laid for 4 or 2 (✋ eat at them), a buffet, a
+  water cooler, an ATM, plates of food (thali, chicken and naan, noodles,
+  breakfast, dhaba thali, sweets, biryani), a glass of water or a cup of chai
+  (✋ eat or drink them, standing), and furniture: sofa, armchair, tables,
+  chairs, desk, TV, cabinets, shelves, stove, microwave, cash register,
+  plants, ceiling fan, wall clock, picture, boxes, first-aid box, pot.
+- **🛠 Building tools** for the selected thing:
+  - **📏 its size** in metres, and the storey it's on;
+  - **📋 Duplicate** (a copy beside it);
+  - **🧲 Snap to grid** (moves land on a 1 m / 5 m / 25 cm grid);
+  - **⬆ On my floor** (onto the storey you're standing on, upstairs too)
+    and **🍽 On a table** (a plate, glass or small thing up to table height);
+    things placed while you're upstairs go on that floor;
+  - **🔢 Exact position, turn and size** (X, Z, height, degrees, scale);
+  - **🎨 Paint** (shift its colours toward one you pick, as much as you like;
+    glass stays glass; ✖ for its own colours);
+  - **🍛 Menu** for a plate or a laid table (what's served);
+  - for vehicles, **🪟 glass** (the colour its windows are painted —
+    bus, police, teal, dark, blue, light — the window band up and down, and
+    cab-only) and **🛞 wheels** (tyre and rim colours); for your own uploaded
+    vehicles, **Make it drivable**, the wheels found from the model's shape
+    with nudges (front / back / bigger / smaller) and **⇄ Front is the
+    other end**;
+  - for your own uploaded buildings, **🏢 Make it walk-in**: floors (1–8),
+    storey height, where the door is, the ground floor's height and how far in
+    the front wall is — it gets floors, a turning staircase, a lift (wide
+    enough buildings), furnished rooms and a water cooler on every floor.
+
+The generated towns, villages and forests can't be removed one by one — build
+on the empty plots or reshape the land instead.
+
+## 🏛 The town's buildings (`js/03p-civic.js`)
+
+Ten big buildings stand on the islands' empty plots, each with its own
+forecourt (paving, flowering planters, lamps, benches, palms and trees):
+
+| | Outside | Inside |
+|---|---|---|
+| 🏦 Navadweep Co-operative Bank | your bank model, ATM by the door | banking hall: counters behind glass with tellers, a queue rope, a token machine, benches, the manager's glass cabin, the vault door; upstairs loans and records |
+| 👑 Royal Restaurant | your restaurant model | reception, the kitchen pass and cooks, tables laid with china plates and waiters; upstairs a family hall and a royal thali table |
+| 🍬 Madhur Sweets | your sweet shop model | glass counters of laddoo, jalebi, barfi and gulab jamun, the halwai, a table; upstairs the kitchen with karahis and a sitting room |
+| 🍢 Karachi Food Dhaba | your dhaba model | outside under a striped shamiana with string lights: charpais and tables with plates, a tandoor, the chai-wala |
+| 🚒 Navadweep Fire Station | your fire station model, the fire engine out front | the engine bay with a fire engine, hoses and helmets, the brass pole, lockers, the control room; upstairs bunks, the crew's table, a TV corner |
+| 🏢 Sagar Business Centre | built here: 4 floors, glass windows, a canopy and sign | reception and a lounge; open-plan desks with monitors, a glass meeting room, a water cooler on every floor |
+| 🏋 Hanuman Akhara & Fitness | built here | a red-earth wrestling pit, gadas and mugdars; upstairs treadmills, benches, dumbbells and a mirror wall |
+| 🎬 Sagar Talkies | built here | the lobby (ticket window, snack bar with popcorn, film posters), the hall with rising rows of red seats and a big screen showing a film; upstairs a balcony |
+| 📚 Navadweep Public Library | built here | stacks of books, the librarian's desk; upstairs a reading room with long tables and green lamps |
+| 💐 Shubh Vivah Banquet Hall | built here | a mandap with marigolds and the sacred fire, rows of chairs; upstairs the buffet and round tables for the feast |
+
+- **Going in:** walk through the door. The outside lifts away while you're
+  inside, and only your storey and the ones below show; the camera comes in
+  close. Upstairs: a staircase that turns at every landing (back left), and in
+  the bigger ones a 🛗 lift beside it (stand in it and pick a floor, like the
+  blocks of flats). Each storey only has its own walls and floor.
+- **✋ USE / U** shows what you can do where you stand:
+  - 🏧 **ATM** (outside the bank) and 🏦 **the bank counter**: your savings
+    account (withdraw, deposit, all my cash), a mini statement; at the
+    counter also a **fixed deposit** (+6% in 3 days) and a **loan** (repay
+    it from cash and savings). Savings earn 0.2% a day, a loan costs 0.4% a
+    day. Your cash is the 💵 in the corner (saved in `lvs-bank-v1`).
+  - 🍽 **Eat** at any laid table: you sit, the plate empties as you eat
+    (roti by roti, the rice and dal going down), the glass of water drains;
+    it costs what the place charges (restaurant ₹280, dhaba ₹90, chai ₹15,
+    sweets ₹60…) and fills your hunger and thirst (🏛 Society needs). The
+    plate is cleared and comes back full a little later. Move to get up.
+  - 🥛 **Drink water** at the coolers (one on every floor).
+  - 🎬 **Watch the film** (₹150) and 🍿 popcorn; 💻 **work a shift** at an
+    office desk (+₹300); 🏃🏋🤼 work out; 📖 borrow and read a book; 💐 book
+    the wedding hall.
+- **Staff** (grown-ups) stand at their posts: tellers and the manager,
+  waiters and cooks, the halwai, firefighters, the receptionist, wrestlers
+  and the trainer, the ticket clerk and projectionist, the librarian, the
+  pandit and the caterers.
+- **🏛 Society → Missing:** the bank, restaurant, dhaba, offices, fire station,
+  gym, cinema, library and wedding hall are off the list; with the bank
+  there, residents' cards work (`bankExists`).
+
+## 🍛 Food on plates (`js/03q-food.js`)
+
+Made in code, no files: roti (a stack), rice and biryani (a mound), dal,
+sabzi, chicken curry with pieces, noodles, bread slices, salad, samosa,
+laddoo, jalebi, gulab jamun, barfi, popcorn, a glass of water and a cup of
+chai. A meal is a steel thali (or a china plate) with katoris and a glass,
+from a menu (home, restaurant, chinese, breakfast, dhaba, sweets, wedding,
+cinema, snack). Eating empties it bit by bit; drinking lowers the glass.
+At home, residents sitting down at the dining table to eat get a plate in
+front of them that they eat their way through (`js/06d-population.js`).
 
 ## 🛠 Edit (`js/11b-editor.js`)
 

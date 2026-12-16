@@ -18,7 +18,7 @@ window.LVS = window.LVS || {};
 LVS.WorldStudio = (function () {
   var st = null, panel = null, open = false, items = [], sel = null, loaded = false, step = 1;
   var STORE = "lvs-world-v1", FILES = "lvs-world-files";
-  var CATS = { land: "⛰ Land", environment: "🌳 Environment", building: "🏢 Building", house: "🏠 House", vehicle: "🚗 Vehicle", pavement: "🧱 Street & pavement", prop: "🪑 Prop" };
+  var CATS = { land: "⛰ Land", environment: "🌳 Environment", building: "🏢 Building", house: "🏠 House", vehicle: "🚗 Vehicle", pavement: "🧱 Street & pavement", prop: "🪑 Prop", interior: "🍽 Interior & food" };
   var ROLES = ["", "home", "apartment block", "village house", "shop", "market", "restaurant", "tea stall", "office", "tech park", "bank", "school", "college", "hospital", "clinic",
     "police station", "fire station", "temple", "mosque", "church", "gurudwara", "factory", "warehouse", "hotel", "cinema", "mall", "gym", "park", "playground", "bus stop",
     "railway station", "fuel station", "parking", "city bus", "police car", "taxi", "private car", "auto-rickshaw", "truck", "bike", "boat", "road", "footpath", "decoration", "landmark", "farm", "well"];
@@ -47,7 +47,57 @@ LVS.WorldStudio = (function () {
     { id: "bench", name: "Wooden bench", cat: "prop", kind: "glb", url: "assets/world/painted_wooden_bench.glb", size: 1.8, role: "decoration" },
     { id: "ubox", name: "Utility box", cat: "prop", kind: "glb", url: "assets/world/utility_box_01.glb", size: 1.0, role: "decoration" },
     { id: "mirror-w", name: "🪞 Wall mirror", cat: "prop", kind: "mirror", w: 0.9, h: 1.2, lift: 0.9, role: "decoration" },
-    { id: "mirror-t", name: "🪞 Tall mirror (stand)", cat: "prop", kind: "mirror", w: 0.8, h: 1.8, lift: 0.08, stand: true, role: "decoration" }
+    { id: "mirror-t", name: "🪞 Tall mirror (stand)", cat: "prop", kind: "mirror", w: 0.8, h: 1.8, lift: 0.08, stand: true, role: "decoration" },
+    // 🏛 the town's big buildings, walk-in with floors, stairs and lifts (js/03p-civic.js)
+    { id: "civic-bank", name: "🏦 Bank (walk in · ATM)", cat: "building", kind: "civic", civic: "bank", role: "bank" },
+    { id: "civic-restaurant", name: "👑 Restaurant (walk in)", cat: "building", kind: "civic", civic: "restaurant", role: "restaurant" },
+    { id: "civic-sweets", name: "🍬 Sweet shop (walk in)", cat: "building", kind: "civic", civic: "sweets", role: "shop" },
+    { id: "civic-dhaba", name: "🍢 Roadside dhaba", cat: "building", kind: "civic", civic: "dhaba", role: "restaurant" },
+    { id: "civic-fire", name: "🚒 Fire station (walk in)", cat: "building", kind: "civic", civic: "fire", role: "fire station" },
+    { id: "civic-office", name: "🏢 Office block (4 floors)", cat: "building", kind: "civic", civic: "office", role: "office" },
+    { id: "civic-gym", name: "🏋 Gym & akhara", cat: "building", kind: "civic", civic: "gym", role: "gym" },
+    { id: "civic-cinema", name: "🎬 Cinema", cat: "building", kind: "civic", civic: "cinema", role: "cinema" },
+    { id: "civic-library", name: "📚 Library", cat: "building", kind: "civic", civic: "library", role: "library" },
+    { id: "civic-wedding", name: "💐 Wedding hall", cat: "building", kind: "civic", civic: "wedding", role: "wedding hall" },
+    { id: "firetruck", name: "🚒 Fire engine (drive it)", cat: "vehicle", kind: "drive", spec: "fire", role: "fire engine", size: 9 },
+    // 🍽 inside: laid tables (✋ eat), a water cooler (✋ drink), an ATM, a buffet; plates and glasses; furniture
+    { id: "in-dining", name: "🍽 Table laid for 4", cat: "interior", kind: "civic", civic: "dining" },
+    { id: "in-dining2", name: "🍽 Table laid for 2", cat: "interior", kind: "civic", civic: "dining2" },
+    { id: "in-buffet", name: "🍛 Buffet counter", cat: "interior", kind: "civic", civic: "buffet" },
+    { id: "in-cooler", name: "🥛 Water cooler", cat: "interior", kind: "civic", civic: "cooler" },
+    { id: "in-atm", name: "🏧 ATM", cat: "interior", kind: "civic", civic: "atm", role: "atm" },
+    { id: "meal-home", name: "🍛 Thali: roti, rice, dal, sabzi", cat: "interior", kind: "meal", menu: "home" },
+    { id: "meal-rest", name: "🍗 Plate: chicken, naan, rice", cat: "interior", kind: "meal", menu: "restaurant" },
+    { id: "meal-chinese", name: "🍜 Noodles & chilli chicken", cat: "interior", kind: "meal", menu: "chinese" },
+    { id: "meal-breakfast", name: "🍞 Bread, samosa & chai", cat: "interior", kind: "meal", menu: "breakfast" },
+    { id: "meal-dhaba", name: "🫓 Dhaba thali", cat: "interior", kind: "meal", menu: "dhaba" },
+    { id: "meal-sweets", name: "🍬 Plate of sweets", cat: "interior", kind: "meal", menu: "sweets" },
+    { id: "meal-wedding", name: "🍚 Biryani feast", cat: "interior", kind: "meal", menu: "wedding" },
+    { id: "glass-water", name: "🥛 Glass of water", cat: "interior", kind: "glass", drink: "water" },
+    { id: "glass-chai", name: "☕ Cup of chai", cat: "interior", kind: "glass", drink: "chai" },
+    { id: "f-sofa", name: "Sofa", cat: "interior", kind: "cprop", prop: "sofa", solid: true },
+    { id: "f-armchair", name: "Armchair", cat: "interior", kind: "cprop", prop: "armchair", solid: true },
+    { id: "f-coffee", name: "Coffee table", cat: "interior", kind: "cprop", prop: "coffee", solid: true },
+    { id: "f-roundtable", name: "Round table", cat: "interior", kind: "cprop", prop: "roundtable", solid: true },
+    { id: "f-chair", name: "Wooden chair", cat: "interior", kind: "cprop", prop: "chair" },
+    { id: "f-mono", name: "Plastic chair", cat: "interior", kind: "cprop", prop: "mono" },
+    { id: "f-desk", name: "Office desk", cat: "interior", kind: "cprop", prop: "desk", solid: true },
+    { id: "f-ochair", name: "Office chair", cat: "interior", kind: "cprop", prop: "ochair" },
+    { id: "f-tv", name: "Television", cat: "interior", kind: "cprop", prop: "tv" },
+    { id: "f-sideboard", name: "Cabinet", cat: "interior", kind: "cprop", prop: "sideboard", solid: true },
+    { id: "f-shelf", name: "Steel shelves", cat: "interior", kind: "cprop", prop: "shelf", solid: true },
+    { id: "f-woodshelf", name: "Wooden shelves", cat: "interior", kind: "cprop", prop: "woodshelf", solid: true },
+    { id: "f-stove", name: "Kitchen stove", cat: "interior", kind: "cprop", prop: "stove", solid: true },
+    { id: "f-microwave", name: "Microwave", cat: "interior", kind: "cprop", prop: "microwave" },
+    { id: "f-register", name: "Cash register", cat: "interior", kind: "cprop", prop: "register" },
+    { id: "f-plant", name: "Potted plant", cat: "interior", kind: "cprop", prop: "plant" },
+    { id: "f-fan", name: "Ceiling fan", cat: "interior", kind: "cprop", prop: "fan", lift: 2.8 },
+    { id: "f-clock", name: "Wall clock", cat: "interior", kind: "cprop", prop: "clock", lift: 2.2 },
+    { id: "f-frame", name: "Picture frame", cat: "interior", kind: "cprop", prop: "frame", lift: 1.5 },
+    { id: "f-box", name: "Cardboard box", cat: "interior", kind: "cprop", prop: "box" },
+    { id: "f-crate", name: "Plastic crate", cat: "interior", kind: "cprop", prop: "crate" },
+    { id: "f-medbox", name: "First-aid box", cat: "interior", kind: "cprop", prop: "medbox", lift: 1.4 },
+    { id: "f-pot", name: "Cooking pot", cat: "interior", kind: "cprop", prop: "pot" }
   ];
 
   /* ---------------- your files (IndexedDB) ---------------- */
@@ -125,6 +175,49 @@ LVS.WorldStudio = (function () {
       g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0;
       it._cols.push(PH.addCircle(it.x, it.z, Math.max(0.25, mw / 2), null));
       props(it);
+    } else if (L.kind === "civic" || (L.kind === "glb" && it.walkin && L.cat !== "vehicle")) {
+      // 🏛 walk in: floors, stairs, a lift, furnished rooms (js/03p-civic.js) — the town's buildings, and your own models made walk-in
+      if (L.kind === "civic") { civicOn(it, LVS.Civic.make(L.civic, { x: it.x, z: it.z, y: y, yaw: it.yaw || 0, name: it.name || undefined, lv: it.lv, menu: it.menu })); props(it); }
+      else loadGLB(L).then(function (gl) {
+        if (it._g !== g) return;
+        var o = gl.scene; o.updateMatrixWorld(true);
+        var bb = new THREE.Box3().setFromObject(o), a = [bb.max.x - bb.min.x, bb.max.y - bb.min.y, bb.max.z - bb.min.z], W = it.walkin;
+        var size = (L.size || 20) * s * a[0] / Math.max(a[0], a[2]);
+        return (L.idb ? fileUrl(L.idb) : Promise.resolve(L.url)).then(function (url) {
+          if (it._g !== g) return;
+          var fl = Math.max(1, Math.min(8, W.floors || 2)), K = { name: it.name || L.name, role: it.role || L.role || "", glb: url, sizeX: size, inner: [-0.86, 0.86, -0.86, 0.86 - (W.porch || 0)],
+            door: { x: W.door || 0, w: 2.2, h: 2.8 }, ground: W.ground || 0.01, floors: fl, floorH: W.fh || Math.max(3, Math.min(5, a[1] / a[0] * size / fl * 0.92)),
+            floorMat: ["tile", "wood", "carpetGrey", "tile", "wood", "carpetGrey", "tile", "wood"], wall: 0xf1ece2, menu: it.menu || null, desc: it.desc || L.desc || "" };
+          civicOn(it, LVS.Civic.make("custom", { custom: K, aspect: a, x: it.x, z: it.z, y: y, yaw: it.yaw || 0, name: it.name || L.name }));
+          render();
+        });
+      }).catch(function (e) { toast("Could not load " + (L.name || "the model") + ": " + (e && e.message ? e.message : e)); });
+    } else if (L.kind === "drive" || (L.kind === "glb" && L.cat === "vehicle" && it.drive)) {
+      // 🚗 a vehicle you can drive (🚗 ENTER VEHICLE): parked where you put it, and where you leave it
+      var kind = vehicleKind(it, L), SP = LVS.GlbVehicles.specs[kind];
+      var car = { mesh: LVS.GlbVehicles.make(kind), lane: it.x, isPlayer: false, isPolice: false, enterable: true, parked: true, siren: !!SP.siren, speed: 0, cruise: 0, yaw: it.yaw || 0, radius: SP.radius, ws: it.id,
+        desc: it.name || (L.name || "vehicle").replace(/^\S+\s/, "").replace(/ \(.*\)$/, "") };
+      car.mesh.position.set(it.x, y, it.z); car.mesh.rotation.y = car.yaw; car.mesh.userData.noEdit = true;
+      st.scene.add(car.mesh); st.cars.push(car); it._car = car;
+      car.onExit = function (v) { it.x = v.mesh.position.x; it.z = v.mesh.position.z; it.yaw = v.yaw; it.y = null; it.gnd = true; save(); };
+      it._size = [SP.wid || 2.5, 3, SP.len || 5];
+    } else if (L.kind === "meal" || L.kind === "glass") {
+      // 🍛 a plate of food / a glass (js/03q-food.js): ✋ USE to eat or drink it, and it empties
+      var F = L.kind === "meal" ? LVS.Food.meal(it.menu || L.menu, { seed: it.seed, plate: it.plate }) : LVS.Food.glass(L.drink);
+      g.add(F.group); g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0; g.scale.setScalar(s);
+      it._food = F; it._size = [0.55 * s, 0.2 * s, 0.4 * s];
+      if (LVS.Civic && LVS.Civic.spot) it._spot = LVS.Civic.spot({ x: it.x, z: it.z, y: y, lv: it.lv || 0, r: 1.1, F: F, glass: L.kind === "glass", what: L.name.replace(/^\S+\s/, "") });
+    } else if (L.kind === "cprop") {
+      // 🪑 furniture (the city's own models)
+      g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0; g.scale.setScalar(s);
+      LVS.Civic.propModel(L.prop).then(function (o) {
+        if (!o || it._g !== g) return;
+        g.add(o); var S = o.userData.size || [1, 1, 1];
+        it._size = [S[0] * s, S[1] * s, S[2] * s];
+        if (L.solid) { var c = Math.abs(Math.cos(it.yaw || 0)), sn = Math.abs(Math.sin(it.yaw || 0)), hx = (S[0] * c + S[2] * sn) * s / 2 * 0.9, hz = (S[0] * sn + S[2] * c) * s / 2 * 0.9;
+          it._cols.push(PH.addRect(it.x - hx, it.x + hx, it.z - hz, it.z + hz, null, 0, it.lv || 0)); }
+        props(it); tint(it);
+      });
     } else if (L.kind === "glb") {
       loadGLB(L).then(function (gl) {
         if (it._g !== g) return;               // moved or deleted meanwhile
@@ -143,11 +236,50 @@ LVS.WorldStudio = (function () {
           var c = Math.abs(Math.cos(it.yaw || 0)), sn = Math.abs(Math.sin(it.yaw || 0)), hx = (sx * c + sz * sn) * k / 2 * 0.9, hz = (sx * sn + sz * c) * k / 2 * 0.9;
           it._cols.push(PH.addRect(it.x - hx, it.x + hx, it.z - hz, it.z + hz, null, sy * k < 1.1 ? sy * k : 0));   // low things can be jumped
         } else if (L.cat === "environment") it._cols.push(PH.addCircle(it.x, it.z, 0.4 * s));
-        props(it);
+        props(it); tint(it);
         render();
       }).catch(function (e) { toast("Could not load " + (L.name || "the model") + ": " + (e && e.message ? e.message : e)); });
     }
   }
+  function civicOn(it, cap) { if (!cap) return; it._civ = cap; var B = cap.B; it._size = [B.hx * 2, B.H || 6, B.hz * 2]; }
+  /* the kind of vehicle model to use: the built-in one, or your settings (🪟 glass, 🛞 wheels) on it or on an upload */
+  function vehicleKind(it, L) {
+    var GV = LVS.GlbVehicles, base;
+    if (L.kind === "drive") base = GV.specs[L.spec];
+    else {
+      var len = (L.size || 4.5) * (it.scale || 1);
+      base = { urlP: function () { return fileUrl(L.idb); }, len: len, auto: true, band: [0.45, 0.88], glass: "dark", floor: 0.25, radius: len * 0.34, shadow: [len * 0.36, len * 1.03], wid: len * 0.4, seatZ: len * 0.05, paint: { tyre: 0x161616, rim: 0xcfd4da } };
+    }
+    var v = it.veh || {};
+    if (L.kind === "drive" && !Object.keys(v).length) return L.spec;
+    var S = {}; for (var k in base) S[k] = base[k];
+    if (v.glass) S.glass = v.glass;
+    if (v.band) S.band = v.band;
+    if (v.cab !== undefined) S.gz = v.cab ? [S.len * 0.05, S.len * 0.5] : null;
+    if (v.tyre || v.rim) S.paint = { tyre: parseInt((v.tyre || "#161616").slice(1), 16), rim: parseInt((v.rim || "#cfd4da").slice(1), 16) };
+    if (v.flip !== undefined) S.flip = v.flip;
+    if (v.wadj) S.wheelAdj = v.wadj;
+    if (L.kind !== "drive") { S.auto = true; S.wheels = null; }
+    var key = "ws-" + (L.kind === "drive" ? L.spec : L.id) + "-" + JSON.stringify(v).replace(/[^a-z0-9.-]/gi, "").slice(0, 80) + "-" + Math.round(S.len * 10);
+    if (!GV.specs[key]) GV.register(key, S);
+    return key;
+  }
+  /* 🎨 paint: the model's colours shifted toward yours (it.tint, how much: it.tintK) */
+  function tint(it) {
+    var root = it._car ? it._car.mesh : it._g; if (!root) return;
+    var col = it.tint ? new THREE.Color(it.tint) : null, k = it.tintK === undefined ? 0.5 : it.tintK;
+    root.traverse(function (q) {
+      if (!q.isMesh || !q.material || Array.isArray(q.material)) return;
+      var o = q.userData._mat0 || q.material;
+      if (!col) { if (q.userData._mat0) { q.material = o; delete q.userData._mat0; } return; }
+      if (o.transparent && o.opacity < 0.9) return;                     // glass stays glass
+      var m = o.clone(); m.onBeforeCompile = o.onBeforeCompile; m.customProgramCacheKey = o.customProgramCacheKey;
+      if (m.color) m.color.copy(o.color || new THREE.Color(1, 1, 1)).lerp(col, k);
+      q.userData._mat0 = o; q.material = m;
+    });
+    it._tinted = it.tint ? countMeshes(root) : 0;
+  }
+  function countMeshes(r) { var n = 0; r.traverse(function (q) { if (q.isMesh) n++; }); return n; }
   // its own settings: 🧱 solid or not, 🪞 reflective or not
   function props(it) {
     if (it.solid === false) it._cols = (it._cols || []).filter(function (c) { if (c && c.y !== undefined) return true; LVS.Physics.remove(c); return false; });   // floors stay walkable
@@ -155,6 +287,14 @@ LVS.WorldStudio = (function () {
   }
   function unrealize(it) {
     if (it._g) { if (it._g.parent) it._g.parent.remove(it._g); it._g = null; }
+    if (it._civ) { LVS.Civic.unmake(it._civ); it._civ = null; }
+    if (it._spot) { LVS.Civic.unspot(it._spot); it._spot = null; }
+    it._food = null;
+    if (it._car) {
+      var c = it._car, i = st.cars.indexOf(c);
+      if (st.player.inVehicle === c) { c.isPlayer = false; st.player.inVehicle = null; st.player.x = c.mesh.position.x + 2.5; st.player.z = c.mesh.position.z; if (st.player.root) st.player.root.visible = true; var bc = LVS.State.$("btn-car"); if (bc) bc.textContent = "🚗 ENTER VEHICLE"; }
+      if (i >= 0) st.cars.splice(i, 1); if (c.mesh.parent) c.mesh.parent.remove(c.mesh); it._car = null;
+    }
     if (it._cap) { LVS.Settlements.unmake(it._cap); it._cap = null; }
     (it._cols || []).forEach(function (c) { LVS.Physics.remove(c); }); it._cols = [];
   }
@@ -168,7 +308,33 @@ LVS.WorldStudio = (function () {
   function load() {
     if (loaded) return; loaded = true;
     try { items = JSON.parse(localStorage.getItem(STORE) || "[]") || []; } catch (e) { items = []; }
+    seedCivic();
     items.forEach(function (it) { if (it.gnd) it.y = null; try { realize(it); } catch (e) { if (window.console) console.warn("WorldStudio:", e); } });
+  }
+  /* The first time: the town's big buildings on the islands' empty plots (js/03p-civic.js DEFAULTS), facing the
+     street, and the fire engine out in front of the fire station. Yours from then on: move them, copy them, delete them. */
+  var SEED = "lvs-civic-seed-v1";
+  function seedCivic() {
+    if (!LVS.Civic || !LVS.Settlements || !LVS.Settlements.plan || localStorage.getItem(SEED)) return;
+    var plan = LVS.Settlements.plan(); if (!plan || !plan.plots || !plan.plots.length) return;
+    var towns = { harbour: null, town: { x: 975, z: -381 }, north: { x: 975, z: -381 } };
+    LVS.Civic.DEFAULTS.forEach(function (d) {
+      var pl = plan.plots[d.plot]; if (!pl) return;
+      var cx = (pl.x0 + pl.x1) / 2, cz = (pl.z0 + pl.z1) / 2, T = towns[pl.town], f;
+      if (!T) f = [0, -1];                                        // the harbour plots face the harbour
+      else { var dx = T.x - cx, dz = T.z - cz; f = Math.abs(dx) > Math.abs(dz) ? [Math.sign(dx), 0] : [0, Math.sign(dz)]; }
+      var face = f[0] > 0 ? "+x" : f[0] < 0 ? "-x" : f[1] > 0 ? "+z" : "-z", K = LVS.Civic.KINDS[d.kind];
+      var shift = d.kind === "dhaba" ? 4.2 : 1.7;                 // the forecourt in front: the building sits back
+      var it = { id: "w" + Date.now().toString(36) + d.plot + Math.floor(Math.random() * 1e3), lib: "civic-" + d.kind, x: cx - f[0] * shift, z: cz - f[1] * shift, y: null, gnd: true,
+        yaw: quarterYaw(face), scale: 1, seed: d.plot * 17, name: K.name, role: K.role, desc: K.desc, cat: "building" };
+      items.push(it);
+      if (d.kind === "fire") {                                     // 🚒 the engine on the apron, side-on to the station
+        var hz = 2 * (15 / 1.805) / 2, side = quarterYaw(face) + Math.PI / 2, ax = it.x + f[0] * (hz + 2.7), az = it.z + f[1] * (hz + 2.7);
+        items.push({ id: "w" + Date.now().toString(36) + "ft" + Math.floor(Math.random() * 1e3), lib: "firetruck", x: ax, z: az, y: null, gnd: true, yaw: side, scale: 1, seed: 5,
+          name: "Fire engine", role: "fire engine", desc: "the fire station's engine: a red ladder truck with a water tank", cat: "vehicle" });
+      }
+    });
+    localStorage.setItem(SEED, "1"); save();
   }
   function place(libId) {
     var L = libItem(libId); if (!L) return;
@@ -178,14 +344,31 @@ LVS.WorldStudio = (function () {
     var it = { id: "w" + Date.now().toString(36) + Math.floor(Math.random() * 1e4), lib: libId, x: fx + Math.sin(yaw) * big, z: fz + Math.cos(yaw) * big, y: null,
       yaw: L.kind === "build" ? quarterYaw(faceOf(yaw + Math.PI)) : yaw + Math.PI, scale: 1, seed: Math.floor(Math.random() * 1000),
       name: L.kind === "build" || L.cat === "building" || L.cat === "house" ? L.name : "", role: L.role || "", desc: L.desc || "", cat: L.cat };
+    if (p.lv && !p.inVehicle && L.kind !== "civic" && L.cat !== "building" && L.cat !== "vehicle") { it.y = p.y; it.gnd = false; it.lv = p.lv; }        // upstairs: on this storey's floor
+    if (L.lift) { it.y = (it.y !== null ? it.y : groundAt(it.x, it.z)) + L.lift; it.gnd = false; }
+    if (L.cat === "interior" && !p.inVehicle) { it.x = fx + Math.sin(yaw) * 1.6; it.z = fz + Math.cos(yaw) * 1.6; }
     items.push(it); realize(it); sel = it; save(); render();
   }
+  // 📋 a copy beside it
+  function duplicate() {
+    if (!sel) return;
+    var o = {}; for (var k in sel) if (k[0] !== "_") o[k] = JSON.parse(JSON.stringify(sel[k] === undefined ? null : sel[k]));
+    var w = sel._size ? Math.max(sel._size[0], sel._size[2]) + 1 : 3, yaw = sel.yaw || 0;
+    o.id = "w" + Date.now().toString(36) + Math.floor(Math.random() * 1e4); o.x = sel.x + Math.cos(yaw) * w; o.z = sel.z - Math.sin(yaw) * w;
+    if (o.gnd) o.y = null;
+    items.push(o); realize(o); sel = o; save(); render(); toast("📋 Copied — move it with the arrows");
+  }
+  var snap = false;
   function change(fn) { if (!sel) return; fn(sel); if (sel._cap || sel._cols.length || sel._g) realize(sel); save(); render(); }
   function moveSel(dx, dz) {
     // along the camera's view: forward / right on screen
     var cam = st.camera, f = new THREE.Vector3(); cam.getWorldDirection(f); f.y = 0; if (f.lengthSq() < 1e-6) f.set(0, 0, -1); f.normalize();
     var r = new THREE.Vector3(-f.z, 0, f.x);
-    change(function (it) { it.x += (f.x * dz + r.x * dx) * step; it.z += (f.z * dz + r.z * dx) * step; it.y = null; });
+    change(function (it) {
+      it.x += (f.x * dz + r.x * dx) * step; it.z += (f.z * dz + r.z * dx) * step;
+      if (snap) { var g = Math.max(0.25, step); it.x = Math.round(it.x / g) * g; it.z = Math.round(it.z / g) * g; }
+      if (it.gnd !== false) it.y = null;
+    });
   }
   function nearest() {
     var p = st.player, best = null, bd = 1e18;
@@ -362,6 +545,7 @@ LVS.WorldStudio = (function () {
         '<div style="margin-top:4px"><button data-a="solid" style="' + BTN + '">' + (sel.solid === false ? "👻 Walk-through" : "🧱 Solid") + '</button><button data-a="refl" style="' + BTN + (sel.reflect ? "background:rgba(90,160,220,0.8);" : "") + '">🪞 Reflective: ' + (sel.reflect ? "on" : "off") + '</button>' +
         '<button data-a="same" style="' + BTN + '" title="Give every placed ' + esc(L.name) + ' the same collision and reflection">↔ Same for all ' + items.filter(function (q) { return q.lib === sel.lib; }).length + " like it</button></div>" +
         (L.kind === "build" && L.b !== "paving" && L.b !== "house" ? '<button data-a="fl+" style="' + BTN + '">＋ Floor</button><button data-a="fl-" style="' + BTN + '">－ Floor</button>' : "") +
+        tools(sel, L) +
         '<div style="display:grid;gap:4px;margin-top:6px">' +
         '<input id="ws-name" value="' + esc(sel.name) + '" placeholder="Name" style="padding:5px;border-radius:8px;border:0">' +
         '<select id="ws-role" style="padding:5px;border-radius:8px">' + ROLES.map(function (r) { return '<option value="' + r + '"' + (r === (sel.role || "") ? " selected" : "") + ">" + (r ? "Role: " + r : "Role in the world…") + "</option>"; }).join("") + "</select>" +
@@ -379,6 +563,48 @@ LVS.WorldStudio = (function () {
     }).join("") : '<div style="opacity:.6;font-size:12px">Nothing yet.</div>');
     panel.innerHTML = h;
   }
+  /* 🛠 the building tools for the selected thing: copy, snap, exact numbers, paint, glass and wheels, walk-in, food */
+  function tools(it, L) {
+    var I = "padding:3px;border-radius:6px;border:0;width:58px", h = "", Lk = L.kind, veh = Lk === "drive" || (Lk === "glb" && L.cat === "vehicle"), up = !!L.idb;
+    var sz = it._size ? it._size.map(function (v) { return v.toFixed(1); }).join(" × ") + " m <span style='opacity:.6'>(wide × high × deep)</span>" : "…";
+    h += '<div style="margin-top:6px;font-size:11px">📏 ' + sz + (it.lv ? " · storey " + it.lv : "") + "</div>";
+    h += '<div><button data-a="dup" style="' + BTN + '">📋 Duplicate</button><button data-a="snap" style="' + BTN + (snap ? "background:rgba(224,69,123,0.8);" : "") + '">🧲 Snap to grid: ' + (snap ? "on" : "off") + '</button>' +
+      '<button data-a="mystorey" style="' + BTN + '" title="Put it on the floor you are standing on (upstairs too)">⬆ On my floor</button>' +
+      (Lk === "meal" || Lk === "glass" || Lk === "cprop" ? '<button data-a="table" style="' + BTN + '" title="Up to a table top (0.76 m)">🍽 On a table</button>' : "") + "</div>";
+    h += '<details style="margin-top:4px"><summary style="cursor:pointer;font-size:12px">🔢 Exact position, turn and size</summary><div style="display:flex;flex-wrap:wrap;gap:4px;align-items:center;font-size:11px;margin-top:4px">' +
+      'X <input id="ws-nx" type="number" step="0.25" value="' + it.x.toFixed(2) + '" style="' + I + '"> Z <input id="ws-nz" type="number" step="0.25" value="' + it.z.toFixed(2) + '" style="' + I + '">' +
+      ' Height <input id="ws-ny" type="number" step="0.1" placeholder="ground" value="' + (it.gnd === false && it.y !== null && it.y !== undefined ? it.y.toFixed(2) : "") + '" style="' + I + '">' +
+      ' Turn° <input id="ws-nr" type="number" step="15" value="' + Math.round((it.yaw || 0) * 180 / Math.PI) + '" style="' + I + '"> Size× <input id="ws-ns" type="number" step="0.05" min="0.1" max="12" value="' + (it.scale || 1).toFixed(2) + '" style="' + I + '">' +
+      '<button data-a="nums" style="' + BTN + '">✔ Set</button></div></details>';
+    if (Lk !== "civic") h += '<div style="font-size:12px;margin-top:4px">🎨 Paint <input id="ws-tint" type="color" value="' + (it.tint || "#c0392b") + '" style="width:36px;height:24px;border:0;background:none"> <input id="ws-tintk" type="range" min="0.1" max="1" step="0.05" value="' + (it.tintK || 0.5) + '" style="width:70px;vertical-align:middle">' +
+      '<button data-a="tint" style="' + BTN + '">Paint</button>' + (it.tint ? '<button data-a="untint" style="' + BTN + '">✖ Own colours</button>' : "") + "</div>";
+    if (veh) {
+      var drv = Lk === "drive" || it.drive, v = it.veh || {}, GL = LVS.GlbVehicles ? LVS.GlbVehicles.GLASS : [];
+      h += '<div style="margin-top:6px;padding:6px;border-radius:10px;background:rgba(90,160,220,0.14);border:1px solid rgba(90,160,220,0.4)"><b>🚗 Vehicle</b> ';
+      if (up) h += '<button data-a="drive" style="' + BTN + (it.drive ? "background:rgba(39,120,90,0.95);" : "") + '">' + (it.drive ? "✔ Drivable (🚗 ENTER VEHICLE)" : "Make it drivable") + "</button>";
+      if (drv) {
+        h += '<div style="font-size:11px;opacity:.75;margin:3px 0">🪟 Glass: pick the colour its windows are painted, and where they are, to make them see-through</div>' +
+          GL.map(function (k) { return '<button data-glass="' + k + '" style="' + BTN + ((v.glass || (Lk === "drive" ? LVS.GlbVehicles.specs[L.spec].glass : "dark")) === k ? "background:rgba(224,69,123,0.8);" : "") + '">' + k + "</button>"; }).join("") +
+          '<div style="font-size:11px">Window band <button data-band="0,-" style="' + BTN + '">bottom ▼</button><button data-band="0,+" style="' + BTN + '">bottom ▲</button><button data-band="1,-" style="' + BTN + '">top ▼</button><button data-band="1,+" style="' + BTN + '">top ▲</button>' +
+          '<button data-a="cab" style="' + BTN + (v.cab ? "background:rgba(224,69,123,0.8);" : "") + '">Cab only: ' + (v.cab ? "on" : "off") + "</button></div>" +
+          '<div style="font-size:12px;margin-top:3px">🛞 Wheels: tyre <input id="ws-tyre" type="color" value="' + (v.tyre || "#161616") + '" style="width:32px;height:22px;border:0;background:none"> rim <input id="ws-rim" type="color" value="' + (v.rim || "#d9dee4") + '" style="width:32px;height:22px;border:0;background:none"><button data-a="wheels" style="' + BTN + '">Paint wheels</button></div>';
+        if (up) h += '<div style="font-size:11px">Wheel places <button data-wadj="0,-" style="' + BTN + '">front ◀</button><button data-wadj="0,+" style="' + BTN + '">front ▶</button><button data-wadj="1,-" style="' + BTN + '">back ◀</button><button data-wadj="1,+" style="' + BTN + '">back ▶</button><button data-wadj="2,-" style="' + BTN + '">smaller</button><button data-wadj="2,+" style="' + BTN + '">bigger</button>' +
+          '<button data-a="flip" style="' + BTN + '">⇄ Front is the other end</button></div>';
+      }
+      h += "</div>";
+    }
+    if (up && (L.cat === "building" || L.cat === "house")) {
+      var W = it.walkin;
+      h += '<div style="margin-top:6px;padding:6px;border-radius:10px;background:rgba(39,120,90,0.16);border:1px solid rgba(39,120,90,0.5)"><b>🏢 Walk in</b> <button data-a="walkin" style="' + BTN + (W ? "background:rgba(39,120,90,0.95);" : "") + '">' + (W ? "✔ Floors, stairs, lift, furnished" : "Make it walk-in") + "</button>" +
+        (W ? '<div style="font-size:11px">Floors <button data-wi="floors,-" style="' + BTN + '">－</button><b>' + (W.floors || 2) + '</b><button data-wi="floors,+" style="' + BTN + '">＋</button> Storey height <button data-wi="fh,-" style="' + BTN + '">－</button><b>' + (W.fh ? W.fh.toFixed(1) + " m" : "auto") + '</b><button data-wi="fh,+" style="' + BTN + '">＋</button>' +
+          '<br>Door <button data-wi="door,-" style="' + BTN + '">◀</button><button data-wi="door,+" style="' + BTN + '">▶</button> Ground floor <button data-wi="ground,-" style="' + BTN + '">▼</button><button data-wi="ground,+" style="' + BTN + '">▲</button> Front wall <button data-wi="porch,-" style="' + BTN + '">out</button><button data-wi="porch,+" style="' + BTN + '">in</button></div>' : "") + "</div>";
+    }
+    if (Lk === "meal" || (Lk === "civic" && /^dining/.test(L.civic)) || (Lk === "glb" && it.walkin)) {
+      var menus = LVS.Food ? Object.keys(LVS.Food.MENUS) : [];
+      h += '<div style="font-size:12px;margin-top:4px">🍛 Menu <select id="ws-menu" style="padding:3px;border-radius:6px">' + menus.map(function (m) { return '<option' + ((it.menu || L.menu) === m ? " selected" : "") + ">" + m + "</option>"; }).join("") + '</select><button data-a="menu" style="' + BTN + '">Serve</button></div>';
+    }
+    return h;
+  }
   function onClick(e) {
     var t = e.target.closest("button"); if (!t) return;
     var a = t.dataset.a;
@@ -388,6 +614,41 @@ LVS.WorldStudio = (function () {
     if (t.dataset.delfile) { if (confirm("Remove this model from your library (and everything placed from it)?")) { removeFile(t.dataset.delfile); if (sel && sel.lib === t.dataset.delfile) sel = null; render(); } return; }
     if (t.dataset.mv) { var m = t.dataset.mv.split(",").map(Number); moveSel(m[0], m[1]); return; }
     if (a === "close") { toggle(false); return; }
+    if (a === "dup") { duplicate(); return; }
+    if (a === "snap") { snap = !snap; toast(snap ? "🧲 Moves land on a " + Math.max(0.25, step) + " m grid" : "🧲 Snap off"); render(); return; }
+    if (a === "mystorey") { change(function (it) { var p = st.player; it.y = p.y + (libItem(it.lib).lift || 0); it.gnd = false; it.lv = p.lv || 0; }); return; }
+    if (a === "table") { change(function (it) { var gy = it.lv ? st.player.y : groundAt(it.x, it.z); it.y = gy + 0.76; it.gnd = false; }); return; }
+    if (a === "nums") {
+      var q = function (id) { var el = panel.querySelector(id); return el && el.value !== "" ? +el.value : null; };
+      change(function (it) {
+        var nx = q("#ws-nx"), nz = q("#ws-nz"), ny = q("#ws-ny"), nr = q("#ws-nr"), ns = q("#ws-ns");
+        if (nx !== null) it.x = nx; if (nz !== null) it.z = nz;
+        if (ny !== null) { it.y = ny; it.gnd = false; } else { it.y = null; it.gnd = true; }
+        if (nr !== null) it.yaw = nr * Math.PI / 180; if (ns !== null) it.scale = Math.max(0.1, Math.min(12, ns));
+      }); return;
+    }
+    if (a === "tint") { change(function (it) { it.tint = panel.querySelector("#ws-tint").value; it.tintK = +panel.querySelector("#ws-tintk").value; }); return; }
+    if (a === "untint") { change(function (it) { delete it.tint; }); return; }
+    if (a === "drive") { change(function (it) { it.drive = !it.drive; }); if (sel.drive) toast("🚗 Walk up to it and 🚗 ENTER VEHICLE — set its glass and wheels here"); return; }
+    if (t.dataset.glass) { change(function (it) { (it.veh = it.veh || {}).glass = t.dataset.glass; }); return; }
+    if (t.dataset.band) { var bd = t.dataset.band.split(","); change(function (it) { var v = it.veh = it.veh || {}, L4 = libItem(it.lib), b0 = v.band || (L4.kind === "drive" ? LVS.GlbVehicles.specs[L4.spec].band.slice() : [0.45, 0.88]); b0[+bd[0]] = Math.max(0, Math.min(1, b0[+bd[0]] + (bd[1] === "+" ? 0.03 : -0.03))); v.band = b0; }); return; }
+    if (a === "cab") { change(function (it) { var v = it.veh = it.veh || {}; v.cab = !v.cab; }); return; }
+    if (a === "wheels") { change(function (it) { var v = it.veh = it.veh || {}; v.tyre = panel.querySelector("#ws-tyre").value; v.rim = panel.querySelector("#ws-rim").value; }); return; }
+    if (t.dataset.wadj) { var wa = t.dataset.wadj.split(","); change(function (it) { var v = it.veh = it.veh || {}, w = v.wadj || [0, 0, 0]; w[+wa[0]] = +(w[+wa[0]] + (wa[1] === "+" ? 0.02 : -0.02)).toFixed(2); v.wadj = w; }); return; }
+    if (a === "flip") { change(function (it) { var v = it.veh = it.veh || {}; v.flip = !v.flip; }); return; }
+    if (a === "walkin") { change(function (it) { it.walkin = it.walkin ? null : { floors: 2 }; }); if (sel.walkin) toast("🏢 Walk in through its door — floors, stairs" + " and a lift inside. Set the door and floors here"); return; }
+    if (t.dataset.wi) {
+      var wi = t.dataset.wi.split(","), sg = wi[1] === "+" ? 1 : -1;
+      change(function (it) {
+        var W = it.walkin; if (!W) return;
+        if (wi[0] === "floors") W.floors = Math.max(1, Math.min(8, (W.floors || 2) + sg));
+        if (wi[0] === "fh") W.fh = Math.max(2.8, Math.min(6, (W.fh || 3.6) + sg * 0.2));
+        if (wi[0] === "door") W.door = Math.max(-0.8, Math.min(0.8, (W.door || 0) + sg * 0.05));
+        if (wi[0] === "ground") W.ground = Math.max(0, Math.min(0.3, (W.ground || 0.01) + sg * 0.01));
+        if (wi[0] === "porch") W.porch = Math.max(0, Math.min(0.8, (W.porch || 0) + sg * 0.04));
+      }); return;
+    }
+    if (a === "menu") { change(function (it) { it.menu = panel.querySelector("#ws-menu").value; }); return; }
     if (t.dataset.tool) { brush.tool = t.dataset.tool; render(); return; }
     if (t.dataset.br) { var R = [6, 8, 12, 16, 24, 32, 48, 64], ri = R.indexOf(brush.r); brush.r = R[Math.max(0, Math.min(R.length - 1, ri + (t.dataset.br === "+" ? 1 : -1)))]; render(); return; }
     if (t.dataset.ba) { var A = [0.25, 0.5, 1, 2, 3, 5, 8], ai = A.indexOf(brush.a); brush.a = A[Math.max(0, Math.min(A.length - 1, ai + (t.dataset.ba === "+" ? 1 : -1)))]; render(); return; }
@@ -461,6 +722,8 @@ LVS.WorldStudio = (function () {
     if (!loaded) { acc += dt; if ((LVS.IslandLife && LVS.IslandLife.ready()) || acc > 25) load(); return; }
     // plants placed before the islands' shapes existed
     items.forEach(function (it) { if (it._wait && LVS.IslandLife && LVS.IslandLife.ready()) { it._wait = false; realize(it); } });
+    tintAcc += dt;
+    if (tintAcc > 1) { tintAcc = 0; items.forEach(function (it) { if (it.tint && it._car && it._tinted !== countMeshes(it._car.mesh)) tint(it); }); }      // a vehicle's model arrives later
     // a pulsing ring round the selected thing
     if (open && sel && sel._g) {
       if (!ring) { ring = new THREE.Mesh(new THREE.RingGeometry(0.9, 1.0, 48), new THREE.MeshBasicMaterial({ color: 0xe0457b, transparent: true, opacity: 0.8, depthTest: false, side: THREE.DoubleSide })); ring.rotation.x = -Math.PI / 2; ring.renderOrder = 10; st.scene.add(ring); }
@@ -472,7 +735,7 @@ LVS.WorldStudio = (function () {
       ring.visible = true; ring.position.set(bc.x, by + 0.3, bc.z); ring.scale.setScalar((brush.tool === "plain" ? brush.r * 2 : brush.r) * (1 + 0.03 * Math.sin(performance.now() / 200)));
     } else if (ring) ring.visible = false;
   }
-  var ring = null;
+  var ring = null, tintAcc = 0;
   function init(state) { st = state; }
   /* 🛠 Edit (js/11b-editor.js) moves, turns and resizes what you built too */
   function itemById(id) { return items.filter(function (it) { return it.id === id; })[0] || null; }

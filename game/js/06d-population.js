@@ -1104,6 +1104,8 @@ LVS.Population = (function () {
       if (!/^stand/.test(t.key)) { R.x = w.x; R.z = w.z; }
       R.pose = POSE_OF[t.act] || null; R.seatH = t.spot.seat || 0; R.lie = t.spot.lie || 0;
       // (a bath starts in update(): door shut and locked first, then clothes off)
+      // 🍛 at the dining table: a plate of food in front of them, eaten away as they eat (js/03q-food.js)
+      if (t.act === "eat" && /^dine/.test(t.key || "") && LVS.Food && R.face !== null) LVS.Food.homeMeal(R, w.x + Math.sin(R.face) * 0.45, w.z + Math.cos(R.face) * 0.45, R.face);
     } else if (t.pose) { R.pose = t.pose; R.seatH = t.seat || 0; }
     if (R.face !== null && (R.pose || R.lie)) R.yaw = R.face;
     R.doing = doingText(R);

@@ -527,7 +527,8 @@ LVS.Settlements = (function () {
       var spot = furnish(T.B, b, b.y + 0.15, b.shop[1], R);
       T.posts.push({ x: spot.x, z: spot.z, y: b.y + 0.15, yaw: spot.yaw + Math.PI, job: b.shop[0], door: door, kind: b.shop[1] });
     });
-    plan.plots.forEach(function (pl) {
+    plan.plots.forEach(function (pl, pi) {
+      if (LVS.Civic && LVS.Civic.claims(pi)) return;      // the town's big buildings stand here (js/03p-civic.js)
       var T = byTown[pl.town] || (byTown[pl.town] = { B: new Batch(), posts: [], name: pl.town });
       var B = T.B, y = pl.y, post = mat("solid", 0x6b4a2a), wire = mat("solid", 0x8c8c8c);
       B.box(mat("solid", 0x9a7b5a), pl.x0, pl.x1, y - 0.5, y + 0.06, pl.z0, pl.z1, { faces: "+y+x-x+z-z" });      // bare earth
@@ -692,16 +693,24 @@ LVS.Settlements = (function () {
   }
 
   /* ---------------- floors and names ---------------- */
+  // raised floors added later (the town's big buildings, js/03p-civic.js): they win over the rest
+  var extraG = [];
+  function addGround(x0, x1, z0, z1, y) { var f = { x0: x0, x1: x1, z0: z0, z1: z1, y: y }; extraG.push(f); return f; }
+  function removeGround(f) { var i = extraG.indexOf(f); if (i >= 0) extraG.splice(i, 1); }
   function ground(x, z) {
+    var best = null;
+    for (var j = 0; j < extraG.length; j++) { var e = extraG[j]; if (x >= e.x0 && x <= e.x1 && z >= e.z0 && z <= e.z1 && (best === null || e.y > best)) best = e.y; }
+    if (best !== null) return best;
     for (var i = 0; i < floors.length; i++) { var f = floors[i]; if (f.x0 > x) break; if (x <= f.x1 && z >= f.z0 && z <= f.z1) return f.y; }
     return null;
   }
+  function freePlots() { return plan.plots.filter(function (pl, i) { return !(LVS.Civic && LVS.Civic.claims(i)); }).length; }
   function roomAt(x, z) { for (var i = 0; i < rooms.length; i++) { var r = rooms[i]; if (x >= r.x0 && x <= r.x1 && z >= r.z0 && z <= r.z1) return r; } return null; }
   function describe() {
     if (!plan) return "";
     var shops = plan.blocks.slice(0, 12).map(function (b) { return b.shop[0]; });
     return " On the islands: Navapur Bazaar is a busy little town of painted apartment blocks with shops on the ground floors (" + shops.join(", ") + "), the LIC Divisional Office and the Navadweep Trade Centre towers" +
-      (plan.fuel ? ", and a petrol pump (Navadweep Fuels) on the road to Jambul Forest" : "") + (plan.plots.length ? "; " + plan.plots.length + " empty plots in town are fenced off and up for sale" : "") + ". Villages: " + plan.villages.map(function (v) { return v.name + " (" + v.desc + ")"; }).join("; ") + ".";
+      (plan.fuel ? ", and a petrol pump (Navadweep Fuels) on the road to Jambul Forest" : "") + (freePlots() ? "; " + freePlots() + " empty plots in town are fenced off and up for sale" : "") + ". Villages: " + plan.villages.map(function (v) { return v.name + " (" + v.desc + ")"; }).join("; ") + ".";
   }
   /* One building on its own, for the World Studio: built at (x, z) on the ground there, its front to `face`.
      Returns its meshes and what it registered (walls, floors), so it can be moved or taken away. */
@@ -742,7 +751,7 @@ LVS.Settlements = (function () {
   }
   function init(sc, state) { st = state; }
   return {
-    init: init, reserve: reserve, build: build, makeBuilding: makeBuilding, unmake: unmake, PAINT: PAINT, HOUSE_PAINT: HOUSE_PAINT, update: update, ground: ground, roomAt: roomAt, describe: describe,
+    init: init, reserve: reserve, build: build, makeBuilding: makeBuilding, unmake: unmake, PAINT: PAINT, HOUSE_PAINT: HOUSE_PAINT, update: update, ground: ground, addGround: addGround, removeGround: removeGround, roomAt: roomAt, describe: describe,
     plan: function () { return plan; }, groups: function () { return groups; }
   };
 })();

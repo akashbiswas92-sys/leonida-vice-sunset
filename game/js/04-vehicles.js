@@ -690,6 +690,7 @@ LVS.Vehicles = (function () {
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
+      if (v.onExit) try { v.onExit(v); } catch (e) {}
       if (v.onFerry && LVS.Ferry) {            // aboard the ferry: out onto her deck (js/03n-ferry.js)
         LVS.Ferry.stepOut(st, v);
         var bcf = LVS.State.$("btn-car"); if (bcf) bcf.textContent = "🚗 ENTER VEHICLE";
@@ -805,6 +806,8 @@ LVS.Vehicles = (function () {
       if (c.onFerry) return;          // carried across the bay (js/03n-ferry.js)
       if (c.isPlayer) {
         if (driveMine(c, dt, st)) playerSpeeding = true;
+      } else if (c.parked) {                         // parked (a World Studio vehicle, js/11d-worldstudio.js): stays put till you take it
+        c.speed = 0;
       } else if (!c.auto && !c.traffic) {           // (the autos drive themselves: js/04b-autos.js; owned cars and buses: js/04d-traffic.js)
         // NPC traffic: cruise in lane, brake behind anything ahead
         var ahead = c.speed >= 0 ? 1 : -1;
@@ -837,6 +840,8 @@ LVS.Vehicles = (function () {
         if (c.mesh.position.z > 198) c.mesh.position.z = -198;
         if (c.mesh.position.z < -198) c.mesh.position.z = 198;
       }
+      // a fire engine's beacons flash while it's out
+      if (c.siren && c.mesh.userData.lb1) { var fl = Math.floor(st.elapsed * 6) % 2 === 0; c.mesh.userData.lb1.visible = c.isPlayer && fl; c.mesh.userData.lb2.visible = c.isPlayer && !fl; }
       // wheel spin
       var ws = c.mesh.userData.wheels;
       if (ws) for (var wi = 0; wi < ws.length; wi++) ws[wi].rotation.x += c.speed * dt * (ws[wi].userData.k || 1.6);
