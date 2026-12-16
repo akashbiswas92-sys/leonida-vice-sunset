@@ -347,6 +347,7 @@ body:not([data-mode="game"]) .mind-bubble { display: none !important; }
        and joystick shrink a little, and the right-hand buttons fold into ☰ Menu (js/01-state.js) */
     @media (max-height: 500px) and (orientation: landscape) {
       #hud-top { top: 6px; left: 8px; right: 8px; }
+      #goal-pill { top: calc(env(safe-area-inset-top, 0px) + 50px) !important; font-size: 11px !important; opacity: 0.85; }
       .hud-right { flex-direction: row; flex-wrap: wrap; justify-content: flex-end; align-items: center; max-width: 72%; gap: 5px; }
       .hud-row { gap: 4px; }
       .pill-stat { padding: 4px 9px; font-size: 11px; }

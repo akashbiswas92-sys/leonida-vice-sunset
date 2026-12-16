@@ -330,18 +330,9 @@ LVS.React = (function () {
           R.bareSince = null; R.goHome = false; dropGoal(R);
           if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
         } else if ((E.fails = (E.fails || 0) + 1) >= 3) {
-          /* nothing to put on fits this body. A borrowed body goes back to its owner and they're
-             in their own (dressed) body again; otherwise they wrap up as best they can and stay
-             in, trying again now and then. Never back out into the street bare. */
-          if (R.bodyOf && LVS.Cast && LVS.Cast.unswap) {
-            try { LVS.Cast.unswap(R, true); } catch (e) {}
-            if (!exposedOf(R)) {
-              if (B && B.note) B.note("dress", R.name + " got dressed at home", R.x, R.z, { r: 10, by: R });
-              R.bareSince = null; R.goHome = false; dropGoal(R);
-              if (!asleep(R)) try { pp.begin(R, pp.wanted(R, pp.hourNow()), false); } catch (e) {}
-              return;
-            }
-          }
+          /* nothing to put on fits this body: they wrap up as best they can and stay in, trying
+             again now and then — in the body they live in (a swap stays a swap). Never back out
+             into the street bare. */
           E.gaveUp = true; E.retryAt = t + 90; R.goHome = false; dropGoal(R);
           if (R.undressed && pp.dress) pp.dress(R);
           if (window.console) console.warn("Couldn't dress " + R.name + " (no outfit fits this body)");

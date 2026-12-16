@@ -510,8 +510,9 @@ LVS.Cast = (function () {
     watchFrom = { x: st.player.x, z: st.player.z };
     if (!watchEl) {
       watchEl = document.createElement("div"); watchEl.id = "watch-pill";
-      watchEl.style.cssText = "position:fixed;left:50%;top:calc(env(safe-area-inset-top,0px) + 118px);transform:translateX(-50%);z-index:2001;display:none;" +
-        "background:rgba(18,16,28,0.92);color:#fff;border:1px solid rgba(255,255,255,0.2);border-radius:16px;padding:7px 10px;font:12px system-ui;max-width:92vw;align-items:center;gap:8px;";
+      // low at the bottom middle, between the stick and the buttons: out of the way of the view
+      watchEl.style.cssText = "position:fixed;left:50%;bottom:calc(env(safe-area-inset-bottom,0px) + 10px);transform:translateX(-50%);z-index:2001;display:none;" +
+        "background:rgba(18,16,28,0.72);color:#fff;border:1px solid rgba(255,255,255,0.16);border-radius:14px;padding:4px 6px 4px 10px;font:11px system-ui;max-width:min(420px,44vw);align-items:center;gap:6px;";
       document.body.appendChild(watchEl);
       watchEl.addEventListener("click", function (e) {
         var b = e.target.closest("[data-w]"); if (!b) return;
@@ -796,7 +797,7 @@ LVS.Cast = (function () {
           watchEl._t = st.elapsed;
           var txt = watchEl.querySelector("[data-txt]");
           if (!txt) {
-            watchEl.innerHTML = '<span data-txt></span>' +
+            watchEl.innerHTML = '<span data-txt style="flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis"></span>' +
               '<button type="button" data-w="play" style="' + BTN + 'background:linear-gradient(90deg,#ff3e8a,#ff8a3d);border:none">🎮 Play</button>' +
               '<button type="button" data-w="stop" style="' + BTN + '">✕</button>';
             txt = watchEl.querySelector("[data-txt]");

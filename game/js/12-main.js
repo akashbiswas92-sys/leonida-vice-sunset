@@ -365,7 +365,7 @@ LVS.Main = (function () {
     if (raw === "") return null;
     var o = outfitByName(raw, src);
     // an outfit from someone else's wardrobe (saved before the split) → her default
-    if (o && o.pieces && LVS.Wardrobe.OUTFITS.indexOf(o) >= 0 && outfitsFor(src).indexOf(o) < 0) o = null;
+    if (o && o.pieces && o.who && LVS.Wardrobe.OUTFITS.indexOf(o) >= 0 && outfitsFor(src).indexOf(o) < 0) o = null;
     return o || (base ? defaultOutfit(src) : null);
   }
   function removeCloth(rig) { LVS.Wardrobe.removeCloth(rig); }
@@ -380,13 +380,20 @@ LVS.Main = (function () {
     return LVS.Wardrobe.OUTFITS.filter(function (o) { return !o.who && !isBare(o); })[0] || null;
   }
   // put o (or something proper) on a body that isn't the one you play, and remember it for that body
+  // (one that won't go on this body is skipped for the next: the asked one, her default, the rest
+  //  of her own wardrobe, then the shared outfits — never left bare while anything fits)
   function dressSnap(src, rig, joints, o) {
     if (!src || !rig || !joints) return null;
-    if (isBare(o)) o = anyOutfit(src);
-    if (!o) return null;
-    try { localStorage.setItem(outfitKey(src), o.name); } catch (e) {}
-    try { dressHero(rig, joints, o); } catch (e) { if (window.console) console.warn("Dress:", e.message); return null; }
-    return o;
+    var tries = [], add = function (x) { if (x && !isBare(x) && tries.indexOf(x) < 0) tries.push(x); };
+    add(o); add(defaultOutfit(src));
+    outfitsFor(src).forEach(add);
+    LVS.Wardrobe.OUTFITS.forEach(function (x) { if (!x.who) add(x); });
+    for (var i = 0; i < tries.length; i++) {
+      try { dressHero(rig, joints, tries[i]); } catch (e) { if (window.console) console.warn("Dress " + tries[i].name + ":", e.message); continue; }
+      try { localStorage.setItem(outfitKey(src), tries[i].name); } catch (e) {}
+      return tries[i];
+    }
+    return null;
   }
   function redressBody(snap) {
     var src = snap && snap.customSrc; if (!src || !snap.rig || !snap.joints) return null;
