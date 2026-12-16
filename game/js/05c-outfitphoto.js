@@ -72,6 +72,8 @@ LVS.OutfitPhoto = (function () {
     return [116 * f(y) - 16, 500 * (f(x) - f(y)), 200 * (f(y) - f(z))];
   }
   function dE(a, b) { var A = toLab(a), B = toLab(b); return Math.hypot(A[0] - B[0], A[1] - B[1], A[2] - B[2]); }
+  // the same fabric in light and in shade: hue and chroma count, brightness much less
+  function dEshade(a, b) { var A = toLab(a), B = toLab(b); return Math.hypot((A[0] - B[0]) * 0.35, A[1] - B[1], A[2] - B[2]); }
   function hsv(c) {
     var r = c[0] / 255, g = c[1] / 255, b = c[2] / 255, mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn, h = 0;
     if (d > 1e-6) { if (mx === r) h = ((g - b) / d) % 6; else if (mx === g) h = (b - r) / d + 2; else h = (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
@@ -115,6 +117,7 @@ LVS.OutfitPhoto = (function () {
     var n = "red";
     for (var i = 0; i < names.length; i++) if (H < names[i][0]) { n = names[i][1]; break; }
     if (n === "orange" && V < 0.6) n = "brown";
+    if (n === "red" && S < 0.4 && V > 0.6) n = "pink";
     if (n === "blue" && S < 0.55 && V < 0.75) n = "denim blue";
     return (V < 0.45 && n !== "brown" ? "dark " : "") + n;
   }
@@ -209,7 +212,13 @@ LVS.OutfitPhoto = (function () {
       gapN++;
       if (cg && !isSkin(cg) && botC && dE(cg, botC) < 18) { gapFabric++; skirtHem = g; } else if (skirtHem !== null) break;
     }
-    var isSkirt = skirtHem !== null && skirtHem > 0.5 && gapFabric >= 3;
+    // legs standing together leave fabric between the knees in trousers too: when the fabric
+    // runs down both legs to the ankles it is trousers, unless the gap is covered down the shins (a maxi)
+    var isSkirt = skirtHem !== null && skirtHem > 0.5 && gapFabric >= 3 && !(leg >= 0.9 && skirtHem < 1.3);
+    if (isSkirt && leg >= 0.9) {        // wide trousers can touch down the shins: a long skirt also fills the gap between the ankles
+      var ank = lerp(kneeM, lerp(anL, anR, 0.5), 0.8), ca = inMask(ank[0], ank[1]) ? patch(ank) : null;
+      if (!ca || isSkin(ca) || dEshade(ca, botC) > 16) isSkirt = false;
+    }
     // leg width at the knee (mask run) vs the distance between the knees
     var kneeGap = Math.abs(knL[0] - knR[0]);
     function runWidth(p) {
@@ -230,7 +239,14 @@ LVS.OutfitPhoto = (function () {
     var fL = footInfo(P(29), P(31), anL, knL), fR = footInfo(P(30), P(32), anR, knR);
     var shoeC = median([fL.c, fR.c].filter(Boolean)) || [240, 240, 240];
 
-    // ---- colours of the top
+    // ---- colours of the top: only above the waistband (high-waisted bottoms fill the lower torso)
+    var waistT = 1.1;
+    if (botC) for (var wt = 0.3; wt <= 1.0; wt += 0.04) {
+      var wc = patch(lerp(shM, hpM, wt)), wc2 = patch(lerp(shM, hpM, Math.min(1, wt + 0.08)));
+      if (wc && wc2 && dE(wc, botC) < 14 && dE(wc2, botC) < 14) { waistT = wt; break; }
+    }
+    var above = torso.filter(function (o) { return o.ty < waistT - 0.02; });
+    if (above.length >= 4) torso = above;
     var tops = cluster2(torso.map(function (o) { return o.c; }));
     var topC = tops[0] ? tops[0].c : [200, 200, 200], topC2 = tops[1] ? tops[1].c : topC;
     var print = 0;
@@ -266,7 +282,7 @@ LVS.OutfitPhoto = (function () {
         top.style = "tee"; top.fabric = hem > 0.4 || !loose ? "rib" : "cotton"; top.fit = loose ? 0.018 : 0.008;
         parts.push(colourName(topC) + (longS ? " long-sleeve top" : (hem > 0.4 ? " crop top" : " tee")));
       }
-      if (isSkirt && botC && dE(botC, topC) < 12) {
+      if (isSkirt && botC && dEshade(botC, topC) < 12) {
         // a dress: the top carries on into the skirt
         top.hem = 0; top.style = top.style === "hoodie" ? "plain" : top.style;
         pieces.push(top);
@@ -302,7 +318,7 @@ LVS.OutfitPhoto = (function () {
     return {
       label: parts.join(", "),
       pieces: pieces,
-      debug: { skin: toHex(skin), sleeve: sleeve, hem: hem, neck: neck, leg: leg, skirt: isSkirt, skirtHem: skirtHem, shinW: shinW / scale, torsoSkin: torsoSkinFrac, print: print }
+      debug: { skin: toHex(skin), sleeve: sleeve, hem: hem, neck: neck, leg: leg, skirt: isSkirt, skirtHem: skirtHem, waist: waistT, shinW: shinW / scale, torsoSkin: torsoSkinFrac, print: print }
     };
   }
 

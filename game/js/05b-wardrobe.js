@@ -632,9 +632,9 @@ LVS.Wardrobe = (function () {
     mats.forEach(function (m) {
       if (m.userData.lvsHide) return;
       m.userData.lvsHide = true;
-      var prev = m.onBeforeCompile;
+      var prev = m.onBeforeCompile, prevKey = m.customProgramCacheKey;
       m.onBeforeCompile = function (sh, r) {
-        if (prev) prev(sh, r);
+        if (prev) prev.call(this, sh, r);      // keep "this": the soft-body hook before it reads this.userData
         for (var k in U) sh.uniforms[k] = U[k];
         sh.vertexShader = VERT_PARS_BODY + "varying vec3 vBind; varying vec3 vBindN;\n" + sh.vertexShader.replace("#include <begin_vertex>", "#include <begin_vertex>\nvHide = aHide; vNail = aNail; vBind = position; vBindN = normal;");
         sh.fragmentShader = "varying float vHide;\nvarying float vNail;\n" + LOOK_FRAG + "\n" + sh.fragmentShader
@@ -642,7 +642,7 @@ LVS.Wardrobe = (function () {
           .replace("#include <color_fragment>", "#include <color_fragment>\ndiffuseColor.rgb = lvsLook(diffuseColor.rgb);")
           .replace("#include <roughnessmap_fragment>", "#include <roughnessmap_fragment>\nroughnessFactor = mix(mix(roughnessFactor, uNailRough, lvsNailK), 0.3, lvsLipK * 0.8);");
       };
-      m.customProgramCacheKey = function () { return "lvs-body-look-1"; };
+      m.customProgramCacheKey = function () { return (prevKey ? prevKey.call(this) : "") + "|lvs-body-look-1"; };
       m.needsUpdate = true;
     });
   }

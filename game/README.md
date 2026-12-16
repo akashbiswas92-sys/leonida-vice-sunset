@@ -528,6 +528,18 @@ long-sleeve top, black leggings, grey shoes". Photo outfits are saved
 (the last 12) and can be deleted from the panel. The choice is saved, and
 it survives Re-Rig, Rest Pose and Flip.
 
+How it tells trousers from a skirt: legs standing together leave fabric
+between the knees in trousers too. So fabric running down both legs to the
+ankles counts as trousers. It only counts as a long skirt or maxi dress if the
+gap between the ankles is fabric as well. The top's colour is read only above
+the waistband, so high-waisted jeans don't turn a white tee blue. A top and
+skirt of the same fabric in light and shade still read as one dress. The body
+detector loads from a CDN on first use, so the first photo needs a connection.
+
+Bodies with soft parts can wear every outfit, photo outfits included. The
+wardrobe's shader hook keeps the soft-body hook's `this` and adds to its cache
+key instead of replacing it.
+
 Rigging fixes that help any imported model:
 - The importer centres a model on its torso core only. In an A-pose, the
   dense finger geometry of the hands used to drag the centre forwards, so
