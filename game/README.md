@@ -133,6 +133,14 @@ Keys and buttons combine:
   camera; only a finger that starts on the city does, and two fingers
   pinch to zoom.
 
+**Phone held sideways.** The screen is short, so the top bar packs into two
+rows, the joystick and pad shrink a little, and the right-hand buttons
+(🎛 Studios, 👗 Outfit, 🛠 Edit, 👥 Cast, 🧠 Minds, 🏛 Society…) fold into one
+**☰ Menu** button whenever the column won't fit above the pad
+(`sideButton`, js/01-state.js). Tap it and they open in two columns beside
+the pad; using one, or tapping anywhere else, folds them away again. They
+used to run down over the fight pad and 🚗 ENTER CAR.
+
 The start screen has just **▶ ENTER VICE CITY**; loading characters, MoCap and
 the rest are in the game (👥 Cast, 🎬 MoCap, the studios).
 

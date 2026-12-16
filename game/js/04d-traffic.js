@@ -89,8 +89,9 @@ LVS.Traffic = (function () {
     var cv = document.createElement("canvas"); cv.width = 128; cv.height = 128;
     var gx = cv.getContext("2d"); gx.fillStyle = "#c0392b"; gx.beginPath(); gx.arc(64, 64, 60, 0, 7); gx.fill(); gx.fillStyle = "#fff"; gx.font = "bold 44px sans-serif"; gx.textAlign = "center"; gx.fillText("BUS", 64, 60); gx.font = "22px sans-serif"; gx.fillText("STOP", 64, 92);
     var tx = new THREE.CanvasTexture(cv); tx.colorSpace = THREE.SRGBColorSpace;
-    var sign = new THREE.Mesh(new THREE.CircleGeometry(0.42, 24), new THREE.MeshBasicMaterial({ map: tx, side: THREE.DoubleSide }));
-    sign.position.y = 2.75; g.add(sign);
+    // two faces back to back, so it reads the right way round from either side
+    var sgeo = new THREE.CircleGeometry(0.42, 24), smat = new THREE.MeshBasicMaterial({ map: tx });
+    [0, Math.PI].forEach(function (ry) { var sign = new THREE.Mesh(sgeo, smat); sign.position.set(0, 2.75, ry ? -0.006 : 0.006); sign.rotation.y = ry; g.add(sign); });
     g.position.set(x, LVS.Physics.groundY(x, z), z); g.rotation.y = Math.PI / 2;
     scene.add(g);
   }
