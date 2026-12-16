@@ -116,6 +116,7 @@ The game goes live on GitHub Pages only when they pass.
 | Tilt the camera | Page Up / Page Down | drag up or down |
 | Camera view | B (📷 Chase, Wide, Front, Top, First person) | 📷 button |
 | Doors and windows | O open/close, L lock | the buttons next to one |
+| Full screen (hides the browser's bars) | ⛶ Full screen button | ⛶ button; on a phone or tablet the game goes full screen when you tap ▶ ENTER VICE CITY |
 
 Keys and buttons combine:
 
@@ -877,7 +878,11 @@ how much you can **see through** it, and for moving things a **strength**:
   solid trunk, about 6 900 of them), 🪑 Props (lamps, posts, benches,
   fountains).
 - 🚗 Vehicles: nobody walks through a car, auto, bus or police jeep; a moving
-  one shoves people aside, and above walking pace knocks them back. Run
+  one shoves people aside, and above walking pace knocks them back. Each
+  vehicle is solid over its real **footprint**, a box measured from its
+  model (`Vehicles.footprint` / `boxHit`), not a circle: a circle round a car
+  left its nose and tail passable, and a 12 m bus could be walked through at
+  both ends. Police jeeps are solid too (they weren't in the list). Run
   someone down in *your* car and it counts against you; a child hit by traffic
   only cries.
 - 🧍 People: you and the residents and passers-by bump into each other
@@ -972,6 +977,56 @@ stop: they walk over and get in the back. Drive to the place (the map has
 a waypoint); stop there and they get out and pay you the fare. Get out of
 the auto mid-ride and they get out too, cross. When nobody needs an auto
 for a while, someone at home decides to go out, so there is always work.
+
+## 🚗 Traffic, owners and buses (`js/04d-traffic.js`)
+
+Every car, bus and police jeep belongs to someone: a resident is hired for
+each (a motorist owns a car, a bus driver works a line, a constable patrols
+in a jeep; owners and drivers are always adults). They walk to their vehicle
+at the start of their hours (motorists 8–20, bus drivers 6:30–21:30, police
+on their shift), get in, and drive **the whole road network**, not just the
+seafront: the sea link, the outskirts, the temple road and the islands' roads.
+Cars and jeeps pick a destination, drive there on the left of the road, pause
+and go on; at night the owner parks it back in its bay and goes home. Tap
+someone at the wheel and they say what they're doing ("driving his silver SUV,
+now at Sagar Setu sea link").
+
+**Inside a car.** Glass is tinted but see-through, and there is a real cabin
+behind it: seats with headrests, a rear bench, the dashboard with lit dials and
+a centre screen, a right-hand-drive steering wheel, the console and gear lever,
+door sills and the rear-view mirror. The driver sits at the wheel, hands on it,
+legs in the footwell; passengers sit beside and behind. You're seen the same
+way when you drive. The old placeholder figures in the bus and the police jeep
+are gone: real residents sit in their seats.
+
+**Buses** (₹15 a ticket). Three lines, each going to and fro between its stops:
+
+| Line | Stops |
+|---|---|
+| 1 · Navapur | Seafront Road (south end), Auto stand, Shri Jagannath Mandir, Sagar Ferry Ghat, Navadweep Harbour, Navapur Bazaar |
+| 2 · Sona Ret | Seafront Road (south end), Auto stand, Navadweep Harbour, Sona Ret Oasis |
+| 3 · Talav Lake | Auto stand, Navadweep Harbour, Navapur Bazaar, Talav Lake, Dakshin Jetty |
+
+Residents waiting at the auto stand for a trip take the bus instead when one
+going their way pulls in: they walk to the door, sit down, and get off at
+their stop (and ride back the same way). **You** can ride too: stand by the
+door of a bus at a stop and press 🚗 ENTER CAR (F). You pay, sit down and are
+seen through the windows; press 🔔 GET OFF and you get off at the next stop.
+
+**Taking a car.** Press 🚗 ENTER CAR (F) by a car someone is driving and you
+pull them out and take the wheel. What they do depends on who they are (their
+AI brain's bravery, or their nature; men and police are bolder, the elderly
+less so):
+
+- **The brave come after you.** They shout and run after the car. Stop and
+  they catch up, haul you out and drive off in it; get out near them and they
+  fight you for it. Get away (more than 50 m for 25 s) and they give up and
+  call the police (wanted ★).
+- **The timid run.** They run off shouting for help, and you're wanted (★).
+  Later they come back for the car once you've left it.
+
+Taking a bus throws its passengers off. Bus passengers and drivers are never
+run over by their own vehicle.
 
 ## ⛴ The ferry (`js/03n-ferry.js`)
 

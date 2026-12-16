@@ -24,6 +24,7 @@ import "../js/03o-swim.js";
 import "../js/04-vehicles.js";
 import "../js/04b-autos.js";
 import "../js/04c-glbvehicles.js";
+import "../js/04d-traffic.js";
 import "../js/05-character.js";
 import "../js/05b-wardrobe.js";
 import "../js/05d-glbcloth.js";

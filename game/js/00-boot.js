@@ -49,7 +49,32 @@ window.addEventListener("unhandledrejection", function (e) {
   window.showError("Async Error: " + m, false);
 });
 
+/* ⛶ Full screen: hides the browser's address and tool bars (the button sits by 📷 Chase).
+   On a phone or tablet the game goes full screen by itself when you tap ENTER VICE CITY. */
+window.LVSFull = {
+  can: function () { var d = document.documentElement; return !!(d.requestFullscreen || d.webkitRequestFullscreen); },
+  on: function () { return !!(document.fullscreenElement || document.webkitFullscreenElement); },
+  set: function (want) {
+    try {
+      var d = document.documentElement;
+      if (want && !window.LVSFull.on()) {
+        var pr = (d.requestFullscreen || d.webkitRequestFullscreen).call(d, { navigationUI: "hide" });
+        var lock = function () { try { if (screen.orientation && screen.orientation.lock) screen.orientation.lock("landscape").catch(function () {}); } catch (e) {} };
+        if (pr && pr.then) pr.then(lock).catch(function () {}); else lock();
+      } else if (!want && window.LVSFull.on()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    } catch (e) {}
+  },
+  label: function () {
+    var b = document.getElementById("btn-full"); if (!b) return;
+    if (!window.LVSFull.can()) { b.style.display = "none"; return; }
+    b.textContent = window.LVSFull.on() ? "⛶ Exit full" : "⛶ Full screen";
+  }
+};
+document.addEventListener("fullscreenchange", function () { window.LVSFull.label(); });
+document.addEventListener("webkitfullscreenchange", function () { window.LVSFull.label(); });
+
 window.enterViceCity = function () {
+  try { if (window.matchMedia && window.matchMedia("(pointer: coarse)").matches) window.LVSFull.set(true); } catch (e) {}
   if (!window._engineReady) { window._pendingAction = { type: "game" }; window.showToast("Entering Vice City once 3D engine loads…"); return; }
   LVS.Main.enterGame();
 };

@@ -45,7 +45,7 @@ LVS.Vehicles = (function () {
     if (sm) return;
     sg = { wheels: {} };
     sm = {
-      glass: new THREE.MeshStandardMaterial({ color: 0x04070a, metalness: 0.35, roughness: 0.04, envMapIntensity: 0.9 }), // tinted glass
+      glass: new THREE.MeshStandardMaterial({ color: 0x0b1820, metalness: 0.3, roughness: 0.04, envMapIntensity: 0.9, transparent: true, opacity: 0.42, depthWrite: false }), // tinted glass: you see who sits inside
       tire: new THREE.MeshStandardMaterial({ color: 0x0e0e10, roughness: 0.96, envMapIntensity: 0.4 }),
       rim: new THREE.MeshStandardMaterial({ color: 0xc4c8cf, roughness: 0.22, metalness: 1.0 }),
       rimDark: new THREE.MeshStandardMaterial({ color: 0x3a3d44, roughness: 0.3, metalness: 0.9 }),
@@ -64,6 +64,9 @@ LVS.Vehicles = (function () {
       stripe: new THREE.MeshStandardMaterial({ map: policeStripeTexture(), roughness: 0.4, polygonOffset: true, polygonOffsetFactor: -2 }),
       plate: new THREE.MeshStandardMaterial({ map: plateTexture(), roughness: 0.5 }),
       seat: new THREE.MeshStandardMaterial({ color: 0x2a2624, roughness: 0.9 }),
+      cabin: new THREE.MeshStandardMaterial({ color: 0x302c29, roughness: 0.95 }),            // upholstery, door cards
+      dash: new THREE.MeshStandardMaterial({ color: 0x18191c, roughness: 0.6 }),
+      gauge: new THREE.MeshStandardMaterial({ color: 0x9fd8ff, emissive: 0x3a8cc8, emissiveIntensity: 0.9, roughness: 0.3 }),
       shadow: new THREE.MeshBasicMaterial({ map: contactShadowTexture(), transparent: true, depthWrite: false, opacity: 0.85 })
     };
   }
@@ -155,12 +158,19 @@ LVS.Vehicles = (function () {
   }
 
   /* A slim box from p to q (pillars, struts). */
-  function strut(p, q, w, d, mat, parent) {
+  // sink: shift the slab down by half its depth, so its upper edge (not its middle) runs from p to q
+  function strut(p, q, w, d, mat, parent, sink) {
     var a = new THREE.Vector3().fromArray(p), b = new THREE.Vector3().fromArray(q);
     var len = a.distanceTo(b);
     var m = new THREE.Mesh(new THREE.BoxGeometry(w, len, d), mat);
     m.position.copy(a).add(b).multiplyScalar(0.5);
-    m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), b.sub(a).normalize());
+    var dir = b.sub(a).normalize(), xa = new THREE.Vector3().crossVectors(dir, new THREE.Vector3(0, 0, 1));
+    if (xa.lengthSq() < 1e-6) m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir);
+    else {
+      xa.normalize(); var za = new THREE.Vector3().crossVectors(xa, dir);
+      m.quaternion.setFromRotationMatrix(new THREE.Matrix4().makeBasis(xa, dir, za));
+      if (sink) m.position.addScaledVector(za, (za.y > 0 ? -1 : 1) * d / 2);
+    }
     m.castShadow = true;
     parent.add(m);
     return m;
@@ -317,7 +327,7 @@ LVS.Vehicles = (function () {
       strut([sd * wid(zb) * 0.905, top(zb) - 0.02, zb], [sd * wid(zb) * 0.665, roof(zb) - 0.04, zb], 0.05, 0.1, sm.trim, g);
       // C pillar: wide panel at the rear of the glasshouse
       var zc0 = S.gC + 0.05, zc1 = S.roof[1][0] + 0.12;
-      strut([sd * wid(zc0) * 0.9, top(zc0) - 0.01, zc0 + 0.06], [sd * wid(zc1) * 0.67, roof(zc1) - 0.03, zc1], 0.05, 0.22, roofMat, g);
+      strut([sd * wid(zc0) * 0.9, top(zc0) - 0.01, zc0 + 0.06], [sd * wid(zc1) * 0.67, roof(zc1) - 0.03, zc1], 0.05, 0.22, roofMat, g, true);
       // mirrors on stalks at the A pillar base
       blob(bodyMat, g, sd * (wid(zA) + 0.09), top(zA) + 0.1, zA - 0.15, 0.1, 0.065, 0.075).castShadow = true;
       blob(sm.black, g, sd * (wid(zA) + 0.02), top(zA) + 0.06, zA - 0.12, 0.05, 0.02, 0.04);
@@ -352,6 +362,59 @@ LVS.Vehicles = (function () {
     g.userData.radius = 1.5;
     g.userData.style = S;
     g.userData.prof = { top: top, wid: wid, roof: roof };
+    // the cabin, seen through the glass. The lower body is a closed shell, so everything is built
+    // above its top: upholstery over it, seats and headrests, the dashboard with lit dials, a
+    // right-hand-drive steering wheel, the console and gear lever, door sills, the mirror.
+    var zc = (S.gA + S.gC) / 2, fl = bot(zc) + 0.05;
+    var lid = -1; for (var zz = S.gC; zz <= S.gA; zz += 0.1) lid = Math.max(lid, top(zz));
+    lid += 0.006;
+    var cl = S.gA - S.gC, wi = wid(zc) * 0.86;
+    function box(mat, x, y, z, sx, sy, sz, rx) {
+      if (!sg.box) sg.box = new THREE.BoxGeometry(1, 1, 1);
+      var m = new THREE.Mesh(sg.box, mat); m.position.set(x, y, z); m.scale.set(sx, sy, sz);
+      if (rx) m.rotation.x = rx;
+      g.add(m); return m;
+    }
+    box(sm.cabin, 0, lid, zc, wi * 2, 0.012, cl * 0.98);                               // seat cushions, floor in the dark
+    [-1, 1].forEach(function (sd) { box(sm.cabin, sd * wi * 0.97, lid + 0.03, zc, 0.06, 0.06, cl * 0.92); });   // door sills, armrests
+    var zf = S.bPillar + 0.12, zr = Math.max(S.gC + 0.35, S.bPillar - 0.72), wx = wid(zc) * 0.4;
+    var roofAt = function (z) { return roof(Math.max(S.gC, Math.min(S.gA, z))); };
+    // front seats: backrest and headrest behind each hip
+    [-1, 1].forEach(function (sd) {
+      var zb = zf - 0.27, ht = Math.min(0.26, roofAt(zb) - lid - 0.2);
+      box(sm.seat, sd * wx, lid + ht / 2, zb, 0.46, ht, 0.1, -0.18);
+      box(sm.seat, sd * wx, lid + ht + 0.08, zb - 0.03, 0.24, 0.13, 0.08, -0.1);
+    });
+    // rear bench
+    var zbr = zr - 0.27, hr = Math.max(0.06, Math.min(0.2, roofAt(zbr) - lid - 0.16));
+    box(sm.seat, 0, lid + hr / 2, zbr, wi * 1.75, hr, 0.1, -0.2);
+    [-1, 1].forEach(function (sd) { box(sm.seat, sd * wx, lid + hr + 0.06, zbr - 0.03, 0.22, 0.1, 0.07); });
+    // dashboard under the windscreen
+    var zg = S.gA; while (zg > S.gA - 0.8 && roof(zg) - lid < 0.2) zg -= 0.02;          // where the glass clears the dash
+    var zd = zg - 0.17;
+    box(sm.dash, 0, lid + 0.06, zd, wid(zd) * 1.5, 0.12, 0.3);
+    box(sm.dash, -wx, lid + 0.14, zd - 0.08, 0.34, 0.07, 0.16);                       // instrument hood
+    [-0.08, 0.08].forEach(function (dx) {
+      if (!sg.dial) sg.dial = new THREE.CircleGeometry(0.045, 20);
+      var d = new THREE.Mesh(sg.dial, sm.gauge); d.position.set(-wx + dx, lid + 0.13, zd - 0.161); d.rotation.y = Math.PI; g.add(d);
+    });
+    box(sm.gauge, 0, lid + 0.1, zd - 0.155, 0.2, 0.08, 0.01);                       // centre screen
+    box(sm.dash, 0, lid + 0.03, (zd + zf) / 2 - 0.05, 0.16, 0.06, zd - zf);          // console between the seats
+    blob(sm.chrome, g, 0, lid + 0.1, zf + 0.3, 0.025, 0.025, 0.025);                 // gear knob
+    box(sm.dash, 0, lid + 0.05, zf + 0.3, 0.012, 0.09, 0.012);
+    // steering wheel on the right (India drives on the left)
+    if (!sg.wheelRing) { sg.wheelRing = new THREE.TorusGeometry(0.17, 0.02, 8, 28); sg.hub = new THREE.CylinderGeometry(0.05, 0.05, 0.04, 16); }
+    var sw = new THREE.Group(); sw.position.set(-wx, lid + 0.07, Math.min(zf + 0.42, zd - 0.24)); sw.rotation.x = -0.5; g.add(sw);
+    sw.add(new THREE.Mesh(sg.wheelRing, sm.dash));
+    var hub = new THREE.Mesh(sg.hub, sm.dash); hub.rotation.x = Math.PI / 2; sw.add(hub);
+    [0, 2.1, -2.1].forEach(function (a) { var sp = new THREE.Mesh(sg.box, sm.dash); sp.scale.set(0.015, 0.15, 0.015); sp.position.set(Math.sin(a) * 0.09, -Math.cos(a) * 0.09, 0); sp.rotation.z = -a; sw.add(sp); });
+    // rear-view mirror under the roof at the top of the windscreen
+    var zm = S.gA - (S.gA - S.roof[S.roof.length - 2][0]) * 0.85;
+    box(sm.dash, 0, roof(zm) - 0.1, zm - 0.04, 0.22, 0.06, 0.02);
+    // seats for the people: y is the hip, f the floor their feet rest on (inside the shell)
+    var sy = fl + 0.14; fl -= 0.08;
+    g.userData.driverSeat = { x: -wx, y: sy, z: zf, f: fl };
+    g.userData.seats = [{ x: wx, y: sy, z: zf, f: fl }, { x: -wx, y: sy, z: zr, f: fl }, { x: wx, y: sy, z: zr, f: fl }];
     return g;
   }
 
@@ -535,7 +598,9 @@ LVS.Vehicles = (function () {
       { mk: makeTaxi, enter: true, desc: "black-and-yellow taxi" },
       { mk: function () { return makeCar(paint(0x7c0f0c, 0.3), "hatch"); }, enter: true, desc: "red hatchback" },
       { mk: function () { return makeCar(paint(0x22303f), "suv"); }, enter: true, desc: "dark blue SUV" },
-      { mk: makeBus, enter: false, bus: true, desc: "city bus" },
+      { mk: makeBus, enter: true, bus: true, desc: "city bus" },
+      { mk: makeBus, enter: true, bus: true, desc: "city bus" },
+      { mk: makeBus, enter: true, bus: true, desc: "city bus" },
       { mk: function () { return makeCar(paint(0xc9c4b8), "hatch"); }, enter: true, desc: "beige hatchback" },
       { mk: function () { return makeCar(paint(0x2b2c30), "sedan"); }, enter: true, desc: "black sedan" }
     ];
@@ -585,6 +650,8 @@ LVS.Vehicles = (function () {
   }
 
   function toggleEnterExit(st) {
+    if (st.player.inVehicle && LVS.Traffic && LVS.Traffic.leaving(st)) return;    // a bus passenger: off at a stop (js/04d-traffic.js)
+    if (!st.player.inVehicle && LVS.Traffic && LVS.Traffic.tryBus(st)) return;      // on a bus at a stop: a ticket, not a hijack
     if (st.player.inVehicle) {
       var v = st.player.inVehicle;
       v.isPlayer = false; st.player.inVehicle = null;
@@ -617,6 +684,7 @@ LVS.Vehicles = (function () {
       if (d < bestD) { bestD = d; best = c; }
     });
     if (!best) { window.showToast("Walk closer to a car!"); return; }
+    if (best.traffic && LVS.Traffic) LVS.Traffic.jack(best);          // someone at the wheel: you pull them out (js/04d-traffic.js)
     best.isPlayer = true; best.speed = 0;
     if (LVS.Brain && LVS.Brain.note) LVS.Brain.note("car", "{you} got into the " + best.desc + " and took it", best.mesh.position.x, best.mesh.position.z, { r: 18 });
     st.player.inVehicle = best;
@@ -692,7 +760,7 @@ LVS.Vehicles = (function () {
             if (st.wantedTimer > 3.5) { st.wanted = Math.min(3, st.wanted + 1); st.wantedTimer = 0; }
           }
         }
-      } else if (!c.auto) {           // (the autos drive themselves: js/04b-autos.js)
+      } else if (!c.auto && !c.traffic) {           // (the autos drive themselves: js/04b-autos.js; owned cars and buses: js/04d-traffic.js)
         // NPC traffic: cruise in lane, brake behind anything ahead
         var ahead = c.speed >= 0 ? 1 : -1;
         var lookZ = c.mesh.position.z + ahead * (c.radius + 5.5);
@@ -763,5 +831,34 @@ LVS.Vehicles = (function () {
     }
   }
 
-  return { build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
+  /* A vehicle's real footprint: an oriented box measured once from its model. pushOut moves a
+     walker's circle (x, z, r) out of every car, bus, auto and police jeep (js/12-main.js). */
+  function footprint(c) {
+    var now = performance.now();
+    if (c._fp && now - c._fp.t < 1000) return c._fp;
+    var nk = 0; c.mesh.traverse(function () { nk++; });                    // a GLB body that loads later: measure again
+    if (c._fp && c._fp.n === nk) { c._fp.t = now; return c._fp; }
+    var m = c.mesh, q = m.quaternion.clone(), ps = m.position.clone();
+    m.quaternion.identity(); m.position.set(0, 0, 0); m.updateMatrixWorld(true);
+    var bb = new THREE.Box3();
+    m.traverse(function (o) { if (o.isMesh && o.visible && o.geometry && !(o.material && o.material.transparent && o.material.opacity < 0.6 && !o.material.depthWrite)) bb.expandByObject(o); });
+    m.quaternion.copy(q); m.position.copy(ps); m.updateMatrixWorld(true);
+    if (bb.isEmpty()) bb.set(new THREE.Vector3(-0.9, 0, -2.2), new THREE.Vector3(0.9, 1.5, 2.2));
+    var sc = m.scale.x || 1;
+    c._fp = { hx: Math.min(1.6, (bb.max.x - bb.min.x) / 2 * 0.92), hz: (bb.max.z - bb.min.z) / 2 * 0.95, cx: (bb.max.x + bb.min.x) / 2, cz: (bb.max.z + bb.min.z) / 2, sc: sc, n: nk, t: now };
+    return c._fp;
+  }
+  // how far a circle (x, z, r) is inside vehicle c's footprint, and which way out: { nx, nz, pen } or null
+  function boxHit(c, x, z, r) {
+    var m = c.mesh.position, dx = x - m.x, dz = z - m.z;
+    if (dx * dx + dz * dz > 64) return null;
+    var f = footprint(c), yw = c.mesh.rotation.y, cy = Math.cos(yw), sy = Math.sin(yw);
+    var lx = dx * cy - dz * sy - f.cx, lz = dx * sy + dz * cy - f.cz;          // in its own frame, nose along +z
+    var ex = f.hx + r - Math.abs(lx), ez = f.hz + r - Math.abs(lz);
+    if (ex <= 0 || ez <= 0) return null;
+    var ax = 0, az = 0, pen;
+    if (ex < ez) { ax = lx < 0 ? -1 : 1; pen = ex; } else { az = lz < 0 ? -1 : 1; pen = ez; }
+    return { nx: ax * cy + az * sy, nz: -ax * sy + az * cy, pen: pen };
+  }
+  return { boxHit: boxHit, footprint: footprint, build: build, update: update, toggleEnterExit: toggleEnterExit, settle: settle, carStep: carStep, ensureShared: function () { ensureShared(); return sm; }, makeWheel: function (R, w, side) { ensureShared(); return makeWheel(R, w, side, sm.rimDark); }, makeAuto: makeAuto, groundShadow: groundShadow };
 })();

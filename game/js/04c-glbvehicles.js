@@ -109,60 +109,33 @@ LVS.GlbVehicles = (function () {
     return m;
   }
 
-  /* People inside: a seated figure in vehicle space (+z forward), cheap
-     shapes, coloured clothes; arms reach for the wheel when driving. */
-  var SKIN = [0x8d5a3b, 0xa86f4c, 0x6e4430, 0xc08a64, 0x7a4b33], CLOTH = [0xd94848, 0x3a6fd0, 0xe0b640, 0x2f8f5b, 0xf0f0f0, 0x8a3fb0, 0xe07a2a, 0x22303f, 0xd85a9a], HAIR = [0x111111, 0x1c140f, 0x2a1d14];
-  var figGeo = null, matCache = {};
-  function fmat(c) { return matCache[c] || (matCache[c] = new THREE.MeshStandardMaterial({ color: c, roughness: 0.85 })); }
-  function figure(seed, opts) {
-    if (!figGeo) figGeo = {
-      torso: new THREE.CylinderGeometry(0.17, 0.15, 0.55, 8), head: new THREE.SphereGeometry(0.115, 10, 8), hair: new THREE.SphereGeometry(0.122, 10, 6, 0, Math.PI * 2, 0, Math.PI * 0.55),
-      thigh: new THREE.BoxGeometry(0.14, 0.13, 0.42), shin: new THREE.BoxGeometry(0.12, 0.42, 0.12), arm: new THREE.CylinderGeometry(0.045, 0.04, 0.5, 6), cap: new THREE.CylinderGeometry(0.12, 0.13, 0.07, 10)
-    };
-    var o = opts || {}, f = new THREE.Group(), r = function (k) { return Math.abs(Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453) % 1; };
-    var skin = fmat(SKIN[Math.floor(r(1) * SKIN.length)]), cloth = fmat(o.cloth || CLOTH[Math.floor(r(2) * CLOTH.length)]), legs = fmat(o.legs || [0x23324a, 0x3b3b3b, 0x6b5a45, 0xe8e2d0][Math.floor(r(3) * 4)]);
-    function add(g, m, x, y, z, rx) { var me = new THREE.Mesh(g, m); me.position.set(x, y, z); if (rx) me.rotation.x = rx; f.add(me); return me; }
-    add(figGeo.torso, cloth, 0, 0.3, -0.02);
-    add(figGeo.head, skin, 0, 0.7, 0);
-    add(figGeo.hair, fmat(HAIR[Math.floor(r(4) * HAIR.length)]), 0, 0.72, -0.012);
-    if (o.cap) add(figGeo.cap, fmat(o.cap), 0, 0.81, 0);
-    [-1, 1].forEach(function (sd) {
-      add(figGeo.thigh, legs, sd * 0.09, 0.0, 0.2);
-      add(figGeo.shin, legs, sd * 0.09, -0.2, 0.39);
-      var a = add(figGeo.arm, cloth, sd * 0.2, 0.32, o.drive ? 0.18 : 0.08, o.drive ? -1.05 : -0.35);
-      a.rotation.z = sd * 0.08;
-    });
-    f.rotation.y = o.yaw || 0;
-    f.traverse(function (m) { if (m.isMesh) m.castShadow = false; });
-    return f;
-  }
+  /* The seats inside (people sit in them: real residents, you; js/04d-traffic.js). Their
+     places go on g.userData: driverSeat and seats, in the vehicle's own space. */
   function crew(g, kind, pr) {
     var c = new THREE.Group(); c.name = "crew"; c.position.x = pr.cx;
-    var fl = pr.S.floor * pr.top, hip = fl + 0.42, len = pr.S.len, w = pr.wid;
+    var fl = pr.S.floor * pr.top, hip = fl + 0.42, len = pr.S.len, w = pr.wid, seats = [];
     var seat = new THREE.MeshStandardMaterial({ color: kind === "bus" ? 0x2a4f8a : 0x3a3a3a, roughness: 0.8 });
     var seatGeo = new THREE.BoxGeometry(0.42, 0.1, 0.42), backGeo = new THREE.BoxGeometry(0.42, 0.55, 0.08);
     function chair(x, z) { var s = new THREE.Mesh(seatGeo, seat); s.position.set(x, hip - 0.07, z); c.add(s); var b = new THREE.Mesh(backGeo, seat); b.position.set(x, hip + 0.22, z - 0.22); c.add(b); }
     if (kind === "bus") {
-      // the driver on the right, rows of seats, most of them taken
-      var dz = len / 2 - 1.55, n = 0;
+      // the driver on the right, rows of seats behind
+      var dz = len / 2 - 1.55;
       chair(-w / 2 + 0.55, dz);
-      var dv = figure(g.id * 7 + 1, { drive: true, cloth: 0xb8ab84, legs: 0x5d5340 }); dv.position.set(-w / 2 + 0.55, hip, dz); c.add(dv);
+      g.userData.driverSeat = { x: pr.cx - w / 2 + 0.55, y: hip, z: dz };
       for (var z = len / 2 - 2.9; z > -len / 2 + 1.1; z -= 0.85) {
         [-1, 1].forEach(function (sd) {
-          [0.48, 0.95].forEach(function (off) {
-            var x = sd * (w / 2 - off);
-            chair(x, z); n++;
-            if (((n * 37 + g.id * 11) % 10) < 6) { var fg = figure(n + g.id * 31); fg.position.set(x, hip, z); c.add(fg); }
-          });
+          [0.48, 0.95].forEach(function (off) { var x = sd * (w / 2 - off); chair(x, z); seats.push({ x: pr.cx + x, y: hip, z: z }); });
         });
       }
     } else {
-      // two constables in khaki, the driver on the right
-      [[-0.38, 1, true], [0.38, 2, false]].forEach(function (p) {
-        var fg = figure(g.id * 5 + p[1], { drive: p[2], cloth: 0xb79a63, legs: 0xa48a58, cap: 0x8a6d3b });
-        fg.position.set(p[0] * w / 1.8, hip, 0.25); c.add(fg); chair(p[0] * w / 1.8, 0.25);
+      // the driver on the right, a constable beside
+      [[-0.38, true], [0.38, false]].forEach(function (p) {
+        chair(p[0] * w / 1.8, 0.25);
+        if (p[1]) g.userData.driverSeat = { x: pr.cx + p[0] * w / 1.8, y: hip, z: 0.25 };
+        else seats.push({ x: pr.cx + p[0] * w / 1.8, y: hip, z: 0.25 });
       });
     }
+    g.userData.seats = seats;
     g.add(c);
   }
 

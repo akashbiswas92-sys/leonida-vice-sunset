@@ -690,11 +690,6 @@ LVS.Main = (function () {
       // solid world: slide along buildings, walls, stalls, trees, vehicles
       var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z, p.lv), p.lv);   // in the air you clear low things; upstairs only that storey's walls (js/03m-storeys.js)
       p.x = rc.x; p.z = rc.z;
-      for (var ci = 0; ci < st.cars.length; ci++) {
-        var cm = st.cars[ci].mesh.position;
-        var sep = LVS.Physics.separate(p.x, p.z, 0.35, cm.x, cm.z, st.cars[ci].radius || 1.5);
-        if (sep) { p.x = sep.x; p.z = sep.z; }
-      }
       stepT += dt * (sprint ? 3.2 : 2.1);
       if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
     }
@@ -867,6 +862,7 @@ LVS.Main = (function () {
     if (LVS.WorldAssets) LVS.WorldAssets.load(st.scene, st); // scanned sky/ground/props, async
     LVS.Vehicles.build(st.scene, st);
     if (LVS.Autos) LVS.Autos.build(st.scene, st);          // auto-rickshaws with drivers and passengers
+    if (LVS.Traffic) LVS.Traffic.init(st);                  // 🚗🚌 owners and drivers, the whole road network, bus lines (js/04d-traffic.js)
     if (LVS.WorldMap) LVS.WorldMap.init(st);               // tap the minimap: the whole world, routes, tracking
     LVS.Pedestrians.build(st.scene, st);
     installRig({ rig: LVS.Character.createDefaultHero(), joints: null, extraBones: [], coreImpact: {}, coreEdits: {}, restPose: {}, flipped: false });
@@ -958,6 +954,7 @@ LVS.Main = (function () {
           if (LVS.Swim) LVS.Swim.update(dt);
           LVS.Vehicles.update(dt, st);
           if (LVS.Autos) LVS.Autos.update(dt);
+          if (LVS.Traffic) LVS.Traffic.update(dt);
           if (LVS.WorldMap) LVS.WorldMap.update(dt);
           LVS.Pedestrians.update(dt, st);
           if (LVS.Population) LVS.Population.update(dt);

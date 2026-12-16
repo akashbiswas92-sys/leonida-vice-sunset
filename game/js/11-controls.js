@@ -29,6 +29,8 @@ LVS.Controls = (function () {
       st.camMode = (st.camMode + 1) % CAMS.length;
       $("btn-cam").textContent = CAMS[st.camMode];
     });
+    on("btn-full", "click", function () { if (window.LVSFull) window.LVSFull.set(!window.LVSFull.on()); });
+    if (window.LVSFull) window.LVSFull.label();
     on("btn-touch-toggle", "click", function () {
       st.touchEnabled = !st.touchEnabled;
       $("btn-touch-toggle").textContent = "📱 Touch: " + (st.touchEnabled ? "ON" : "OFF");

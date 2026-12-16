@@ -77,14 +77,23 @@ LVS.Collide = (function () {
       a.set(a.x, a.z); b.set(b.x, b.z);
     }
     // vehicles: nobody walks through them; a moving one shoves and knocks people over
-    if (sV.solid) (st.cars || []).forEach(function (c) {
-      if (!c.mesh) return;
+    // each vehicle's real footprint (a box the size of its body, js/04-vehicles.js), not a circle:
+    // a 12 m bus is as solid at its ends as in its middle
+    var VB = LVS.Vehicles && LVS.Vehicles.boxHit;
+    if (sV.solid) (st.cars || []).concat(st.police || []).forEach(function (c) {
+      if (!c.mesh || !c.mesh.visible) return;
       var cp = c.mesh.position, cr = (c.radius || 1.5), sp = Math.abs(c.speed || 0);
       if (Math.abs(cp.x - st.player.x) > R0 + 6 || Math.abs(cp.z - st.player.z) > R0 + 6) return;
       L.forEach(function (o) {
-        var dx = o.x - cp.x, dz = o.z - cp.z, rr = cr * 0.92 + o.r, d2 = dx * dx + dz * dz;
-        if (d2 >= rr * rr) return;
-        var d = Math.sqrt(d2) || 1e-3, nx = d2 > 1e-8 ? dx / d : Math.cos(c.yaw || 0), nz = d2 > 1e-8 ? dz / d : -Math.sin(c.yaw || 0);
+        var nx, nz, rr, d;
+        if (VB) {
+          var bh = VB(c, o.x, o.z, o.r); if (!bh) return;
+          nx = bh.nx; nz = bh.nz; d = 0; rr = bh.pen;
+        } else {
+          var dx = o.x - cp.x, dz = o.z - cp.z, d2 = dx * dx + dz * dz; rr = cr * 0.92 + o.r;
+          if (d2 >= rr * rr) return;
+          d = Math.sqrt(d2) || 1e-3; nx = d2 > 1e-8 ? dx / d : Math.cos(c.yaw || 0); nz = d2 > 1e-8 ? dz / d : -Math.sin(c.yaw || 0);
+        }
         // someone in front of a moving car is knocked to the side, never carried along ahead of it
         if (sp > 1) {
           var fx = Math.sin(c.yaw || 0), fz = Math.cos(c.yaw || 0), ahead = nx * fx + nz * fz;

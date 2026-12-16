@@ -344,6 +344,10 @@ LVS.Talk = (function () {
     if (k === "shopkeeper") return "I run the " + (R.job.place.label || SHOP_NAME[R.job.place.shop] || "shop").toLowerCase();
     if (k === "doctor") return "I'm a doctor at the hospital";
     if (k === "teacher") return "I teach at the school";
+    if (k === "motorist") return "I drive my own car about — fares, deliveries, whatever pays";
+    if (k === "busdriver") return "I drive the " + (R.job.place.label || "bus");
+    if (k === "driver") return "I drive an auto-rickshaw";
+    if (R.job.veh !== undefined) return "I'm a constable, on patrol in the police jeep";
     return "I'm a constable at the police station";
   }
   function fmt(h) { h = (h + 24) % 24; var hh = Math.floor(h), mm = Math.round((h - hh) * 60); if (mm === 60) { hh++; mm = 0; } var ap = hh >= 12 ? "pm" : "am", h12 = hh % 12 || 12; return h12 + (mm ? ":" + (mm < 10 ? "0" : "") + mm : "") + " " + ap; }

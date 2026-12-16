@@ -333,7 +333,7 @@ LVS.Fight = (function () {
     if (!(st.wanted > 0)) return;
     var p = st.player;
     P.residents().forEach(function (R) {
-      if (!R.root || !R.job || R.job.kind !== "police" || R.ctl || (R.lie && R.state === "stay") || R.bathing) return;
+      if (!R.root || !R.job || R.job.kind !== "police" || R.ctl || R.ride || (R.lie && R.state === "stay") || R.bathing) return;
       if (Math.hypot(R.x - p.x, R.z - p.z) > 160) return;
       take(R, "fight", { police: true, hp: 90, max: 90 });
       R.ctl.shouted = false;

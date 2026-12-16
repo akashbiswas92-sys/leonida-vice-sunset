@@ -503,6 +503,15 @@ LVS.Population = (function () {
       if (D.job) { D = drivers.filter(function (q) { return !q.job; })[0]; if (!D) break; }
       D.job = { place: standPl, kind: "driver", auto: dk, sd: {} };
     }
+    // the cars, buses and police jeeps: each has its owner or its driver (js/04d-traffic.js)
+    if (LVS.Traffic) LVS.Traffic.slots().forEach(function (sl) {
+      var pool = adults.filter(function (q) { return !q.job && (!sl.man || q.kind === "man"); });
+      if (!pool.length) return;
+      var Q = pool[(sl.i * 5 + 2) % pool.length];
+      Q.job = { place: { label: sl.label, kind: "vehicle" }, kind: sl.job, veh: sl.i, sd: {} };
+      if (sl.job === "police" && Q.kind === "man") Q.outfit = OUT.man.filter(function (o) { return o.job === "police"; })[0].idx;
+      LVS.Traffic.own(sl.i, Q);
+    });
     // household roles: who cooks, the order of the morning baths, beds
     families.forEach(function (fam) {
       var M = fam.members;
@@ -699,6 +708,8 @@ LVS.Population = (function () {
     var hy = seat ? (seat + 0.08 * s / 0.97 - rig.hipsRestY * s) / s : 0;
     var sit = { hipsY: hy, spineX: 0.04, thLX: -1.5, thRX: -1.5, shLX: 1.5, shRX: 1.5,
       uArmLX: -0.45, uArmRX: -0.45, fArmLX: -0.95, fArmRX: -0.95 };
+    // "car…": a low car seat, legs stretched forward into the footwell (js/04d-traffic.js)
+    if (name.indexOf("car") === 0) { name = name.slice(3); sit.thLX = sit.thRX = -1.55; sit.shLX = sit.shRX = 0.3; sit.spineX = -0.1; }
     var stand = { hipsY: 0, spineX: 0, uArmLX: 0, uArmRX: 0, fArmLX: -0.15, fArmRX: -0.15 };
     var fr, dur = 3;
     if (name === "tv") { fr = [F({ headY: 0.06 }, sit), F({ headY: -0.04, spineX: 0.0 }, sit)]; dur = 7; }
@@ -736,7 +747,7 @@ LVS.Population = (function () {
 
   /* ---------------- the daily schedule ---------------- */
   function within(h, a, b) { return h >= a && h < b; }
-  var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19], driver: [7, 21.5] };
+  var JOB_HOURS = { shopkeeper: [9, 20], doctor: [8, 17], teacher: [8, 14.5], police: [8, 19], driver: [7, 21.5], motorist: [8, 20], busdriver: [6.5, 21.5] };
   // a trip out of the city by auto (js/04b-autos.js): to the temple, or an outing on the islands
   function tripDay(R, n, k) { return (clock.day + R.seed) % n === (k || 0) && !(R.noTripDay === clock.day); }
   function wanted(R, h) {
@@ -797,6 +808,7 @@ LVS.Population = (function () {
     R.path = pts; R.state = state; R.then = then; R.stuck = 0;
   }
   function jobText(R) {
+    if (R.job.veh !== undefined && LVS.Traffic) return LVS.Traffic.jobText(R) || "driving";
     var k = R.job.kind;
     if (k === "driver") {
       var A = LVS.Autos && LVS.Autos.autos()[R.job.auto];
@@ -996,7 +1008,7 @@ LVS.Population = (function () {
   }
 
   function begin(R, act, teleport) {
-    if (R.ride && R.ride.driver) { if (act !== "work" && LVS.Autos) LVS.Autos.endShift(R); return; }   // finishing the shift first
+    if (R.ride && R.ride.driver) { if (act !== "work") { if (R.ride.traffic && LVS.Traffic) LVS.Traffic.endShift(R); else if (LVS.Autos) LVS.Autos.endShift(R); } return; }   // finishing the shift first
     if (R.ride) return;                                                                   // in the back of an auto: it carries on
     if (R.trip && tripIntercept(R, act)) return;
     if ((act === "temple" || act === "outing") && (teleport || !LVS.Autos || R.role === "kid")) act = "idle";
@@ -1012,6 +1024,11 @@ LVS.Population = (function () {
       then = { act: act, at: home, spot: sp, key: key, face: yawIn(home, sp.y) };
       end = W(home, sp.p[0] + (loose ? (r() - 0.5) * 0.8 : 0), sp.p[1] + (loose ? (r() - 0.5) * 0.8 : 0));
       if (!teleport) { pts = homeRoute(R, home, key); pts[pts.length - 1] = end; }
+    } else if (act === "work" && R.job.veh !== undefined && LVS.Traffic) {
+      // their car, bus or police jeep (js/04d-traffic.js)
+      end = LVS.Traffic.driverSpot(R) || standWait(R);
+      then = { act: act, drive: true };
+      if (!teleport) pts = toStand(R, end);
     } else if (act === "work" && R.job.kind === "driver") {
       end = (LVS.Autos && LVS.Autos.driverSpot(R)) || standWait(R);
       then = { act: act, drive: true };
@@ -1074,7 +1091,7 @@ LVS.Population = (function () {
     if (t.tripWait && R.trip) { R.trip.stage = "wait"; R.tripReady = true; tripRequest(R, "stand", R.trip.key, false); }
     if (t.ferryWait && R.trip) { R.trip.stage = "ferryWait"; R.tripReady = true; R.face = Math.PI / 2; }
     if (t.tripBackWait && R.trip) { R.trip.stage = "backWait"; R.tripReady = true; tripRequest(R, R.trip.key, "stand", true); }
-    if (t.drive && LVS.Autos) LVS.Autos.boardDriver(R);
+    if (t.drive) { if (R.job && R.job.veh !== undefined && LVS.Traffic) LVS.Traffic.boardDriver(R); else if (LVS.Autos) LVS.Autos.boardDriver(R); }
     R.face = t.face === undefined ? null : t.face;
     R.timer = t.stay || 0;
     R.wander = !!t.wander;
@@ -1095,9 +1112,9 @@ LVS.Population = (function () {
     if (R.trip) {
       var nm = placeName(R.trip.key);
       return { toFerry: "walking to Sagar Ferry Ghat, to take the ferry to " + nm, ferryWait: "waiting on the pier at Sagar Ferry Ghat for the ferry, going to " + nm,
-        ferryRide: "on the ferry across the bay, going to " + nm, toStand: "walking to the auto stand, to go to " + nm, wait: "waiting at the auto stand for an auto to " + nm, ride: "riding in an auto-rickshaw to " + nm,
+        ferryRide: "on the ferry across the bay, going to " + nm, toStand: "walking to the auto stand, to go to " + nm, wait: "waiting at the auto stand for an auto to " + nm, ride: (R.trip.bus ? "riding the bus to " : "riding in an auto-rickshaw to ") + nm,
         there: R.trip.key === "temple" ? (walking ? "walking into the temple" : "praying before Lord Jagannath at Shri Jagannath Mandir") : "out at " + nm + " on the islands",
-        back: "heading back to the auto stop at " + nm, backWait: "waiting for an auto home from " + nm, backRide: "riding home in an auto-rickshaw from " + nm }[R.trip.stage] || "out at " + nm;
+        back: "heading back to the auto stop at " + nm, backWait: "waiting for an auto home from " + nm, backRide: (R.trip.bus ? "riding the bus home from " : "riding home in an auto-rickshaw from ") + nm }[R.trip.stage] || "out at " + nm;
     }
     if (R.bareSince && R.goHome) return LVS.City.buildingAt(R.x, R.z) === R.family.home.building ? "getting dressed" : "hurrying home to get dressed";
     if (a === "work") return walking ? "going to work" : jobText(R);
@@ -1239,6 +1256,7 @@ LVS.Population = (function () {
       }
       if (think && R.trip) tripWatch(R);
       if (think && R.act === "work" && R.job && R.job.kind === "driver" && !R.ride && R.state === "stay" && LVS.Autos) LVS.Autos.boardDriver(R);
+      if (think && R.act === "work" && R.job && R.job.veh !== undefined && !R.ride && R.state === "stay" && !R.ctl && LVS.Traffic) LVS.Traffic.boardDriver(R);
       if (R.state === "stay" && !R.talk && !R.ctl && !R.gest) {
         R.vx = R.vz = 0;
         if (R.act === "bath" && !R.bathing && R.root && R.spotKey === "shower" && R.role !== "kid" && bathDoorReady(R, gdt)) startBath(R);
@@ -1476,7 +1494,7 @@ LVS.Population = (function () {
     resume: function (R) { R.ride = null; R.state = "stay"; begin(R, wanted(R, hourNow()), false); },
     // a seated pose for any rig (you, riding in the back of an auto)
     rideClip: function (rig, s, name, seat) { return poseClip(rig._rideClips || (rig._rideClips = {}), rig, s, name, seat); },
-    tripThere: tripThere, hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
+    tripThere: tripThere, tripHome: tripHome, hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
     approachPath: approachPath, clock: clock, addPerson: addPerson, removePerson: removePerson, addFamily: addFamily, movePerson: movePerson, rebody: rebody, freeHomes: freeHomes, visitSpot: visitSpot, gameNow: gameNow, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };

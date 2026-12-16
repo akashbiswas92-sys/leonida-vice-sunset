@@ -682,6 +682,7 @@ LVS.Cast = (function () {
     tv: "Relax at home", study: "Do your homework", idle: "Be at home", school: "Go to school", park: "Take a walk in the park", play: "Play in the park" };
   function goalText(R) {
     var a = R.goalAct;
+    if (a === "work" && R.job.veh !== undefined) return "Go to work: " + (R.job.place.label || "the car");
     if (a === "work") return "Go to work: " + (R.job.kind === "shopkeeper" ? (R.job.place.label || "the shop") : R.job.kind === "doctor" ? "the hospital" : R.job.kind === "teacher" ? "the school" : "the police station");
     if (a === "visit" && R.then && R.then.friend) return "Visit the " + R.then.friend.surname + " family";
     if (a === "errand" && R.then && R.then.shop) return "Shopping at " + (R.then.shop.label || "a shop");
