@@ -18,7 +18,12 @@ npm run preview      # play the built game: http://localhost:4173/
 
 - `src/main.js` is the entry point. It loads three.js r187 (bundled from npm, no CDN at start-up),
   then every module in `js/` in order. Each module registers itself on `window.LVS`.
-- Models, textures and `sw.js` are copied into `dist/` as they are (`vite.config.js`).
+- Models, textures and `sw.js` are copied into `dist/` (`vite.config.js`). On the way every `.glb`
+  is compressed (`tools/compress-assets.mjs`, about 3 s): geometry with meshopt, losslessly (the
+  numbers stay 32-bit floats and vertices keep their order, so saved weight and soft-part paint
+  still line up), textures as WebP at quality 85. 58 models: 30.9 MB → 18.6 MB; the whole first
+  visit: 57.6 MB → 41.2 MB. Every GLTF loader in the game decodes them (`src/three-global.js`).
+  `LVS_NO_COMPRESS=1 npm run build` skips it. `npm run dev` serves the originals.
 - MediaPipe (MoCap), the AI (Gemini) and the sample soldier model still come from the internet.
 - The built game needs a web server; it doesn't open from `file://`.
 

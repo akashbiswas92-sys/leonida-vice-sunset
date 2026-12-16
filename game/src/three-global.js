@@ -13,9 +13,16 @@
 import * as THREE_MODULE from "three";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import * as SkeletonUtils from "three/addons/utils/SkeletonUtils.js";
+import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
+
+/* Every GLTF loader in the game reads meshopt-compressed models (the build
+   compresses assets/*.glb, tools/compress-assets.mjs) as well as plain ones. */
+class LVSGLTFLoader extends GLTFLoader {
+  constructor(manager) { super(manager); this.setMeshoptDecoder(MeshoptDecoder); }
+}
 
 const THREE = Object.assign({}, THREE_MODULE);
-THREE.GLTFLoader = GLTFLoader;
+THREE.GLTFLoader = LVSGLTFLoader;
 THREE.SkeletonUtils = SkeletonUtils;
 THREE.ColorManagement.enabled = false;
 window.THREE = THREE;
