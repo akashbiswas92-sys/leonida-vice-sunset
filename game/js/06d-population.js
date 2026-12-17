@@ -303,6 +303,7 @@ LVS.Population = (function () {
   function bodyRig(kind, oi, seed, skin, grey) {
     var t = template(kind, oi), rig = cloneRig(t, false), r = seeded(seed * 31 + 7);
     var outfit = OUT[kind][oi], chosen = {};
+    var covered = outfit.pieces.some(function (pc) { return pc.kind === "bottom" || pc.kind === "skirt" || pc.kind === "sash"; });
     rig.root.traverse(function (o) {
       if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
       o.frustumCulled = false;
@@ -316,6 +317,8 @@ LVS.Population = (function () {
         return;
       }
       tintPart(o, kind, skin, grey, seed, r);
+      // under a bottom, skirt or saree the anatomy of the women's bodies is never seen: not drawn
+      if (o.material.name === "SkinGenital" && covered) o.visible = false;
     });
     rig.root.userData.keySeed = seed;         // the women's bodies: their own face (js/06t-women.js)
     return rig;

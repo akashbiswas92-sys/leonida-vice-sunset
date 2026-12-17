@@ -1402,6 +1402,41 @@ couple.
   height, build, skin tone and hair colour (see Ages below).
 - **Adults:** smooth, unclothed base bodies under their clothes, with no
   genital detail.
+- **Naina and Zara** (`assets/people/women`, `js/06t-women.js`): two
+  supplied women's bodies, Naina in her 40s and Zara in her 20s. Once the
+  town is running, they load in the background. Then a little under half
+  of the grown women change into one of them: Zara if they are 35 or
+  younger, Naina if they are 36 to 59.
+  - **Who wears them:** only adult women. Children, girls and babies never
+    do.
+  - **Hair:** Zara wears a ponytail and Naina a bun. In 👥 Cast, both can
+    also be loaded as playable characters with any of their hair styles:
+    bun, ponytail, open (heavy: 73k vertices) or none.
+  - **What is kept:**
+    - the full body rig (71 bones: body, fingers, pelvis and 17 controller
+      bones) and its skin weights;
+    - all 75 of their own animations (walk, run, swim, climb, fight, sit,
+      lie down, carry, talk …);
+    - their shape keys: 59 face keys (moods, brows, eyes, mouth, the 15
+      speech shapes), 4 eye-look keys, and Breath on the body.
+  - **Their faces live:** they blink, smile now and then, glance about and
+    breathe, and their lips go through the speech shapes when they talk.
+    The 🙂 Face moods and the Face Studio work on them. The face tracks in
+    their clips play with the clip.
+  - **Each one is unique:** her own height and build, skin tone (with a
+    warm or cool cast), hair colour (black to henna), and a resting face
+    from a few keys set a little (cheeks, mouth corners, brows, nose, eyes).
+    Her features, rig, weights and the way she moves stay the body's own.
+  - **Anatomy:** the bodies include anatomical detail, kept at rest and
+    weighted to the hips. It is not drawn under a resident's bottom, skirt
+    or saree. Its rig (the posing bones) and its shape keys are not
+    included.
+  - **Shape keys in the 🎞 Keyframe Studio:** while you play one of them,
+    every key is a slider (🔑 groups), keyed on the timeline with the pose
+    and saved as an action.
+  - **The models are prepared by** `tools/prepare-women.mjs`: bones renamed
+    to the Mixamo names the game reads, hair as separate files, the face
+    keys on a face mesh of their own, textures as WebP.
 - **Children:** their clothes are painted on the body as well as worn,
   and the game never undresses them.
 
@@ -2039,6 +2074,7 @@ playing, never on the title screen or inside the Rig and MoCap studios.
 | Tree (`island_tree_02`), AC unit, roller shutter, bench, utility box, manhole cover | [Poly Haven](https://polyhaven.com) | CC0 |
 | People (`assets/people/`) | Microsoft Rocketbox avatar library | MIT |
 | District residents (`assets/people/base/`) | MakeHuman base mesh and targets | CC0 |
+| Naina and Zara, with their hair (`assets/people/women/`) | Supplied by the project owner (prepared by `tools/prepare-women.mjs`) | Their own |
 | Hero base mesh, morph targets, eyes (`assets/hero.glb`) | [MakeHuman](https://github.com/makehumancommunity/makehuman) | CC0 |
 | Zia and Ria (`assets/zia.glb`, `assets/ria.glb`) | The user's own uploaded scans (Rodin), simplified to 50% with 1024 px textures | the user's |
 | Black bra and panty (`assets/clothes/black_bra.glb`, `black_panty.glb`) | The user's own uploads, textures re-packed to 1024 px JPEG | the user's |

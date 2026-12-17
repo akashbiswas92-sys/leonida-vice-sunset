@@ -155,6 +155,20 @@ relative to `game/`.
   cot and a toddler on the big bed at home.
 - They never go in the water.
 
+## 6d. The women's bodies, Naina and Zara (`js/06d-population.js`, `js/06t-women.js`, new)
+
+These two supplied bodies are grown women's bodies with anatomical detail.
+Only adult women ever wear them.
+
+| Where | Rule |
+|---|---|
+| `js/06d-population.js:30-31` | `KINDS.naina` / `KINDS.zara` are marked `adultWoman` |
+| `js/06d-population.js:35` `wantForm` | a resident gets one only if her kind is `"woman"` and her role `"adult"`, aged 18–59. Kids, girls, babies and elders keep their own body |
+| `js/06d-population.js:52` `loadWomen` | the change of body happens only for a free adult woman (not played, bathing, undressed or riding) and only to a body marked `adultWoman` |
+| `js/06d-population.js:306, 321` | under a bottom, skirt or saree, the anatomy is not drawn |
+| `js/06c-cast.js` (DEFS `naina`, `zara`) | as playable 3D characters they are grown women (1.61 m and 1.52 m) and arrive dressed |
+| `tools/prepare-women.mjs` | the genital rig (its posing bones) and its shape keys are not taken from the files, so nothing can pose or animate it |
+
 ## 7. What a child can still do
 
 - Children go to school, play, eat, watch cartoons, chat with family and
