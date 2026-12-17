@@ -808,6 +808,12 @@ LVS.Main = (function () {
       for (var si = 1; si <= n; si++) { var f = si / n, sx = tx - Math.sin(ang) * hd * f, sz = tz - Math.cos(ang) * hd * f; if (PH.resolveCircle(sx, sz, 0.18, 0, st.player.lv).hit) { k = Math.max(0.12, (si - 1) / n); break; } }
       hd *= k;
     }
+    // in an island road tunnel (js/03d-islands.js) the camera stays under the vault and inside the bore
+    var IS = LVS.Islands, tr0 = !indoor && IS && IS.roadAt ? IS.roadAt(p.x, p.z) : null;
+    if (tr0 && tr0.kind === "tun" && Math.abs(p.y - tr0.y) < 2.5) {
+      vu = Math.min(vu, Math.max(0.6, tr0.y + 3.7 - ty));
+      for (var tk = 0; tk < 8; tk++) { var cr = IS.roadAt(tx - Math.sin(ang) * hd, tz - Math.cos(ang) * hd, 4.4); if (cr && Math.abs(cr.y - tr0.y) < 3) break; hd *= 0.75; }
+    }
     // 🤿 diving (js/03o-swim.js): the camera follows you down under the surface
     var dv = !st.focus && p.swim && (p.swim.diveY || 0) < -0.4;
     if (dv) { ty = p.y + 0.5; vu = Math.min(vu, 0.8); hd = Math.min(hd, 3.6 * zoom); }

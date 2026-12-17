@@ -182,11 +182,19 @@ rock face laid on from three sides (`js/03r-terrain.js`). A bench or plant moved
 on the ground where you put it (the promenade, the sloping sand), never floating.
 
 🛣 The island roads (`js/03d-islands.js` buildTracks): real two-lane roads, 9 m kerb to kerb, not
-paint over the hills. Each keeps a gentle grade (8.5 %): through a ridge it runs in a cutting between
-rock faces (the hill is cut away over it), under a high hill through a lit, lined tunnel with
-concrete portals, over a hollow on an embankment behind black-and-white crash barriers, or on a
-viaduct on piers. Feet and tyres follow the road surface, and over a tunnel the hilltop stays the
-hilltop. On a phone the island ground uses fewer textures at once (and steps down by itself if
+paint over the hills. Each keeps a gentle grade (8.5 %): through a ridge it runs in a cutting, under
+a high hill through a lit, lined tunnel with concrete portals, over a hollow on an embankment behind
+black-and-white crash barriers, or on a viaduct on piers. The land is graded to the road like a real
+earthworks job (`buildField`, a 1 m grid): a level verge each side, then soil banks that slope up
+into the hill (about 1 : 1.3) or down from an embankment (1 : 1.8) and blend into the hillside, with
+no rock walls or holes; the sea link's landing at the harbour is graded to its deck the same way.
+Feet and tyres follow the road surface, over a tunnel the hilltop stays the hilltop, and in a tunnel
+the camera stays inside the bore. The island's sharp pyramid peaks and dunes are rounded off once
+the towns and villages have been pressed flat (`smoothPeaks`, on a finer island surface), so the
+flats stay as they are. At Dakshin Jetty the road ends at a timber stair down the quay to a landing
+stage on piles at the water (walkable, with rails, bollards and tyre fenders). The north outskirts
+round the temple have groves of trees, palms on the sand by the ferry ghat, bushes, ferns and grass,
+and the temple forecourt is laid in sandstone flags. On a phone the island ground uses fewer textures at once (and steps down by itself if
 the GPU still can't build it), so it never goes missing.
 
 🏢 Real buildings (`js/03t-blocks.js`): the seafront row, the islands' apartment blocks and the

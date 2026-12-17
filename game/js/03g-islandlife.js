@@ -490,17 +490,20 @@ LVS.IslandLife = (function () {
     // move the model's own vertices down onto it
     var geo = I.geometry(), P = geo.attributes.position, moved = 0, CX0 = G.CX, CZ0 = G.CZ;
     SPIRES = [];
+    var hold = new Uint8Array(P.count);
     for (var v = 0; v < P.count; v++) {
       var lx = P.getX(v), lz = P.getZ(v);
       var fi = Math.floor((lx - G.x0) / (G.x1 - G.x0) * N), fj = Math.floor((lz - G.z0) / (G.z1 - G.z0) * N);
       if (fi < 0 || fj < 0 || fi >= N || fj >= N) continue;
       var kk = fj * N + fi, t = T2[kk];
+      if (!isNaN(t)) hold[v] = 1;
       if (isNaN(t)) {
         // spires too thin for the height grid to see (the model's towers and dark tree spires): by their points
         var c3 = CELL[kk], wv = cellW(kk), tw = inTown(wv.x, wv.z);
         if (!c3 || c3 === 5 || Math.hypot(wv.x - LAND.x, wv.z - LAND.z) < 60 || (!tw && (c3 === 1 || c3 === 3 || SNOW[kk]))) continue;
         var base = tw ? Ot[kk] : Of[kk], yM = (P.getY(v) - G.SEA) * G.S - G.DROP;
         if (!(yM > base + 3)) continue;
+        hold[v] = 1;
         if ((tw || c3 === 4) && yM - base > 10) SPIRES.push({ x: CX0 - lx * G.S, z: CZ0 - lz * G.S, y: base, h: yM - base, town: tw ? tw.key : null });   // the grey spires are the town's modern towers and tech parks
         t = base;
       }
@@ -511,6 +514,7 @@ LVS.IslandLife = (function () {
     var T3 = [];
     SPIRES.sort(function (a, b) { return b.h - a.h; }).forEach(function (sp) { if (!T3.some(function (q) { return Math.hypot(q.x - sp.x, q.z - sp.z) < 22; })) T3.push(sp); });
     SPIRES = T3;
+    if (I.smoothPeaks) I.smoothPeaks(hold);       // then the high ground's sharp pyramids round off
     I.reraster();
     G = I.grid();
     return moved;
@@ -571,6 +575,32 @@ LVS.IslandLife = (function () {
         if (q < 0.02) put("rock", jx, jz, 0.6 + R() * 1.6, R() * 6.28, Math.floor(R() * 2));
         else if (sl < 0.5 && q < 0.06) put("bush", jx, jz, 0.6 + R() * 0.4, R() * 6.28, 0);
       }
+    }
+    // the north outskirts (the old city's flat ground round the temple and the ferry ghat, outside
+    // the island's map): trees, palms, bushes and grass, kept off the roads, the temple and the ghat
+    var TP = LVS.Temple, RO = rnd(4711);
+    function clearOut(x, z) {
+      if (x > -12 && x < 12 && z > -264 && z < -200) return false;               // the seafront road's end
+      if (x > -60 && x < 12 && z > -263 && z < -248) return false;                // the road to the temple gate
+      if (x > -76 && x < -20 && z > -273 && z < -257) return false;               // the forecourt and the stalls
+      if (x > 16 && x < 64 && z > -300 && z < -250) return false;                 // the ferry ghat
+      if (TP && TP.ground) for (var a = 0; a < 5; a++) { var ox = [0, 5, -5, 0, 0][a], oz = [0, 0, 0, 5, -5][a]; if (TP.ground(x + ox, z + oz) !== null) return false; }
+      return true;
+    }
+    function putAt(kind, x, z, s, yaw, v) { if (thin[kind] < 1 && RT() > thin[kind]) return; lists[kind].push({ x: x, y: -0.06, z: z, s: s, yaw: yaw, v: v }); }
+    for (var ox = -148; ox < 60; ox += 4.2) for (var oz = -466; oz < -214; oz += 4.2) {
+      var px = ox + (RO() - 0.5) * 3.8, pz = oz + (RO() - 0.5) * 3.8, qq = RO(), sandy = px > 18;
+      if (!clearOut(px, pz)) continue;
+      var grove = Math.sin(px * 0.045) * Math.cos(pz * 0.05) + Math.sin(px * 0.013 + pz * 0.021);      // groves and open ground
+      if (sandy) { if (qq < 0.05) putAt("palm", px, pz, 0.85 + RO() * 0.35, RO() * 6.28, Math.floor(RO() * 2)); continue; }
+      if (grove > 0.7 && qq < 0.32) putAt("tree", px, pz, 0.8 + RO() * 0.5, RO() * 6.28, Math.floor(RO() * 3));
+      else if (grove > 0.2 && qq < 0.06) putAt("palm", px, pz, 0.85 + RO() * 0.3, RO() * 6.28, Math.floor(RO() * 2));
+      else if (qq < 0.12) putAt("bush", px, pz, 0.6 + RO() * 0.6, RO() * 6.28, Math.floor(RO() * 2));
+      else if (grove > 0.5 && qq < 0.3) putAt("fern", px, pz, 0.7 + RO() * 0.5, RO() * 6.28, Math.floor(RO() * 2));
+    }
+    for (ox = -148; ox < 18; ox += 2.4) for (oz = -466; oz < -214; oz += 2.4) {
+      px = ox + (RO() - 0.5) * 2.4; pz = oz + (RO() - 0.5) * 2.4;
+      if (RO() < 0.5 && clearOut(px, pz)) putAt("grass", px, pz, 0.7 + RO() * 0.7, RO() * 6.28, 0);
     }
     // grass and dry tufts, denser, near the ground's greens and sands
     var GS = 2.6;

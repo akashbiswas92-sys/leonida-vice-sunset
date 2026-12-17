@@ -60,8 +60,15 @@ LVS.Islands = (function () {
       }
     }
   }
-  // metres above the sea at a world point, or null over open water
+  // metres above the sea at a world point, or null over open water: the land as graded to the
+  // roads (their cuttings and embankments, GF below) or, away from them, as it is
   function islandY(x, z) {
+    var h = rawY(x, z);
+    if (h === null || !GF) return h;
+    var g = gradedAt(x, z);
+    return g === null ? h : g;
+  }
+  function rawY(x, z) {
     if (!H) return null;
     var L = toL(x, z);
     var fx = (L.x - HX0) / (HX1 - HX0) * HN - 0.5, fz = (L.z - HZ0) / (HZ1 - HZ0) * HN - 0.5;
@@ -117,6 +124,7 @@ LVS.Islands = (function () {
   }
   function groundBase(x, z) {
     if (LVS.Ferry && LVS.Ferry.pierY) { var py = LVS.Ferry.pierY(x, z); if (py !== null) return py; }   // the ferry piers (js/03n-ferry.js)
+    if (JET && x >= JET.x1 && x <= JET.x0 && Math.abs(z - JET.z) <= JET.hw) return jettyY(x);
     if (z > NORTH && x < 56) return null;
     if (LVS.World && LVS.World.onBeach && LVS.World.onBeach(x, z)) return LVS.World.beachY(x, z);     // the sand slopes down into the sea
     if (onBridge(x, z)) {
@@ -401,7 +409,7 @@ LVS.Islands = (function () {
     var g = new THREE.Group(); g.name = "outskirts";
     var tl = new THREE.TextureLoader();
     var grassMat = new THREE.MeshStandardMaterial({ color: 0x9a9a7a, roughness: 1 });
-    tl.load("assets/city/grass_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 50); t.colorSpace = THREE.SRGBColorSpace; grassMat.map = t; grassMat.color.set(0xb8b49a); grassMat.needsUpdate = true; });
+    tl.load("assets/city/grass_diff.jpg", function (t) { t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(40, 50); t.colorSpace = THREE.SRGBColorSpace; grassMat.map = t; grassMat.color.set(0xa9b583); grassMat.needsUpdate = true; });
     var gr = new THREE.Mesh(new THREE.PlaneGeometry(170, 262), grassMat);
     gr.rotation.x = -Math.PI / 2; gr.position.set(-67, -0.05, -339); gr.receiveShadow = true; g.add(gr);
     var sandMat = new THREE.MeshStandardMaterial({ color: 0xdcc49a, roughness: 1 });
@@ -420,7 +428,17 @@ LVS.Islands = (function () {
     cityAsphalt(r2, 64 / 5, 9 / 5);
     dashes(g, -9, -256, -54, -256, [0]);
     // a paved forecourt before the gate
-    var pv = new THREE.Mesh(new THREE.PlaneGeometry(46, 8), new THREE.MeshStandardMaterial({ color: 0xc9b89c, roughness: 0.9 }));
+    var pv = new THREE.Mesh(new THREE.PlaneGeometry(46, 8), new THREE.MeshStandardMaterial({ color: 0xb4a58c, roughness: 0.92, map: canvasTex(256, 256, function (ctx, w, h) {
+      // laid sandstone flags, each a little different, with dark joints
+      ctx.fillStyle = "#3e3a33"; ctx.fillRect(0, 0, w, h);
+      for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
+        var o = (r % 2) * 32, l = 150 + Math.random() * 40 | 0;
+        ctx.fillStyle = "rgb(" + l + "," + (l - 12) + "," + (l - 34) + ")";
+        ctx.fillRect(((c * 64 + o) % w) + 2, r * 64 + 2, 60, 60);
+        if (c * 64 + o + 64 > w) ctx.fillRect(2 - (w - c * 64 - o), r * 64 + 2, 60, 60);
+      }
+      grain(ctx, w, h, 26);
+    }, 46 / 4, 8 / 4) }));
     pv.rotation.x = -Math.PI / 2; pv.position.set(-48, 0.006, -264); pv.receiveShadow = true; g.add(pv);
     // flower sellers' stalls along the temple road (marigold heaps under tarps)
     var stallMat = new THREE.MeshStandardMaterial({ color: 0x7a4a2a, roughness: 0.8 });
@@ -565,6 +583,95 @@ LVS.Islands = (function () {
      Where one road runs on along another (they share their first stretch out of a town), it is
      built once. */
   var roadGroup = null, ROAD_G = 0.085;
+  /* 🛣 Grading. A real road is cut into a hillside and built up over a hollow, and the land meets
+     it in sloping banks, not walls. GF is the land as graded, a metre to a cell around every road:
+     under the carriageway and its verges just below the road, then a bank as steep as the ground
+     will stand (a cutting about 1 in 1.3, an embankment 1 in 1.8) out to the land as it was.
+     Tunnels and viaducts leave the land alone. The ground you walk on, the trees and houses
+     (islandY) follow it; the island's own surface above it is not drawn (js/03r-terrain.js), and
+     soil banks (banks) are drawn in its place. */
+  var GRADE = true, GF = null, BANK_IN = RW + 1.0, BANK_OUT = BANK_IN + 22;
+  function buildField(segs) {
+    var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, Rch = BANK_OUT + 1;
+    segs.forEach(function (sg) { x0 = Math.min(x0, sg[0], sg[2]); x1 = Math.max(x1, sg[0], sg[2]); z0 = Math.min(z0, sg[1], sg[3]); z1 = Math.max(z1, sg[1], sg[3]); });
+    if (!segs.length) return;
+    x0 = Math.floor(x0 - Rch); z0 = Math.floor(z0 - Rch); x1 = Math.ceil(x1 + Rch); z1 = Math.ceil(z1 + Rch);
+    var W = x1 - x0, Hh = z1 - z0, dist = new Float32Array(W * Hh).fill(1e9), lev = new Float32Array(W * Hh), own = new Uint8Array(W * Hh), shut = new Float32Array(W * Hh).fill(1e9);
+    segs.forEach(function (sg) {
+      var ia = Math.max(0, Math.floor(Math.min(sg[0], sg[2]) - Rch - x0)), ib = Math.min(W - 1, Math.ceil(Math.max(sg[0], sg[2]) + Rch - x0));
+      var ja = Math.max(0, Math.floor(Math.min(sg[1], sg[3]) - Rch - z0)), jb = Math.min(Hh - 1, Math.ceil(Math.max(sg[1], sg[3]) + Rch - z0));
+      var dx = sg[2] - sg[0], dz = sg[3] - sg[1], l2 = dx * dx + dz * dz || 1, open = sg[6] !== "tun" && sg[6] !== "via";
+      for (var j = ja; j <= jb; j++) for (var i = ia; i <= ib; i++) {
+        var x = x0 + i + 0.5, z = z0 + j + 0.5, t = Math.max(0, Math.min(1, ((x - sg[0]) * dx + (z - sg[1]) * dz) / l2));
+        var ex = sg[0] + dx * t - x, ez = sg[1] + dz * t - z, d = Math.sqrt(ex * ex + ez * ez), o = j * W + i;
+        // the open road nearest; and how near a tunnel or a viaduct comes (their ground stays)
+        if (!open) { if (d < shut[o]) shut[o] = d; continue; }
+        if (d < dist[o]) { dist[o] = d; lev[o] = sg[4] + (sg[5] - sg[4]) * t - 0.05; own[o] = 1; }
+      }
+    });
+    var D = new Float32Array(W * Hh).fill(NaN), F = new Float32Array(W * Hh);
+    for (var j = 0; j < Hh; j++) for (var i = 0; i < W; i++) {
+      var o = j * W + i, d = dist[o]; if (d > BANK_OUT || !own[o] || (shut[o] < d && d > BANK_IN)) continue;
+      var h = rawY(x0 + i + 0.5, z0 + j + 0.5); if (h === null) continue;
+      var base = lev[o] - 0.16, diff = h - base, f = 0;
+      if (d > BANK_IN) {
+        var w = Math.max(2.5, Math.min(22, Math.abs(diff) * (diff > 0 ? 1.3 : 1.8)));
+        if (d >= BANK_IN + w) continue;
+        f = (d - BANK_IN) / w; f = f * f * (3 - 2 * f);
+      }
+      D[o] = base + diff * f; F[o] = f;
+    }
+    GF = { x0: x0, z0: z0, W: W, H: Hh, D: D, F: F };
+  }
+  // the graded land at a point (bilinear over the cells that have it), or null away from the roads
+  function gradedAt(x, z) {
+    var g = GF, fx = x - g.x0 - 0.5, fz = z - g.z0 - 0.5, i = Math.floor(fx), j = Math.floor(fz);
+    if (i < 0 || j < 0 || i >= g.W - 1 || j >= g.H - 1) return null;
+    var u = fx - i, v = fz - j, k = j * g.W + i, a = g.D[k], b = g.D[k + 1], c = g.D[k + g.W], d = g.D[k + g.W + 1];
+    if (a === a && b === b && c === c && d === d) return (a * (1 - u) + b * u) * (1 - v) + (c * (1 - u) + d * u) * v;
+    var n = u < 0.5 ? (v < 0.5 ? a : c) : (v < 0.5 ? b : d);
+    return n === n ? n : null;
+  }
+  // the graded land drawn as soil (verges, cutting sides, embankments), every 1.5 m: just under
+  // the island's own surface where the two meet, so that one shows there
+  function fieldMesh(acc) {
+    var g = GF, st2 = 1.5, nx = Math.floor((g.W - 1) / st2), nz = Math.floor((g.H - 1) / st2), idx = new Int32Array((nx + 1) * (nz + 1)).fill(-1);
+    for (var j = 0; j <= nz; j++) for (var i = 0; i <= nx; i++) {
+      var x = g.x0 + 0.5 + i * st2, z = g.z0 + 0.5 + j * st2, c = Math.floor(z - g.z0) * g.W + Math.floor(x - g.x0);
+      var y = gradedAt(x, z); if (y === null) continue;
+      var f = g.F[c] === g.F[c] ? g.F[c] : 1;
+      idx[j * (nx + 1) + i] = acc.p.length / 3;
+      acc.p.push(x, y - 0.03 - 0.08 * f - 1.6 * f * f * f * f, z);    // tucked under the hillside at the rim acc.u.push(x / 3, z / 3);
+    }
+    for (j = 0; j < nz; j++) for (i = 0; i < nx; i++) {
+      var a = idx[j * (nx + 1) + i], b = idx[j * (nx + 1) + i + 1], c2 = idx[(j + 1) * (nx + 1) + i], d = idx[(j + 1) * (nx + 1) + i + 1];
+      if (a >= 0 && b >= 0 && c2 >= 0 && d >= 0) acc.i.push(a, c2, b, b, c2, d);
+      else if (a >= 0 && b >= 0 && c2 >= 0) acc.i.push(a, c2, b);
+      else if (b >= 0 && c2 >= 0 && d >= 0) acc.i.push(b, c2, d);
+      else if (a >= 0 && c2 >= 0 && d >= 0) acc.i.push(a, c2, d);
+      else if (a >= 0 && b >= 0 && d >= 0) acc.i.push(a, d, b);
+    }
+  }
+  // the island's surface over the graded land is not drawn (a little leeway where the banks meet it)
+  function fieldMask() {
+    if (!GF || !LVS.Terrain || !LVS.Terrain.roadMask) return;
+    var M = new Float32Array(GF.W * GF.H);
+    // only where the soil mesh surely covers (two cells in from the field's edge), and with more
+    // leeway towards the rim, where the island's own surface and the bank meet: no holes, no saw-teeth
+    var W = GF.W, Hh = GF.H;
+    for (var j = 0; j < Hh; j++) for (var i = 0; i < W; i++) {
+      var o = j * W + i, v = GF.D[o], ok = v === v;
+      for (var dj = -2; ok && dj <= 2; dj++) for (var di = -2; ok && di <= 2; di++) {
+        var ii = i + di, jj = j + dj; if (ii < 0 || jj < 0 || ii >= W || jj >= Hh) { ok = false; break; }
+        var w2 = GF.D[jj * W + ii]; if (w2 !== w2) ok = false;
+      }
+      var f = GF.F[o]; M[o] = ok ? v + 0.02 + 0.3 * f * f + 2.2 * f * f * f * f : -1e5;
+    }
+    var t = new THREE.DataTexture(M, GF.W, GF.H, THREE.RedFormat, THREE.FloatType);
+    t.minFilter = t.magFilter = THREE.NearestFilter; t.generateMipmaps = false; t.needsUpdate = true;
+    LVS.Terrain.roadMask(t, new THREE.Vector4(GF.x0, GF.z0, GF.W, GF.H));
+  }
+
   function buildTracks() {
     if (roadsDrawn || !H) return;
     roadsDrawn = true;
@@ -593,6 +700,7 @@ LVS.Islands = (function () {
     }
     var barriers = [], piers = [], lamps = [], portals = [], allS = [], segs = [], PH = LVS.Physics;
     var stats = { km: 0, tunnels: 0, tunM: 0, via: 0, cut: 0 };
+    GF = null;                                    // the roads' levels are found from the land as it is
     function nearS(x, z) { for (var q = 0; q < allS.length; q++) { var a = allS[q]; if ((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z) < 6.25) return a; } return null; }
 
     // your own roads (🏗 World Studio → ⛰ Land → 🛣 Road), drawn through the points you set, rounded
@@ -601,7 +709,7 @@ LVS.Islands = (function () {
     mine.forEach(function (r) { if (r.pts && r.pts.length >= 2) tracksW["ws:" + r.id] = curve(r.pts); });
     Object.keys(tracksW).forEach(function (k) {
       var P = resample(tracksW[k], step), n = P.length; if (n < 3) return;
-      var T = P.map(function (p) { var h = islandY(p.x, p.z); return h === null ? COAST : h; });
+      var T = P.map(function (p) { var h = rawY(p.x, p.z); return h === null ? COAST : h; });
       var pin = P.map(function (p) { var a = nearS(p.x, p.z); return a ? a.R : null; }), shared = pin.map(function (v) { return v !== null; });
       // its level: the land smoothed, held to the grade, its ends on the land (or the road it joins)
       var Rr = T.map(function (_, i) { var sw = 0, sv = 0; for (var j = Math.max(0, i - 14); j <= Math.min(n - 1, i + 14); j++) { var w = Math.exp(-Math.pow((j - i) / 7, 2)); sw += w; sv += w * T[j]; } return sv / sw; });
@@ -618,7 +726,7 @@ LVS.Islands = (function () {
       // tunnel's height becomes a tunnel)
       var N = P.map(function (p, i) { var a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: -dz / l, z: dx / l, tx: dx / l, tz: dz / l }; });
       function at(i, s, y) { return [P[i].x + N[i].x * s, y, P[i].z + N[i].z * s]; }
-      function edgeY(i, side) { var q = at(i, side * WALL, 0), h = islandY(q[0], q[2]); return h === null ? COAST - 1 : h; }
+      function edgeY(i, side) { var q = at(i, side * WALL, 0), h = rawY(q[0], q[2]); return h === null ? COAST - 1 : h; }
       var E = P.map(function (_, i) { return [edgeY(i, -1), edgeY(i, 1)]; });
       var kind = T.map(function (t, i) { var over = Math.max(t, Math.min(E[i][0], E[i][1])); return over - Rr[i] > 7.5 ? "tun" : Rr[i] - t > 6 ? "via" : "road"; });
       function runs(name, minLen) {
@@ -638,14 +746,14 @@ LVS.Islands = (function () {
       function lineSec(i, c) { var y = Rr[i] + 0.035 * (1 - Math.abs(c) / RW) + 0.012; return [at(i, c - 0.08, y).concat([0]), at(i, c + 0.08, y).concat([1])]; }
       function wallSec(i, side) {
         var e = E[i][side < 0 ? 0 : 1], y = Rr[i];
-        if (kind[i] !== "road" || e < y - 0.3) return null;
+        if (GRADE || kind[i] !== "road" || e < y - 0.3) return null;
         var top = Math.max(e + 0.4, y + 0.5), lean = 0.2 * (top - y);
         return [at(i, side * WALL, y - 0.4).concat([0]), at(i, side * (WALL + lean), top).concat([(top - y) / 3]), at(i, side * (WALL + lean + 3.0), top + 0.05).concat([(top - y) / 3 + 0.8])];
       }
       function fillSec(i, side) {
         var e = E[i][side < 0 ? 0 : 1], y = Rr[i];
-        if (kind[i] !== "road" || e >= y - 0.3) return null;
-        var drop = y - e, out = RW + 0.35 + 1.5 * drop, q = at(i, side * out, 0), toe = islandY(q[0], q[2]); if (toe === null) toe = COAST - 1;
+        if (GRADE || kind[i] !== "road" || e >= y - 0.3) return null;
+        var drop = y - e, out = RW + 0.35 + 1.5 * drop, q = at(i, side * out, 0), toe = rawY(q[0], q[2]); if (toe === null) toe = COAST - 1;
         return [at(i, side * (RW + 0.3), y - 0.02).concat([0]), at(i, side * out, Math.min(toe, y) - 0.4).concat([drop / 3])];
       }
       function viaSec(i) {
@@ -694,6 +802,8 @@ LVS.Islands = (function () {
       }
     });
 
+    // the land graded to the roads, and its banks
+    if (GRADE) { buildField(segs.concat([[BX1 - 46, BZ, BX1 + 4, BZ, deckY + 0.05, deckY + 0.05, "road"]])); fieldMesh(A.soil); }   // and the sea link's landing: the hill cut back to its deck
     // the meshes
     if (roadGroup) { scene.remove(roadGroup); roadGroup.traverse(function (o) { if (o.geometry) o.geometry.dispose(); }); }
     roadGroup = new THREE.Group(); roadGroup.name = "island-roads"; roadGroup.userData.noEdit = true;
@@ -751,7 +861,7 @@ LVS.Islands = (function () {
       piers.forEach(function (o) { cols.push(PH.addCircle(o.x, o.z, 1.2, "building")); });
     }
     roadInfo = { samples: allS, cols: cols, stats: stats };
-    roadMask(allS, WALL + 2.2);
+    if (GRADE) fieldMask(); else roadMask(allS, WALL + 2.2);
     if (window.console) console.log("LOG Roads: " + stats.km.toFixed(1) + " km, " + stats.tunnels + " tunnels (" + stats.tunM + " m), " + stats.cut + " m in cuttings, " + stats.via + " m of viaduct, " + Math.round(performance.now() - t0) + " ms");
   }
   // the hill cut away over the road (js/03r-terrain.js reads it): the road's level wherever the
@@ -775,6 +885,77 @@ LVS.Islands = (function () {
     LVS.Terrain.roadMask(t, new THREE.Vector4(x0, z0, W, Hh));
   }
 
+  /* Dakshin Jetty: the road ends high above a walled basin; a timber stair goes down to a
+     landing stage at the water, on piles, with rails and bollards. Walkable (groundBase). */
+  var JET = null;
+  function jettyY(x) {
+    var J = JET; if (x >= J.xs) return J.y0;
+    if (x > J.xd) return J.h[Math.min(J.n - 1, Math.floor((J.xs - x) / J.tr))];
+    return J.y1;
+  }
+  function buildJetty() {
+    var pl = place("jetty"); if (!pl || JET) return;
+    var x0 = pl.x - 1, z = pl.z, y0 = islandY(x0, z); if (y0 === null || y0 < 3) return;
+    var y1 = 1.15, xs = x0 - 2, xw = xs - 4;
+    // the stair runs down the quay's face to the water's edge
+    for (; xw > xs - 30; xw -= 0.5) { var gw = islandY(xw, z); if (gw === null || gw < y1 + 0.3) break; }
+    var run = Math.max(6, xs - xw), n = Math.max(8, Math.ceil((y0 - y1) / 0.2)), trd = run / n, xd = xs - run, h = [];
+    for (var i = 0; i < n; i++) {
+      var hx = xs - (i + 0.5) * trd, lin = y0 - (i + 1) * (y0 - y1) / n, gt = islandY(hx, z);
+      var hh = Math.max(lin, gt === null ? -9 : gt + 0.12); if (i) hh = Math.min(hh, h[i - 1]); h.push(Math.min(hh, y0));
+    }
+    // the landing stage: out over the water until the far side's ground (or 18 m)
+    var x1 = xd - 3;
+    for (var k = 0; k < 18; k++) { var gy = islandY(x1 - 1, z); if (gy !== null && gy > y1 - 0.3) break; x1 -= 1; }
+    JET = { x0: x0, xs: xs, xd: xd, x1: x1, z: z, hw: 1.45, y0: y0, y1: y1, n: n, tr: trd, h: h };
+    var g = new THREE.Group();
+    var pt = canvasTex(128, 256, function (ctx, w, hgt) {
+      for (var q = 0; q < 8; q++) { var v = 92 + ((q * 37) % 40); ctx.fillStyle = "rgb(" + v + "," + Math.round(v * 0.74) + "," + Math.round(v * 0.52) + ")"; ctx.fillRect(0, q * 32, w, 31); ctx.fillStyle = "rgba(0,0,0,0.4)"; ctx.fillRect(0, q * 32 + 31, w, 1); }
+      grain(ctx, w, hgt, 18);
+    });
+    var wood = new THREE.MeshStandardMaterial({ map: pt, roughness: 0.9 }), dark = new THREE.MeshStandardMaterial({ color: 0x3b2f25, roughness: 0.95 });
+    var box = new THREE.BoxGeometry(1, 1, 1), m4 = new THREE.Matrix4(), qn = new THREE.Quaternion(), V = THREE.Vector3;
+    // treads, each on a block down to the slope
+    var tr = new THREE.InstancedMesh(box, wood, n), bl = new THREE.InstancedMesh(box, dark, n);
+    for (i = 0; i < n; i++) {
+      var tx = xs - (i + 0.5) * trd, gb = islandY(tx, z), bot = gb === null ? -2.5 : Math.min(gb, h[i] - 0.1) - 0.3;
+      m4.compose(new V(tx, h[i] - 0.05, z), qn, new V(trd + 0.04, 0.1, JET.hw * 2)); tr.setMatrixAt(i, m4);
+      m4.compose(new V(tx, (h[i] - 0.1 + bot) / 2, z), qn, new V(trd, Math.max(0.05, h[i] - 0.1 - bot), JET.hw * 2 - 0.3)); bl.setMatrixAt(i, m4);
+    }
+    tr.castShadow = tr.receiveShadow = bl.receiveShadow = true; g.add(tr); g.add(bl);
+    // the top landing on the road's level, and the stage at the water
+    var top = new THREE.Mesh(box, wood); top.scale.set(x0 + 1 - xs, 0.12, JET.hw * 2); top.position.set((x0 + 1 + xs) / 2, y0 - 0.06, z); g.add(top);
+    var st2 = new THREE.Mesh(box, wood); st2.scale.set(xd - x1, 0.2, JET.hw * 2 + 1.2); st2.position.set((xd + x1) / 2, y1 - 0.1, z); st2.receiveShadow = st2.castShadow = true; g.add(st2);
+    // hand rails: posts along both sides, a rail from post top to post top
+    var posts = [], railH = 1.0;
+    for (var px = xs; px > x1 - 0.01; px -= 2) posts.push(px);
+    if (posts[posts.length - 1] > x1 + 0.3) posts.push(x1 + 0.2);
+    var pm = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.07, 0.09, 1, 8), dark, posts.length * 2), rl = new THREE.InstancedMesh(box, dark, (posts.length - 1) * 2), pi = 0, ri = 0;
+    function topAt(x) { return x >= xd ? jettyY(x) : y1; }
+    [-1, 1].forEach(function (sd) {
+      var zz = z + sd * (JET.hw - 0.05), prev = null;
+      posts.forEach(function (px2) {
+        var zp = px2 > xd ? zz : z + sd * (JET.hw + 0.5), ty = topAt(px2) + railH, gb2 = islandY(px2, zp), bot2 = gb2 === null ? -3.5 : Math.min(gb2, ty - railH - 0.2) - 0.3;
+        if (px2 <= xd) bot2 = -3.5;
+        m4.compose(new V(px2, (ty + bot2) / 2, zp), qn, new V(1, ty - bot2, 1)); pm.setMatrixAt(pi++, m4);
+        var cur = new V(px2, ty, zp);
+        if (prev) {
+          var mid = prev.clone().add(cur).multiplyScalar(0.5), dl = cur.clone().sub(prev), len2 = dl.length();
+          var qr = new THREE.Quaternion().setFromUnitVectors(new V(1, 0, 0), dl.normalize());
+          m4.compose(mid, qr, new V(len2, 0.07, 0.07)); rl.setMatrixAt(ri++, m4);
+        }
+        prev = cur;
+      });
+    });
+    pm.count = pi; rl.count = ri; pm.castShadow = true; g.add(pm); g.add(rl);
+    // bollards at the stage's end, tyre fenders hung over its side
+    [-1, 1].forEach(function (sd) { var bo = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.24, 0.55, 10), new THREE.MeshStandardMaterial({ color: 0x24262a, roughness: 0.6 })); bo.position.set(x1 + 0.8, y1 + 0.27, z + sd * (JET.hw + 0.1)); g.add(bo); });
+    var tyreG = new THREE.TorusGeometry(0.32, 0.12, 8, 16), tyreM = new THREE.MeshStandardMaterial({ color: 0x18181a, roughness: 0.9 });
+    for (var tx2 = xd - 2; tx2 > x1 + 1; tx2 -= 3.5) { var ty2 = new THREE.Mesh(tyreG, tyreM); ty2.position.set(tx2, y1 - 0.45, z - JET.hw - 0.62); g.add(ty2); }
+    scene.add(g);
+    if (LVS.Physics && LVS.Physics.addRect) { LVS.Physics.addRect(x1, xd, z - JET.hw - 0.7, z - JET.hw - 0.5, "prop", 1.1); LVS.Physics.addRect(x1, xd, z + JET.hw + 0.5, z + JET.hw + 0.7, "prop", 1.1); }
+  }
+
   function loadIsland() {
     return LVS.ensureGLTFLoader().then(function () {
       return new Promise(function (res, rej) { new THREE.GLTFLoader().load("assets/world/island.glb", res, null, rej); });
@@ -782,6 +963,7 @@ LVS.Islands = (function () {
       var mesh = null; gl.scene.traverse(function (o) { if (o.isMesh && !mesh) mesh = o; });
       if (!mesh) throw new Error("no mesh");
       meshGeo = mesh.geometry;
+      subdivide();                        // a finer surface (the hills round off after IslandLife has pressed its towns: smoothPeaks)
       raster(mesh.geometry);
       var m = mesh.material; m.side = THREE.FrontSide; m.metalness = 0; m.roughness = 1; m.envMapIntensity = 0.6;
       if (LVS.Terrain) LVS.Terrain.island(m, { sea: 0 });       // real ground scans over the painted atlas (js/03r-terrain.js)
@@ -795,6 +977,7 @@ LVS.Islands = (function () {
       ready = true;
       buildBridge();
       buildTracks();
+      try { buildJetty(); } catch (e) { if (window.console) console.warn("Jetty:", e.message); }
       if (LVS.WorldMap && LVS.WorldMap.worldChanged) LVS.WorldMap.worldChanged();
     });
   }
@@ -811,6 +994,35 @@ LVS.Islands = (function () {
       if (window.console) console.warn("Islands:", e && e.message ? e.message : e);
       buildBridge();          // the bridge still stands (to a sandbank) if the model can't load
     });
+  }
+
+  /* The model's mountains end in sharp pyramids: relax the high ground (heights only, a few
+     passes, weighted from ~8 m up so the coast, the towns and the roads' land stay as they are). */
+  function smoothPeaks(hold) {      // hold: per vertex, 1 = keep (the pressed towns and villages)
+    var g = meshGeo; if (!g) return;
+    var P = g.attributes.position, n = P.count, I = g.index ? g.index.array : null; if (!I) return;
+    var id = new Int32Array(n), keys = new Map(), m = 0;
+    for (var v = 0; v < n; v++) { var k = Math.round(P.getX(v) * 2e4) + "," + Math.round(P.getZ(v) * 2e4), e = keys.get(k); if (e === undefined) { e = m++; keys.set(k, e); } id[v] = e; }
+    var Y = new Float32Array(m), nb = [], keep = new Uint8Array(m);
+    for (v = 0; v < n; v++) { Y[id[v]] = P.getY(v); if (hold && hold[v]) keep[id[v]] = 1; }
+    for (var q = 0; q < m; q++) nb.push([]);
+    for (var t = 0; t < I.length; t += 3) for (var a = 0; a < 3; a++) {
+      var p0 = id[I[t + a]], p1 = id[I[t + (a + 1) % 3]];
+      if (nb[p0].indexOf(p1) < 0) nb[p0].push(p1); if (nb[p1].indexOf(p0) < 0) nb[p1].push(p0);
+    }
+    function wY(ly) { return (ly - SEA) * S - DROP; }
+    for (var it = 0; it < 5; it++) {
+      var Y2 = new Float32Array(Y);
+      for (q = 0; q < m; q++) {
+        var L = nb[q]; if (L.length < 3 || keep[q]) continue;
+        var wy = wY(Y[q]), w = smooth01((wy - 8) / 26) * 0.6; if (w <= 0) continue;
+        var avg = 0; for (var j = 0; j < L.length; j++) avg += Y[L[j]]; avg /= L.length;
+        Y2[q] = Y[q] + (avg - Y[q]) * w;
+      }
+      Y = Y2;
+    }
+    for (v = 0; v < n; v++) P.setY(v, Y[id[v]]);
+    P.needsUpdate = true;
   }
 
   // split every triangle in four (shared edge midpoints, every attribute averaged): a finer
@@ -855,6 +1067,6 @@ LVS.Islands = (function () {
     geometry: function () { return meshGeo; },
     grid: function () { return { H: H, N: HN, x0: HX0, x1: HX1, z0: HZ0, z1: HZ1, S: S, SEA: SEA, DROP: DROP, CX: CX, CZ: CZ }; },
     reraster: function () { if (meshGeo) { raster(meshGeo); meshGeo.computeVertexNormals(); meshGeo.attributes.position.needsUpdate = true; meshGeo.computeBoundingSphere(); roadsDrawn = false; buildTracks(); } },
-    toW: toW, toL: toL, subdivide: subdivide
+    toW: toW, toL: toL, subdivide: subdivide, smoothPeaks: smoothPeaks
   };
 })();
