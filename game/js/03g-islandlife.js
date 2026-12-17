@@ -707,8 +707,8 @@ LVS.IslandLife = (function () {
     Object.keys(TR).forEach(function (k) {
       (lists[k] || []).forEach(function (it) {
         var ts = trunksOf(k, it);
-        if (ts) ts.forEach(function (t) { LVS.Physics.addCircle(t[0], t[1], 0.3 * Math.max(0.7, it.s), "tree"); nt++; });
-        else { LVS.Physics.addCircle(it.x, it.z, TR[k] * Math.max(0.6, it.s), "tree"); nt++; }
+        if (ts) ts.forEach(function (t) { TRUNKS.push({ x: t[0], z: t[1], c: LVS.Physics.addCircle(t[0], t[1], 0.3 * Math.max(0.7, it.s), "tree") }); nt++; });
+        else { TRUNKS.push({ x: it.x, z: it.z, c: LVS.Physics.addCircle(it.x, it.z, TR[k] * Math.max(0.6, it.s), "tree") }); nt++; }
       });
     });
     groundDetail();
@@ -737,6 +737,33 @@ LVS.IslandLife = (function () {
   }
   // after the land under them moved: plants in reach stand on the new ground (or go, under the sea)
   var m4r, pr4, qr4, sr4;
+  // a road you drew (World Studio): the plants on its way are cleared (they stay away after a reload too)
+  var TRUNKS = [];
+  function clearAlong(P, rad) {
+    if (!P || !P.length) return 0;
+    var x0 = 1e9, x1 = -1e9, z0 = 1e9, z1 = -1e9, r2 = rad * rad, n = 0;
+    P.forEach(function (p) { x0 = Math.min(x0, p.x); x1 = Math.max(x1, p.x); z0 = Math.min(z0, p.z); z1 = Math.max(z1, p.z); });
+    function near(x, z) {
+      if (x < x0 - rad || x > x1 + rad || z < z0 - rad || z > z1 + rad) return false;
+      for (var i = 0; i < P.length; i++) { var dx = P[i].x - x, dz = P[i].z - z; if (dx * dx + dz * dz < r2) return true; }
+      return false;
+    }
+    if (!m4r) { m4r = new THREE.Matrix4(); pr4 = new THREE.Vector3(); qr4 = new THREE.Quaternion(); sr4 = new THREE.Vector3(); }
+    chunks.forEach(function (c) {
+      if (c.x < x0 - rad - CH || c.x > x1 + rad + CH || c.z < z0 - rad - CH || c.z > z1 + rad + CH) return;
+      c.sets.forEach(function (S) {
+        var im = S.im, ch = false;
+        for (var i = 0; i < im.count; i++) {
+          im.getMatrixAt(i, m4r); m4r.decompose(pr4, qr4, sr4);
+          if (pr4.y < -40 || !near(pr4.x, pr4.z)) continue;
+          pr4.y = -50; sr4.set(0.0001, 0.0001, 0.0001); m4r.compose(pr4, qr4, sr4); im.setMatrixAt(i, m4r); ch = true; n++;
+        }
+        if (ch) im.instanceMatrix.needsUpdate = true;
+      });
+    });
+    TRUNKS = TRUNKS.filter(function (t) { if (!near(t.x, t.z)) return true; if (t.c) LVS.Physics.remove(t.c); return false; });
+    return n;
+  }
   function reseat(x, z, r) {
     var I = LVS.Islands, n = 0;
     if (!m4r) { m4r = new THREE.Matrix4(); pr4 = new THREE.Vector3(); qr4 = new THREE.Quaternion(); sr4 = new THREE.Vector3(); }
@@ -768,7 +795,7 @@ LVS.IslandLife = (function () {
   // run cb(protos) once the plants (your models) are ready: city palms and gardens use them too
   function onPlants(cb) { if (built) cb(protos); else plantCbs.push(cb); }
   var api = {
-    init: init, update: update, reseat: reseat,
+    init: init, update: update, reseat: reseat, clearAlong: clearAlong,
     cells: function () { return { CELL: CELL, LUMP: LUMP, ROAD: ROAD, G: G }; },
     cellOf: cellOf, cellW: cellW, towns: function () { return TOWNS; }, inTown: inTown, spires: function () { return SPIRES; },
     root: function () { return root; }, ready: function () { return built; }, materials: function () { return mats; }, protos: function () { return protos; }, onPlants: onPlants

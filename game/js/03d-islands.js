@@ -209,6 +209,21 @@ LVS.Islands = (function () {
     }
     return P;
   }
+  // a smooth line through the points (Catmull-Rom), every few metres
+  function curve(P) {
+    if (P.length < 3) return P.map(function (p) { return { x: p.x, z: p.z }; });
+    var out = [];
+    for (var i = 0; i < P.length - 1; i++) {
+      var a = P[Math.max(0, i - 1)], b = P[i], c = P[i + 1], d = P[Math.min(P.length - 1, i + 2)], n = Math.max(2, Math.ceil(Math.hypot(c.x - b.x, c.z - b.z) / 2));
+      for (var k = 0; k < n; k++) {
+        var t = k / n, t2 = t * t, t3 = t2 * t;
+        out.push({ x: 0.5 * (2 * b.x + (-a.x + c.x) * t + (2 * a.x - 5 * b.x + 4 * c.x - d.x) * t2 + (-a.x + 3 * b.x - 3 * c.x + d.x) * t3),
+          z: 0.5 * (2 * b.z + (-a.z + c.z) * t + (2 * a.z - 5 * b.z + 4 * c.z - d.z) * t2 + (-a.z + 3 * b.z - 3 * c.z + d.z) * t3) });
+      }
+    }
+    out.push({ x: P[P.length - 1].x, z: P[P.length - 1].z });
+    return out;
+  }
   function resample(P, step) {
     var out = [P[0]], acc = 0;
     for (var i = 1; i < P.length; i++) {
@@ -580,6 +595,10 @@ LVS.Islands = (function () {
     var stats = { km: 0, tunnels: 0, tunM: 0, via: 0, cut: 0 };
     function nearS(x, z) { for (var q = 0; q < allS.length; q++) { var a = allS[q]; if ((a.x - x) * (a.x - x) + (a.z - z) * (a.z - z) < 6.25) return a; } return null; }
 
+    // your own roads (🏗 World Studio → ⛰ Land → 🛣 Road), drawn through the points you set, rounded
+    Object.keys(tracksW).forEach(function (k) { if (k.indexOf("ws:") === 0) delete tracksW[k]; });
+    var mine = LVS.WorldStudio && LVS.WorldStudio.roads ? LVS.WorldStudio.roads() : [];
+    mine.forEach(function (r) { if (r.pts && r.pts.length >= 2) tracksW["ws:" + r.id] = curve(r.pts); });
     Object.keys(tracksW).forEach(function (k) {
       var P = resample(tracksW[k], step), n = P.length; if (n < 3) return;
       var T = P.map(function (p) { var h = islandY(p.x, p.z); return h === null ? COAST : h; });
@@ -595,7 +614,13 @@ LVS.Islands = (function () {
       }
       for (i = 0; i < n; i++) { if (pin[i] !== null) Rr[i] = pin[i]; Rr[i] = Math.max(Rr[i], COAST + 0.9); }
       // what it is at each point: cutting, tunnel, embankment, viaduct
-      var kind = T.map(function (t, i) { return t - Rr[i] > 7.5 ? "tun" : Rr[i] - t > 6 ? "via" : "road"; });
+      // (a hill over the road: the higher of its middle and its lower shoulder; a cutting deeper than a
+      // tunnel's height becomes a tunnel)
+      var N = P.map(function (p, i) { var a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: -dz / l, z: dx / l, tx: dx / l, tz: dz / l }; });
+      function at(i, s, y) { return [P[i].x + N[i].x * s, y, P[i].z + N[i].z * s]; }
+      function edgeY(i, side) { var q = at(i, side * WALL, 0), h = islandY(q[0], q[2]); return h === null ? COAST - 1 : h; }
+      var E = P.map(function (_, i) { return [edgeY(i, -1), edgeY(i, 1)]; });
+      var kind = T.map(function (t, i) { var over = Math.max(t, Math.min(E[i][0], E[i][1])); return over - Rr[i] > 7.5 ? "tun" : Rr[i] - t > 6 ? "via" : "road"; });
       function runs(name, minLen) {
         for (var a = 0; a < n;) {
           if (kind[a] !== name) { a++; continue; }
@@ -604,15 +629,10 @@ LVS.Islands = (function () {
           a = b + 1;
         }
       }
-      runs("tun", 5); runs("via", 3);
+      runs("tun", 4); runs("via", 3);
       for (i = 0; i < n; i++) if (shared[i]) kind[i] = "road";
-      // the cross direction at each point
-      var N = P.map(function (p, i) { var a = P[Math.max(0, i - 1)], b = P[Math.min(n - 1, i + 1)], dx = b.x - a.x, dz = b.z - a.z, l = Math.hypot(dx, dz) || 1; return { x: -dz / l, z: dx / l, tx: dx / l, tz: dz / l }; });
       var along = 0, V = [0];
       for (i = 1; i < n; i++) { along += Math.hypot(P[i].x - P[i - 1].x, P[i].z - P[i - 1].z); V.push(along); }
-      function at(i, s, y) { return [P[i].x + N[i].x * s, y, P[i].z + N[i].z * s]; }
-      function edgeY(i, side) { var q = at(i, side * WALL, 0), h = islandY(q[0], q[2]); return h === null ? COAST - 1 : h; }
-      var E = P.map(function (_, i) { return [edgeY(i, -1), edgeY(i, 1)]; });
       // sections, then strips between neighbours
       function deckSec(i) { var y = Rr[i]; return [-1, -0.5, 0, 0.5, 1].map(function (s) { var q = at(i, s * RW, y + 0.05 * (1 - Math.abs(s))); q.push((s + 1)); return q; }); }
       function lineSec(i, c) { var y = Rr[i] + 0.035 * (1 - Math.abs(c) / RW) + 0.012; return [at(i, c - 0.08, y).concat([0]), at(i, c + 0.08, y).concat([1])]; }
@@ -827,7 +847,7 @@ LVS.Islands = (function () {
     build: build, ground: ground, stand: stand, sea: sea, step: step, islandY: islandY,
     nodes: function () { return nodes; }, stops: function () { return stops; }, places: function () { return places; }, place: place,
     route: route, routeLength: routeLength, nearestNode: nearestNode, areaAt: areaAt, onBridge: onBridge, roadTexture: roadClone,
-    ready: function () { return ready; }, tracks: function () { return tracksW; }, roadAt: roadAt, roads: function () { return roadInfo; }, object: function () { return island; },
+    ready: function () { return ready; }, tracks: function () { return tracksW; }, roadAt: roadAt, roads: function () { return roadInfo; }, redrawRoads: function () { if (!H) return; roadsDrawn = false; buildTracks(); }, object: function () { return island; },
     // the island's footprint on the map (world rect, turned half a revolution)
     mapRect: { x0: CX - 0.95 * S, x1: CX + 0.95 * S, z0: CZ - 0.97 * S, z1: CZ + 0.97 * S },
     BZ: BZ, BW: BW, COAST: COAST, bridgeX1: function () { return BX1; },

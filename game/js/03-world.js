@@ -6,7 +6,7 @@
    crisp sun shadows, PMREM sky reflections — and every solid object
    registered as a collider with LVS.Physics. */
 LVS.World = (function () {
-  var sun = null, sunTarget = null;
+  var sun = null, sunTarget = null, TETGEO = null;
   var sunOff = [55, 85, -35];
   function setSunOffset(x, y, z) { sunOff = [x, y, z]; }
   /* the city beach's waterline: it wanders in and out in coves and points, not a ruler line.
@@ -531,6 +531,7 @@ LVS.World = (function () {
       g.computeVertexNormals();
       return g;
     })();
+    TETGEO = tetGeo;
     var tetMat = refs.tetMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.95 });
     var tets = new THREE.InstancedMesh(tetGeo, tetMat, 96), tm4 = new THREE.Matrix4(), tq = new THREE.Quaternion(), te = new THREE.Euler(), tn = 0;
     var tr2 = 11; function trr() { tr2 = (tr2 * 16807) % 2147483647; return tr2 / 2147483647; }
@@ -901,5 +902,5 @@ LVS.World = (function () {
     }
   }
 
-  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset, sun: function () { return sun; }, shoreX: shoreX, beachY: beachY, onBeach: onBeach };
+  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset, sun: function () { return sun; }, shoreX: shoreX, beachY: beachY, onBeach: onBeach, tetGeo: function () { return TETGEO; } };
 })();

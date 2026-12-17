@@ -29,6 +29,15 @@ LVS.WorldStudio = (function () {
     { id: "pine", name: "Pine", cat: "environment", kind: "plant", proto: "pine" },
     { id: "bush", name: "Bush", cat: "environment", kind: "plant", proto: "bush" },
     { id: "rock", name: "Rock", cat: "environment", kind: "plant", proto: "rock" },
+    { id: "grass", name: "Grass clump", cat: "environment", kind: "plant", proto: "grass" },
+    { id: "meadow", name: "Wild meadow grass", cat: "environment", kind: "plant", proto: "dry" },
+    { id: "fern", name: "Fern", cat: "environment", kind: "plant", proto: "fern" },
+    // 🪨 broken stone, the same as the seafront's and the road cuttings' (js/03r-terrain.js)
+    { id: "boulder", name: "🪨 Broken boulder", cat: "environment", kind: "stone", v: "boulder", role: "decoration" },
+    { id: "slab", name: "🪨 Flat rock slab", cat: "environment", kind: "stone", v: "slab", role: "decoration" },
+    { id: "rockpile", name: "🪨 Rock pile", cat: "environment", kind: "stone", v: "pile", role: "decoration" },
+    { id: "tetrapod", name: "Tetrapod (sea defence)", cat: "environment", kind: "tetra", role: "decoration" },
+    { id: "barrier", name: "🚧 Crash barrier (3 m, striped)", cat: "pavement", kind: "barrier", role: "road" },
     { id: "scan-tree", name: "Rain tree (scanned)", cat: "environment", kind: "glb", url: "assets/world/tree.glb", size: 9, fitH: true },
     { id: "apt", name: "Apartment block + shop", cat: "building", kind: "build", b: "apartment", w: 14, d: 12, floors: 5, role: "apartment block" },
     { id: "apt-s", name: "Small apartment + shop", cat: "building", kind: "build", b: "apartment", w: 10, d: 10, floors: 3, role: "apartment block" },
@@ -166,6 +175,29 @@ LVS.WorldStudio = (function () {
       // on the city strip the floors are the physics' own
       if (!onIslands(it.x, it.z)) cap.floors.forEach(function (f) { it._cols.push(PH.addFloor(f.x0, f.x1, f.z0, f.z1, f.y)); });
       if (it.reflect && LVS.Reflect) LVS.Reflect.markReflective(g, true);
+    } else if (L.kind === "stone" || L.kind === "tetra" || L.kind === "barrier") {
+      g.position.set(it.x, y, it.z); g.rotation.y = it.yaw || 0; g.scale.setScalar(s);
+      var cr = 1, ch = 1.1;
+      if (L.kind === "stone") {
+        var T = LVS.Terrain, rm = T.rockMat(0x8e8a84), list = L.v === "pile" ? [[0, 0, 1.1], [1.3, 0.4, 0.75], [-1.0, 0.9, 0.6], [0.3, -1.2, 0.55]] : [[0, 0, L.v === "slab" ? 1.4 : 1.25]];
+        list.forEach(function (o, i) {
+          var rk = new THREE.Mesh(T.rockGeo(it.seed * 7 + 3 + i * 11, { flat: L.v === "slab" }), rm); rk.castShadow = true; rk.receiveShadow = true;
+          rk.position.set(o[0], -0.15 * o[2], o[1]); rk.scale.set(o[2], o[2] * (L.v === "slab" ? 0.45 : 0.95), o[2]); rk.rotation.y = i * 1.7; g.add(rk);
+        });
+        cr = L.v === "pile" ? 1.9 : L.v === "slab" ? 1.3 : 1.1; ch = L.v === "slab" ? 0.6 : 1.3;
+      } else if (L.kind === "tetra") {
+        var tg = LVS.World.tetGeo && LVS.World.tetGeo(); if (!tg) return;
+        var tm = new THREE.Mesh(tg, tetMat || (tetMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.95 }))); tm.castShadow = true; tm.receiveShadow = true;
+        tm.position.y = 0.45; tm.rotation.set((it.seed % 7) * 0.9, 0, (it.seed % 5) * 1.1); g.add(tm); cr = 0.85;
+      } else {
+        var bm = new THREE.Mesh(barGeo || (barGeo = (function () { var b = new THREE.BoxGeometry(0.4, 0.85, 3.0); b.translate(0, 0.42, 0); return b; })()), barMat || (barMat = stripeMat()));
+        bm.castShadow = true; bm.receiveShadow = true; g.add(bm);
+        [-1.1, 0, 1.1].forEach(function (o) { it._cols.push(PH.addCircle(it.x + Math.sin(it.yaw || 0) * o * s, it.z + Math.cos(it.yaw || 0) * o * s, 0.45 * s, "prop", 0.85 * s)); });
+        it._size = [0.4 * s, 0.85 * s, 3 * s]; props(it); return;
+      }
+      it._cols.push(PH.addCircle(it.x, it.z, cr * s, "prop", ch * s));
+      it._size = [cr * 2 * s, ch * s, cr * 2 * s];
+      props(it);
     } else if (L.kind === "mirror") {
       // 🪞 a true mirror (js/03l-reflect.js) in a wooden frame
       var mw = L.w * s, mh = L.h * s, fr = new THREE.Mesh(new THREE.BoxGeometry(mw + 0.1, mh + 0.1, 0.05), new THREE.MeshStandardMaterial({ color: 0x5a3b22, roughness: 0.6 }));
@@ -240,6 +272,12 @@ LVS.WorldStudio = (function () {
         render();
       }).catch(function (e) { toast("Could not load " + (L.name || "the model") + ": " + (e && e.message ? e.message : e)); });
     }
+  }
+  var tetMat = null, barGeo = null, barMat = null;
+  function stripeMat() {
+    var c = document.createElement("canvas"); c.width = 128; c.height = 32; var x = c.getContext("2d");
+    x.fillStyle = "#f4f2ec"; x.fillRect(0, 0, 128, 32); x.fillStyle = "#16171a"; x.fillRect(0, 0, 64, 32);
+    var t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return new THREE.MeshStandardMaterial({ map: t, roughness: 0.8 });
   }
   function civicOn(it, cap) { if (!cap) return; it._civ = cap; var B = cap.B; it._size = [B.hx * 2, B.H || 6, B.hz * 2]; }
   /* the kind of vehicle model to use: the built-in one, or your settings (🪟 glass, 🛞 wheels) on it or on an upload */
@@ -426,6 +464,47 @@ LVS.WorldStudio = (function () {
   // own mesh when the world loads, before the trees grow on it
   var LAND = "lvs-world-land", brush = { tool: "raise", r: 12, a: 2, at: "ahead" };
   var TOOLS = { raise: "⬆ Raise", lower: "⬇ Lower", flatten: "▭ Flatten", level: "═ Level to my feet", smooth: "〰 Smooth", plain: "🌾 Plain (wide, gentle)" };
+  /* 🛣 your own roads: set points along the way (on the islands), then build it. The game's road
+     builder (js/03d-islands.js) makes it real: a graded road, cut through the hills with rock walls,
+     through a tunnel where a hill stands high over it, on an embankment with striped barriers or a
+     viaduct where the land falls away. Saved in localStorage "lvs-world-roads". */
+  var ROADS = "lvs-world-roads", draft = [], draftG = null;
+  function roads() { try { return JSON.parse(localStorage.getItem(ROADS) || "[]") || []; } catch (e) { return []; } }
+  function saveRoads(l) { try { localStorage.setItem(ROADS, JSON.stringify(l)); } catch (e) { toast("Could not save the road: storage full"); } }
+  function draftMarks() {
+    if (draftG) { st.scene.remove(draftG); draftG = null; }
+    if (!draft.length) return;
+    draftG = new THREE.Group(); draftG.userData.noEdit = true;
+    var pm = new THREE.MeshBasicMaterial({ color: 0xe0457b }), pg = new THREE.CylinderGeometry(0.25, 0.25, 3, 8);
+    draft.forEach(function (p, i) {
+      var y = groundAt(p.x, p.z), m = new THREE.Mesh(pg, pm); m.position.set(p.x, y + 1.5, p.z); draftG.add(m);
+      if (i) { var a = draft[i - 1], ay = groundAt(a.x, a.z), l = new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(a.x, ay + 2.6, a.z), new THREE.Vector3(p.x, y + 2.6, p.z)]), new THREE.LineBasicMaterial({ color: 0xe0457b })); draftG.add(l); }
+    });
+    st.scene.add(draftG);
+  }
+  function roadPoint() {
+    var c = brushAt(); if (!onIslands(c.x, c.z) || !LVS.Islands || LVS.Islands.islandY(c.x, c.z) === null) { toast("Roads are built on the islands' land — go there first"); return; }
+    var l = draft[draft.length - 1]; if (l && Math.hypot(l.x - c.x, l.z - c.z) < 4) { toast("A little further on for the next point"); return; }
+    draft.push({ x: +c.x.toFixed(1), z: +c.z.toFixed(1) }); draftMarks(); render();
+  }
+  function draftLen() { var d = 0; for (var i = 1; i < draft.length; i++) d += Math.hypot(draft[i].x - draft[i - 1].x, draft[i].z - draft[i - 1].z); return d; }
+  function buildRoad() {
+    if (draft.length < 2) { toast("Set at least two points first"); return; }
+    var list = roads(), r = { id: "r" + Date.now().toString(36), pts: draft.slice() };
+    list.push(r); saveRoads(list); draft = []; draftMarks();
+    redraw(r);
+    var S = LVS.Islands.roads && LVS.Islands.roads(), st2 = S && S.stats;
+    toast("🛣 Road built" + (st2 ? " — the island roads now run " + st2.km.toFixed(1) + " km, " + st2.tunnels + " tunnels" : ""));
+    render();
+  }
+  function redraw(r) {
+    if (!LVS.Islands || !LVS.Islands.redrawRoads) return;
+    LVS.Islands.redrawRoads();
+    if (r && LVS.IslandLife && LVS.IslandLife.clearAlong) LVS.IslandLife.clearAlong(densify(r.pts), 8);
+    if (LVS.WorldMap && LVS.WorldMap.worldChanged) LVS.WorldMap.worldChanged();
+  }
+  function densify(P) { var o = []; for (var i = 1; i < P.length; i++) { var a = P[i - 1], b = P[i], n = Math.max(1, Math.ceil(Math.hypot(b.x - a.x, b.z - a.z) / 2)); for (var k = 0; k < n; k++) o.push({ x: a.x + (b.x - a.x) * k / n, z: a.z + (b.z - a.z) * k / n }); } o.push(P[P.length - 1]); return o; }
+  function removeRoad(id) { saveRoads(roads().filter(function (r) { return r.id !== id; })); redraw(null); toast("Road taken away"); render(); }
   function landOps() { try { return JSON.parse(localStorage.getItem(LAND) || "[]") || []; } catch (e) { return []; } }
   function saveLand(l) { try { localStorage.setItem(LAND, JSON.stringify(l)); } catch (e) { toast("Could not save the land: storage full"); } }
   function fall(t) { t = Math.max(0, Math.min(1, t)); return t * t * (3 - 2 * t); }
@@ -514,6 +593,15 @@ LVS.WorldStudio = (function () {
         '<div>Where <button data-a="at" style="' + BTN + '">' + (brush.at === "ahead" ? "👀 In front of me" : "🦶 Under my feet") + "</button></div>" +
         '<button data-a="shape" style="' + BTN + 'background:rgba(39,120,90,0.95);font-size:14px;padding:9px 14px;margin-top:6px">' + TOOLS[brush.tool] + " here</button>" +
         '<div style="margin-top:6px"><button data-a="lundo" style="' + BTN + '">↶ Undo last</button><button data-a="lreset" style="' + BTN + 'background:rgba(170,40,50,0.95)">Reset land</button> <span style="opacity:.65;font-size:11px">' + landOps().length + " changes</span></div></div>";
+      var RL = roads();
+      h += '<div style="margin:8px 0;padding:8px;border-radius:12px;background:rgba(90,90,110,0.25);border:1px solid rgba(200,200,230,0.35)">' +
+        '<b>🛣 Build a road</b><div style="font-size:11px;opacity:.8;margin:2px 0 4px">Walk (or drive) along where it should go and set points (at the pink ring). It is graded for cars, cut through hills, tunnelled under high ones, carried on embankments with crash barriers and viaducts over hollows, and joins the roads it meets.</div>' +
+        '<button data-a="rpt" style="' + BTN + 'background:rgba(39,120,90,0.95)">📍 Road point here</button>' +
+        '<button data-a="rundo" style="' + BTN + '">↶ Last point</button><button data-a="rclear" style="' + BTN + '">✖ Clear</button>' +
+        '<div style="font-size:12px;margin:3px 0">' + draft.length + ' points' + (draft.length > 1 ? ", " + Math.round(draftLen()) + " m" : "") + '</div>' +
+        '<button data-a="rbuild" style="' + BTN + 'background:rgba(224,69,123,0.85);font-size:13px">✅ Build the road</button>' +
+        (RL.length ? '<div style="margin-top:6px;font-size:12px">Your roads:</div>' + RL.map(function (r, i) { var d = 0; for (var k = 1; k < r.pts.length; k++) d += Math.hypot(r.pts[k].x - r.pts[k - 1].x, r.pts[k].z - r.pts[k - 1].z); return '<div style="font-size:12px">Road ' + (i + 1) + " · " + Math.round(d) + ' m <button data-rdel="' + r.id + '" style="' + BTN + 'padding:3px 7px">🗑</button></div>'; }).join("") : "") +
+        "</div>";
     }
     var lib = LIB.filter(function (L) { return L.cat === tab; }), mine = myFiles().filter(function (f) { return f.cat === tab; });
     h += '<div style="margin:6px 0">' + lib.map(function (L) { return '<button data-place="' + L.id + '" style="' + BTN + '">' + esc(L.name) + "</button>"; }).join("") +
@@ -657,6 +745,11 @@ LVS.WorldStudio = (function () {
     if (a === "shape") { shapeLand(); return; }
     if (a === "lundo") { undoLand(); return; }
     if (a === "lreset") { resetLand(); return; }
+    if (a === "rpt") { roadPoint(); return; }
+    if (a === "rundo") { draft.pop(); draftMarks(); render(); return; }
+    if (a === "rclear") { draft = []; draftMarks(); render(); return; }
+    if (a === "rbuild") { buildRoad(); return; }
+    if (t.dataset.rdel) { if (confirm("Take this road away?")) removeRoad(t.dataset.rdel); return; }
     if (a === "step") { step = step === 1 ? 5 : step === 5 ? 0.25 : 1; render(); return; }
     if (a === "rotl" || a === "rotr") { change(function (it) { var L = libItem(it.lib); it.yaw = (it.yaw || 0) + (a === "rotl" ? 1 : -1) * (L && L.kind === "build" ? Math.PI / 2 : Math.PI / 12); }); return; }
     if (a === "big" || a === "small") { change(function (it) { it.scale = Math.max(0.2, Math.min(8, (it.scale || 1) * (a === "big" ? 1.15 : 1 / 1.15))); }); return; }
@@ -668,7 +761,7 @@ LVS.WorldStudio = (function () {
     if (a === "refl") { change(function (it) { it.reflect = !it.reflect; }); if (sel.reflect && LVS.Reflect.mode() === "off") { LVS.Reflect.setMode("soft"); toast("🪞 Reflective — reflections turned on (Soft)"); } return; }
     if (a === "same" && sel) { var n = 0; items.forEach(function (it) { if (it.lib === sel.lib && it !== sel) { it.solid = sel.solid; it.reflect = sel.reflect; realize(it); n++; } }); save(); toast("Done for " + n + " more"); render(); return; }
     if (a === "wexport") {
-      var data = { game: "leonida-vice-sunset", kind: "world", v: 1, saved: new Date().toISOString(), items: JSON.parse(localStorage.getItem(STORE) || "[]"), land: landOps(), files: myFiles() };
+      var data = { game: "leonida-vice-sunset", kind: "world", v: 1, saved: new Date().toISOString(), items: JSON.parse(localStorage.getItem(STORE) || "[]"), land: landOps(), roads: roads(), files: myFiles() };
       var url = URL.createObjectURL(new Blob([JSON.stringify(data)], { type: "application/json" })), aa = document.createElement("a");
       aa.href = url; aa.download = "vice-world-" + new Date().toISOString().slice(0, 10) + ".json"; document.body.appendChild(aa); aa.click(); aa.remove();
       setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
@@ -700,6 +793,7 @@ LVS.WorldStudio = (function () {
       localStorage.setItem(STORE, JSON.stringify(d.items));
       var landChanged = JSON.stringify(d.land || []) !== JSON.stringify(landOps());
       saveLand(d.land || []);
+      if (Array.isArray(d.roads)) { if (JSON.stringify(d.roads) !== JSON.stringify(roads())) landChanged = true; saveRoads(d.roads); }
       if (Array.isArray(d.files)) { var mf = myFiles(); d.files.forEach(function (f) { if (!have[f.id]) mf.push(Object.assign({ missing: true }, f)); }); }
       if (landChanged) { toast("Loading the world…"); setTimeout(function () { location.reload(); }, 600); return; }
       items.forEach(unrealize); sel = null; loaded = false; load(); render();
@@ -769,5 +863,5 @@ LVS.WorldStudio = (function () {
   }
   function library() { return LIB.map(function (L) { return { id: L.id, name: L.name, cat: L.cat }; }).concat(myFiles().map(function (f) { return { id: f.id, name: "⬆ " + f.name, cat: f.cat }; })).filter(function (L) { return L.cat !== "land"; }); }
 
-  return { fromEditor: fromEditor, placeAt: placeAt, library: library, item: itemById, init: init, update: update, toggle: toggle, isOpen: function () { return open; }, describe: describe, at: at, items: function () { return items; }, ROLES: ROLES, CATS: CATS, landReplay: landReplay, _brush: brush, _shape: shapeLand, _place: place, _sel: function () { return sel; } };
+  return { fromEditor: fromEditor, placeAt: placeAt, library: library, item: itemById, init: init, update: update, toggle: toggle, isOpen: function () { return open; }, describe: describe, at: at, items: function () { return items; }, ROLES: ROLES, CATS: CATS, landReplay: landReplay, roads: roads, _road: { point: roadPoint, build: buildRoad, draft: function () { return draft; } }, _brush: brush, _shape: shapeLand, _place: place, _sel: function () { return sel; } };
 })();
