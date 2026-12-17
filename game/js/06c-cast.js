@@ -1172,6 +1172,11 @@ LVS.Cast = (function () {
           }
           h += '</div>';
         });
+        // 👶 babies and toddlers (js/06q-ages.js): not residents you can play or swap
+        if (LVS.Ages) LVS.Ages.babiesOf(f).forEach(function (B) {
+          h += '<div style="padding:3px 6px;margin:1px 0;opacity:.92">' + (B.toddler ? '🧒' : '👶') + ' ' + esc(B.name) +
+            ' <span style="opacity:.6;font-size:11px">(' + B.ageText + ')</span> — <span style="opacity:.7;font-size:12px">' + esc(B.doing) + '</span></div>';
+        });
       });
     }
     if (timed && h === lastHtml) return;

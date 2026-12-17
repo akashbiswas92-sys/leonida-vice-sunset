@@ -306,11 +306,11 @@ LVS.Animator = (function () {
     applyRestAndDelta(rig, 2, f.headPitch || 0, f.headY || f.headYaw || 0, 0, restPose);
     applyRestAndDelta(rig, 3, 0, 0, clavL, restPose);
     var pitchL = rig.armRestPitchL || 0, pitchR = rig.armRestPitchR || 0;
-    applyRestAndDelta(rig, 4, (f.uArmLX || 0) + pitchL, 0, dropL + (f.uArmLZ || 0), restPose);
-    applyRestAndDelta(rig, 5, f.fArmLX !== undefined ? f.fArmLX : -0.15, 0, 0, restPose);
+    applyRestAndDelta(rig, 4, (f.uArmLX || 0) + pitchL, f.uArmLY || 0, dropL + (f.uArmLZ || 0), restPose);
+    applyRestAndDelta(rig, 5, f.fArmLX !== undefined ? f.fArmLX : -0.15, f.fArmLY || 0, f.fArmLZ || 0, restPose);
     applyRestAndDelta(rig, 6, 0, 0, clavR, restPose);
-    applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, 0, dropR + (f.uArmRZ || 0), restPose);
-    applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, 0, 0, restPose);
+    applyRestAndDelta(rig, 7, (f.uArmRX || 0) + pitchR, f.uArmRY || 0, dropR + (f.uArmRZ || 0), restPose);
+    applyRestAndDelta(rig, 8, f.fArmRX !== undefined ? f.fArmRX : -0.15, f.fArmRY || 0, f.fArmRZ || 0, restPose);
     if (rig.palmTwist) { twist(rig, 5, rig.palmTwist.L, 0.5); twist(rig, 8, rig.palmTwist.R, 0.5); }
     // models built in a wide A-stance: bring the feet under the hips, like the
     // arm drop above. Only clearly wide stances (> ~9° per leg) are touched,
@@ -427,7 +427,49 @@ LVS.Animator = (function () {
         f.spineX = Math.sin(t * 2.1) * 0.02;
       }
     }
+    if ((rig.gait || rig.carry) && (mode === "walk" || mode === "idle" || mode === "sprint")) f = gaitFrame(rig, f, mode, t);
     applyClipFrame(rig, f, t, mode, restPose);
+  }
+
+  /* 🧓 Age and carrying (js/06q-ages.js) reshape a walk or idle frame:
+     rig.gait = { stoop, knee, stride, arm, stick, head, legs } and
+     rig.carry (a baby in the arms).
+       stoop   forward bend of the back (rad); the head comes up to look ahead
+       knee    knees kept a little bent (rad)
+       stride  share of the normal step; arm: share of the arm swing
+       stick   the right hand holds a walking stick, a little forward
+       head    a bigger head (toddlers), legs: shorter legs (toddlers) */
+  function gaitFrame(rig, f0, mode, t) {
+    var f = Object.assign({}, f0), g = rig.gait || {}, hr = rig.hipsRestY || 0.95;
+    var st = g.stride === undefined ? 1 : g.stride, k = g.knee || 0, s = g.stoop || 0;
+    if (mode !== "idle") {
+      f.thLX = (f.thLX || 0) * st; f.thRX = (f.thRX || 0) * st;
+      f.shLX = (f.shLX || 0) * st; f.shRX = (f.shRX || 0) * st;
+      f.hipsY = (f.hipsY || 0) * st;
+      f.spineY = (f.spineY || 0) * st;
+    }
+    if (k) {
+      f.thLX = (f.thLX || 0) - k; f.thRX = (f.thRX || 0) - k; f.shLX = (f.shLX || 0) + k * 1.7; f.shRX = (f.shRX || 0) + k * 1.7;
+      f.hipsY = (f.hipsY || 0) - hr * k * k * 0.9;
+    }
+    if (s) { f.spineX = (f.spineX || 0) + s; f.headPitch = (f.headPitch || 0) - s * 0.55; }
+    if (g.arm !== undefined) {
+      f.uArmLX = (f.uArmLX || 0) * g.arm; f.uArmRX = (f.uArmRX || 0) * g.arm;
+      f.uArmLX -= s * 0.35; f.uArmRX -= s * 0.35;               // arms hang forward of a bent back
+    }
+    if (g.stick) {
+      var sw = mode === "idle" ? 0 : Math.sin(t * 6.4) * 0.12;
+      f.uArmRX = -0.32 - s * 0.5 + sw; f.fArmRX = -0.62;
+    }
+    if (g.head) f.sHead = g.head;
+    if (g.legs) { f.sLegL = g.legs; f.sLegR = g.legs; f.hipsY = (f.hipsY || 0) + hr * g.legs * 0.92; }
+    if (rig.carry) {                                           // cradling a baby: forearms across the front
+      var cp = api.carryPose;
+      f.uArmLX = cp.uX - s * 0.4; f.uArmRX = cp.uX - s * 0.4; f.fArmLX = cp.fX; f.fArmRX = cp.fX;
+      f.uArmLZ = cp.uZ; f.uArmRZ = -cp.uZ; f.uArmLY = cp.uY || 0; f.uArmRY = -(cp.uY || 0);
+      f.fArmLY = cp.fY || 0; f.fArmRY = -(cp.fY || 0); f.fArmLZ = cp.fZ || 0; f.fArmRZ = -(cp.fZ || 0);
+    }
+    return f;
   }
 
   /* A pose clip's frame at time t with walking (or running) legs under it,
@@ -440,7 +482,8 @@ LVS.Animator = (function () {
     return { pose: { frames: [f, f], duration: 1, loop: true } };
   }
 
-  var api = { playNative: playNative, update: update, sample: sampleClip, withLegs: withLegs, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false };
+  var api = { playNative: playNative, update: update, sample: sampleClip, withLegs: withLegs, applyRestPose: applyRestPose, applyClipFrame: applyClipFrame, legPoints: legPoints, noLegGuard: false,
+    carryPose: { uX: -0.6, uZ: 0, fX: -0.3, fZ: -1.2 } };   // forearms meet in front (measured on the district bodies)
   return api;
 })();
   

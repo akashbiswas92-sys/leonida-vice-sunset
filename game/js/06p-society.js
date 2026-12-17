@@ -65,7 +65,8 @@ LVS.Society = (function () {
   function ageOf(R) {
     if (D.ages[R.id] === undefined) {
       var s = R.seed || 1;
-      D.ages[R.id] = R.role === "kid" ? 6 + s % 7 : R.role === "elder" ? 66 + s % 16 : 26 + s % 22;
+      // grown-ups 24-57: about a third of them middle-aged (45+); elders 66-81
+      D.ages[R.id] = R.role === "kid" ? 6 + s % 7 : R.role === "elder" ? 66 + s % 16 : 24 + (s * 7) % 34;
     }
     R.age = D.ages[R.id];
     return R.age;
@@ -142,7 +143,45 @@ LVS.Society = (function () {
       if (R && fam && R.family !== fam) pp.movePerson(R, fam, mv.famRole || null);
     });
     applyJobs(false);
-    pp.all().forEach(function (R) { ageOf(R); });
+    // ages from before middle age came in (all grown-ups were 26-47) are drawn again
+    if (D.ageV !== 2) {
+      pp.all().forEach(function (R) { if (R.role === "adult" && !R.added && !D.grown[R.id]) delete D.ages[R.id]; });
+      D.ageV = 2;
+    }
+    pp.all().forEach(function (R) { ageOf(R); if (R.role === "adult" && R.age >= 60) becomeElder(R, true); });
+    if (!D.babySeed) { D.babySeed = 1; seedBabies(pp); }
+  }
+  /* 🧓 at 60 a grown-up is an elder: greying, slower, an elder's day */
+  function becomeElder(R, quiet) {
+    R.role = "elder"; R.grey = true; R.speed = Math.min(R.speed || 1, 0.8 + (R.seed % 7) * 0.02);
+    if (LVS.Ages && LVS.Ages.restyle) LVS.Ages.restyle(R);
+    if (!quiet) logIt("🧓 " + R.first + " " + R.family.surname + " turned 60");
+  }
+  /* 👶 the city starts with a few babies and toddlers in young families */
+  function seedBabies(pp) {
+    var Y = Math.max(1, +D.cfg.yearDays || 12), n = 0;
+    pp.families().forEach(function (f, i) {
+      if (n >= 7) return;
+      var ad = f.members.filter(function (R) { return R.role === "adult" && !R.famRole; });
+      if (ad.length !== 2 || ad[0].kind === ad[1].kind) return;
+      var kids = f.members.filter(kid).length, h = 2166136261;
+      for (var c = 0; c < f.id.length + 3; c++) { h ^= (f.id.charCodeAt(c) || (i * 31 + c)); h = Math.imul(h, 16777619) >>> 0; }
+      if (kids >= 2 || (kids ? (h >>> 4) % 3 !== 0 : (h >>> 4) % 10 >= 7)) return;
+      // the parents of a baby are young enough to be
+      ad.forEach(function (R, j) { if ((R.age || 30) > 40) { D.ages[R.id] = R.age = 27 + ((h >>> (6 + j)) % 12); } });
+      var boy = (h >>> 3) % 2 === 0, used = {};
+      f.members.forEach(function (R) { used[R.first] = 1; });
+      var list = (boy ? BOYS : GIRLS).filter(function (x) { return !used[x]; }), nm = list[(h >>> 5) % list.length] || (boy ? "Veer" : "Ira");
+      var age = 0.2 + (((h >>> 9) % 97) / 97) * 4.3;
+      D.babies.push({ fam: f.id, name: nm, kind: boy ? "boy" : "girl", born: pp.clock.day - Math.round(age * Y) });
+      n++;
+    });
+    save();
+  }
+  // babies and toddlers (not yet five) with their age in years (js/06q-ages.js shows them)
+  function babies() {
+    load(); var pp = Pany(), Y = Math.max(1, +D.cfg.yearDays || 12), day = pp && pp.clock ? pp.clock.day + pp.clock.min / 1440 : 0;
+    return D.babies.map(function (b) { return { rec: b, age: Math.max(0, (day - b.born) / Y) }; });
   }
   function growApply(R, g) {
     R.role = "adult"; R.kind = g.kind; R.outfit = g.outfit; R.famRole = "child";
@@ -210,6 +249,8 @@ LVS.Society = (function () {
     all.forEach(function (R) {
       var was = ageOf(R); D.ages[R.id] = R.age = was + 1 / Y;
       if (Math.floor(R.age) > Math.floor(was) && Math.floor(R.age) === 18 && kid(R)) growUp(R);
+      if (R.role === "adult" && R.age >= 60 && was < 60 && !R.played) becomeElder(R, false);
+      if (R.role === "adult" && Math.floor(R.age) === 45 && Math.floor(was) === 44) logIt(R.first + " " + R.family.surname + " turned 45 — middle-aged now");
       var m = acct(R);
       if (R.role === "elder") earn(R, 300);                                        // pension
       if (bankExists() && grown(R)) {                                             // the bank: keep a little cash about
@@ -797,7 +838,7 @@ LVS.Society = (function () {
     window.addEventListener("beforeunload", function () { if (D) save(); });
   }
 
-  return { init: init, update: update, override: override, restore: restore, addCitizen: addCitizen, earn: earn, pay: pay, acct: acct, needs: needs, needsOf: needs, ageOf: ageOf,
+  return { init: init, update: update, override: override, restore: restore, addCitizen: addCitizen, earn: earn, pay: pay, acct: acct, needs: needs, needsOf: needs, ageOf: ageOf, babies: babies,
     jobs: function () { load(); return D.jobs; }, missing: missing, command: command, setInstructor: setInstructor, instructing: function () { return ins.on; }, select: select,
     open: open, data: function () { return load(); }, save: save, _newDay: newDay, _marry: marry, _growUp: growUp, _tick: tickPerson, bankExists: bankExists };
 })();

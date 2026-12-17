@@ -211,9 +211,9 @@ LVS.Population = (function () {
   }
 
   /* one person's visible body: a copy of the template in their own colours */
-  function embody(R) {
-    var t = template(R.kind, R.outfit), rig = cloneRig(t, false), r = seeded(R.seed * 31 + 7);
-    var outfit = OUT[R.kind][R.outfit], chosen = {};
+  function bodyRig(kind, oi, seed, skin, grey) {
+    var t = template(kind, oi), rig = cloneRig(t, false), r = seeded(seed * 31 + 7);
+    var outfit = OUT[kind][oi], chosen = {};
     rig.root.traverse(function (o) {
       if (!(o.isMesh || o.isSkinnedMesh) || !o.material) return;
       o.frustumCulled = false;
@@ -229,14 +229,19 @@ LVS.Population = (function () {
       var nm = o.material.name || "";
       if (nm === "Skin") {
         o.material = copyMat(o.material);
-        o.material.color.setScalar(R.skin);
+        o.material.color.setScalar(skin);
       } else if (/^Hair/.test(nm)) {
         o.material = copyMat(o.material);
-        if (R.grey) o.material.color.setRGB(3.2, 3.1, 3.0);     // the strand texture is dark: lift it to grey
+        if (grey) o.material.color.setRGB(3.2, 3.1, 3.0);     // the strand texture is dark: lift it to grey
         else o.material.color.setScalar(0.85 + r() * 0.3);
         o.material.envMapIntensity = 0.3;
       }
     });
+    return rig;
+  }
+  function embody(R) {
+    if (LVS.Ages) LVS.Ages.prep(R);                     // middle-aged and elders: build and pace (js/06q-ages.js)
+    var rig = bodyRig(R.kind, R.outfit, R.seed, R.skin, R.grey);
     var s = KINDS[R.kind].h / 1.75 * R.height;
     rig.root.scale.set(s * R.build, s, s * R.build);
     rig.root.position.set(R.x, R.y, R.z);
@@ -246,6 +251,7 @@ LVS.Population = (function () {
     R.meshes = [];
     rig.root.traverse(function (o) { if (o.isMesh || o.isSkinnedMesh) { o.castShadow = true; R.meshes.push(o); } });
     R.shadow = true;
+    if (LVS.Ages) LVS.Ages.style(R, rig);               // stoop, stick, greying hair
     LVS.Animator.update(rig, "idle", 0, kinds[R.kind].restPose, null);
     if (LVS.Editor && LVS.Editor.reapply) LVS.Editor.reapply("res" + R.id);
   }
@@ -294,6 +300,7 @@ LVS.Population = (function () {
           if (R.grey) o.material.color.setRGB(3.2, 3.1, 3.0); else o.material.color.setScalar(0.85 + rngF(R.seed * 5.3) * 0.3);
         }
       });
+      if (LVS.Ages) LVS.Ages.style(R, rig);
     };
     var d = LVS.Main.loadRig(src), kd = K.d || {};
     if (!d) d = { joints: K.joints, extraBones: kd.extraBones || [], coreImpact: kd.coreImpact || {}, coreEdits: kd.coreEdits || {},
@@ -1344,6 +1351,7 @@ LVS.Population = (function () {
     }
     if (LVS.Talk) LVS.Talk.update(dt);
     if (LVS.Fight) LVS.Fight.update(dt);
+    if (LVS.Ages) LVS.Ages.update(dt, px, pz);          // walking sticks, babies and toddlers (js/06q-ages.js)
   }
 
   /* ---------------- someone else's body (Cast → Swap) ----------------
@@ -1454,6 +1462,7 @@ LVS.Population = (function () {
   function init(state) {
     if (started) return;
     started = true; st = state; PH = LVS.Physics;
+    if (LVS.Ages) LVS.Ages.init(state);
     st.residents = residents;
     // outside the game (studios) the light goes back to normal and the clock pill hides
     setInterval(function () {
@@ -1499,7 +1508,12 @@ LVS.Population = (function () {
     resume: function (R) { R.ride = null; R.state = "stay"; begin(R, wanted(R, hourNow()), false); },
     // a seated pose for any rig (you, riding in the back of an auto)
     rideClip: function (rig, s, name, seat) { return poseClip(rig._rideClips || (rig._rideClips = {}), rig, s, name, seat); },
-    tripThere: tripThere, tripHome: tripHome, hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
+    tripThere: tripThere, tripHome: tripHome,
+    // a body of a kind in an outfit (toddlers, js/06q-ages.js), not in the scene; home spots in world space
+    bodyRig: function (kind, oi, seed, skin) { return kinds[kind] ? bodyRig(kind, oi, seed, skin, false) : null; },
+    homeW: function (fam, lx, lz) { var b = fam && fam.home && fam.home.building; return b ? W(b, lx, lz) : null; },
+    homeYaw: function (fam, ly) { var b = fam && fam.home && fam.home.building; return b ? yawIn(b, ly) : ly; },
+    KINDS: KINDS, hourNow: hourNow, clockText: clockText, wanted: wanted, begin: begin, arrive: arrive, release: release, doingText: doingText,
     setBody: setBody, restoreBody: restoreBody, poseFor: poseFor, personalize: personalize, residentOutfits: residentOutfits,
     wardrobeOf: wardrobeOf, changeOutfit: changeOutfit, redress: redress, undress: undress, dress: dress,
     approachPath: approachPath, clock: clock, addPerson: addPerson, removePerson: removePerson, addFamily: addFamily, movePerson: movePerson, rebody: rebody, freeHomes: freeHomes, visitSpot: visitSpot, gameNow: gameNow, _begin: begin, _release: release, _wanted: wanted, _streetPath: streetPath, _kinds: kinds, _templates: templates, OUTFITS: OUT };

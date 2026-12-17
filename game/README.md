@@ -1391,11 +1391,36 @@ couple.
   the hero, with mixed South Asian features.
 - **Rigging:** each body is auto-rigged once, like "Load 3D".
 - **Variation:** every person is a light copy with their own skeleton,
-  height, build, skin tone and hair colour. Elders have grey hair.
+  height, build, skin tone and hair colour (see Ages below).
 - **Adults:** smooth, unclothed base bodies under their clothes, with no
   genital detail.
 - **Children:** their clothes are painted on the body as well as worn,
   and the game never undresses them.
+
+**Ages and babies** (`js/06q-ages.js`): grown-ups are 24 to 57 when the
+city starts, so about a third of them are middle-aged; elders are 66 to 81.
+- **Adult (18–44):** as built.
+- **Middle-aged (45–59):** salt-and-pepper hair, a slightly fuller build, a
+  little slower, the back a little less straight.
+- **Elder (60+):** grey hair, a stooped back with the head lifted to look
+  ahead, knees a little bent, shorter steps and less arm swing, more so the
+  older they are. Grown-ups who turn 60 become elders. Elders of 74 or more
+  (and some younger ones) walk with a **stick** in the right hand, planted
+  ahead of them as they step; it leans beside them when they sit.
+- **Babies (under 1½):** swaddled in a blanket with a hood. A grown-up of
+  the family carries them in their arms (walking with a cradling hold),
+  rocks them standing still, holds them on the lap when sitting, gives a
+  bottle at meal times, and puts them in the **cot** in the main bedroom
+  when nobody is free (asleep, cooking, bathing, at work, away).
+- **Toddlers (1½ to 5):** a small child's body with a bigger head and
+  shorter legs, always dressed. They toddle along beside a grown-up of the
+  family, play about near them at home, and sleep on the big bed at night.
+  At 5 they join the city as schoolchildren.
+- A few young families start with a baby or toddler; more are born over the
+  years. They show under their family in 👥 Cast with their age and what
+  they are doing. Babies and toddlers are not residents: you can't play,
+  swap, dress or target them, they never go in the water or into a fight,
+  and they only stay with a dressed, free grown-up of their own family.
 
 **Clothes:** each body is dressed by the wardrobe in everyday outfits.
 Every person picks their own colours from palettes.

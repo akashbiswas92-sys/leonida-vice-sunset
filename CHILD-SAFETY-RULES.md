@@ -142,6 +142,19 @@ relative to `game/`.
 | `js/06k-brain.js:147` | A grown son, daughter or relative who joins a family is never taken for a husband or wife, so attraction inside the family stays 0. |
 | `js/06d-population.js:996` | A child is never given a bath (they wash). |
 
+## 6c. Babies and toddlers (`js/06q-ages.js`, new)
+
+- Babies (under 1½) are always swaddled in a blanket; toddlers (1½ to 5)
+  use the children's bodies, whose clothes are painted on, and are never
+  undressed.
+- They are not residents, so no action, fight, grab, AI order, Fashion
+  Studio, soft body, swap or play can reach them.
+- They stay only with a grown-up of their own family who is dressed and
+  free: not bathing, undressed, swimming, fighting, doing an action, riding
+  or at work (`fit()` in `js/06q-ages.js`). Otherwise a baby sleeps in the
+  cot and a toddler on the big bed at home.
+- They never go in the water.
+
 ## 7. What a child can still do
 
 - Children go to school, play, eat, watch cartoons, chat with family and
