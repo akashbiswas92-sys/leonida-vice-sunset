@@ -525,7 +525,7 @@ LVS.IslandLife = (function () {
         var a = P[i - 1], b = P[i], L = Math.hypot(b.x - a.x, b.z - a.z), n = Math.max(1, Math.ceil(L / 1.5));
         for (var s = 0; s <= n; s++) {
           var x = a.x + (b.x - a.x) * s / n, z = a.z + (b.z - a.z) * s / n;
-          for (var dx = -6; dx <= 6; dx += 3) for (var dz = -6; dz <= 6; dz += 3) { var k = cellOf(x + dx, z + dz); if (k >= 0) ROAD[k] = 1; }
+          for (var dx = -9; dx <= 9; dx += 3) for (var dz = -9; dz <= 9; dz += 3) { var k = cellOf(x + dx, z + dz); if (k >= 0) ROAD[k] = 1; }
         }
       }
     });

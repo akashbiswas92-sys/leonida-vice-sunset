@@ -93,7 +93,7 @@ LVS.Physics = (function () {
     if (lf) for (var k = 0; k < lf.length; k++) { var q = lf[k]; if (q.lv === lv && x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && (hy === null || q.y > hy)) hy = q.y; }
     return hy;
   }
-  function groundY(x, z, lv) {
+  function groundY(x, z, lv, yh) {      // yh: the height you're at (over a road tunnel: the road, or the hill above it)
     lv = lv || 0;
     if (lv || ramps.length) { var rp = rampAt(x, z, lv); if (rp) return rp.y; }
     if (lv) {           // upstairs: that storey's floor, else (off the edge) the ground below
@@ -102,7 +102,7 @@ LVS.Physics = (function () {
       if (hy !== null) return hy;
     }
     if (lv === 0 && x > 15.9 && LVS.World && LVS.World.onBeach && LVS.World.onBeach(x, z)) return LVS.World.beachY(x, z);   // the sand slopes to the sea (js/03-world.js)
-    if ((z < -211 || x > 55) && LVS.Islands) { var gi = LVS.Islands.ground(x, z); if (gi !== null) return gi; }   // the islands, the sea link, the outskirts (js/03d-islands.js)
+    if ((z < -211 || x > 55) && LVS.Islands) { var gi = LVS.Islands.ground(x, z, yh); if (gi !== null) return gi; }   // the islands, the sea link, the outskirts (js/03d-islands.js)
     if (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) return 0.17;
     var best = 0;
     var l = fgrid.get(key(Math.floor(x / CELL), Math.floor(z / CELL)));

@@ -617,7 +617,7 @@ LVS.Main = (function () {
     aw.t += dt;
     if (aw.t > 1.5) { var mv = Math.hypot(p.x - aw.lx, p.z - aw.lz); aw.lx = p.x; aw.lz = p.z; aw.t = 0; if (mv < 0.5) { aw.stuck++; if (aw.stuck >= 2) { p.x = q.x; p.z = q.z; aw.stuck = 0; if (aw.i < aw.pts.length - 1) aw.i++; } } else aw.stuck = 0; }
     // look a step ahead: a pole, a stall or a tree in the way, turn a little until the way is clear
-    var dir = Math.atan2(q.x - p.x, q.z - p.z), PH = LVS.Physics, gy0 = PH.groundY(p.x, p.z, p.lv);
+    var dir = Math.atan2(q.x - p.x, q.z - p.z), PH = LVS.Physics, gy0 = PH.groundY(p.x, p.z, p.lv, p.y);
     var free = function (d) { var ax = p.x + Math.sin(d) * 0.7, az = p.z + Math.cos(d) * 0.7, r = PH.resolveCircle(ax, az, 0.35, p.y - gy0, p.lv); return !r.hit; };
     if (!free(dir)) {
       var side = aw.side || 1, turns = [0.5, 1, 1.5, 2.1];
@@ -704,14 +704,14 @@ LVS.Main = (function () {
       }
       else { p.x = Math.max(-150.4, Math.min(54, p.x)); p.z = Math.max(-195, Math.min(195, p.z)); }
       // solid world: slide along buildings, walls, stalls, trees, vehicles
-      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z, p.lv), p.lv);   // in the air you clear low things; upstairs only that storey's walls (js/03m-storeys.js)
+      var rc = LVS.Physics.resolveCircle(p.x, p.z, 0.35, p.y - LVS.Physics.groundY(p.x, p.z, p.lv, p.y), p.lv);   // in the air you clear low things; upstairs only that storey's walls (js/03m-storeys.js)
       p.x = rc.x; p.z = rc.z;
       stepT += dt * (sprint ? 3.2 : 2.1);
       if (stepT > 1 && p.onGround) { stepT = 0; LVS.Audio.step(); }
     }
 
     if (st.camMode === 4 && mag <= 0.08 && !st.focus && !st.fightLock) p.yaw = st.camYaw + Math.PI;   // 📷 first person: you face where you look
-    var gy = LVS.Physics.groundY(p.x, p.z, p.lv);
+    var gy = LVS.Physics.groundY(p.x, p.z, p.lv, p.y);
     if (aboard) { /* the deck holds you up */ }
     else if (!p.onGround || p.vy > 0) {
       p.vy -= 18 * dt; p.y += p.vy * dt;

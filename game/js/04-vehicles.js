@@ -880,7 +880,7 @@ LVS.Vehicles = (function () {
   function settle(c, dt) {
     if (c.sunk) { sinkStep(c, dt); return; }
     var m = c.mesh.position, PH = LVS.Physics, fx = Math.sin(c.yaw), fz = Math.cos(c.yaw);
-    var gy = PH.groundY(m.x, m.z), gf = PH.groundY(m.x + fx * 1.2, m.z + fz * 1.2), gb = PH.groundY(m.x - fx * 1.2, m.z - fz * 1.2);
+    var gy = PH.groundY(m.x, m.z, 0, m.y), gf = PH.groundY(m.x + fx * 1.2, m.z + fz * 1.2, 0, m.y), gb = PH.groundY(m.x - fx * 1.2, m.z - fz * 1.2, 0, m.y);
     m.y += (Math.max(gy, (gf + gb) / 2) - m.y) * Math.min(1, dt * 12);
     // a wheelbase reads the slope; a kerb, a bank or a ledge under one end never tips it on its nose
     var pitch = Math.max(-0.3, Math.min(0.3, Math.atan2(gb - gf, 2.4)));

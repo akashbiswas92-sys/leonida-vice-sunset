@@ -35,6 +35,9 @@ LVS.Terrain = (function () {
     return tex;
   }
 
+  var none = new THREE.DataTexture(new Float32Array([-1e5]), 1, 1, THREE.RedFormat, THREE.FloatType); none.needsUpdate = true;
+  var ROADU = { tRoadM: { value: none }, uRoadR: { value: new THREE.Vector4(0, 0, 1, 1) } };
+  function roadMask(t, rect) { var old = ROADU.tRoadM.value; ROADU.tRoadM.value = t; ROADU.uRoadR.value.copy(rect); if (old && old !== none && old.dispose) old.dispose(); }
   var VERT_PARS = "varying vec3 vTW; varying vec3 vTN;\n";
   var VERT_MAIN = [
     "vTW = (modelMatrix * vec4(transformed, 1.0)).xyz;",
@@ -42,8 +45,19 @@ LVS.Terrain = (function () {
 
   var FRAG_PARS = [
     "varying vec3 vTW; varying vec3 vTN;",
+    "#ifdef LVS_LITE",
+    // a phone: five textures, not ten (its GPU may allow only 16 at once, shadows and sky included)
+    "uniform sampler2D tSand, tGrass, tForest, tRock, nRock;",
+    "#define tShore tRock",
+    "#define nSand nRock",
+    "#define nGrass nRock",
+    "#define nForest nRock",
+    "#define nShore nRock",
+    "#else",
     "uniform sampler2D tSand, tGrass, tForest, tRock, tShore, nSand, nGrass, nForest, nRock, nShore;",
+    "#endif",
     "uniform float uSea, uFar;",
+    "uniform sampler2D tRoadM; uniform vec4 uRoadR;",
     // a scan at two scales, mixed, so its repeat doesn't show
     "vec3 two(sampler2D t, vec2 p, float s) { return mix(texture2D(t, p * s).rgb, texture2D(t, p * s * 0.237 + 0.31).rgb, 0.42); }",
     "vec2 nrm(sampler2D t, vec2 p, float s) { return texture2D(t, p * s).rg * 2.0 - 1.0; }",
@@ -54,6 +68,9 @@ LVS.Terrain = (function () {
 
   // after the model's own colour is read (diffuseColor = its paint)
   var FRAG_COLOR = [
+    // the hill cut away where a road runs through it (js/03d-islands.js buildTracks)
+    "{ vec2 ruv = (vTW.xz - uRoadR.xy) / uRoadR.zw;",
+    "  if (ruv.x > 0.0 && ruv.y > 0.0 && ruv.x < 1.0 && ruv.y < 1.0) { float rh = texture2D(tRoadM, ruv).r; if (rh > -1e4 && vTW.y > rh + 0.06) discard; } }",
     "{",
     "  vec3 c = diffuseColor.rgb; float sum = c.r + c.g + c.b + 1e-4;",
     "  float lum = dot(c, vec3(0.299, 0.587, 0.114));",
@@ -121,20 +138,61 @@ LVS.Terrain = (function () {
       tRock: { value: T.rock_face_03_diff }, tShore: { value: T.coast_sand_rocks_02_diff },
       nSand: { value: T.damp_beach_sand_nor }, nGrass: { value: T.leafy_grass_nor }, nForest: { value: T.forest_floor_nor },
       nRock: { value: T.rock_face_03_nor }, nShore: { value: T.coast_sand_rocks_02_nor },
-      uSea: { value: opts.sea || 0 }, uFar: { value: low ? 380 : 900 }
+      uSea: { value: opts.sea || 0 }, uFar: { value: low ? 380 : 900 }, tRoadM: ROADU.tRoadM, uRoadR: ROADU.uRoadR
     };
+    var mode = level();                     // 2: all ten scans; 1: the phone's five; 0: the model's own paint
+    m.userData.lvsTerrainMode = mode;
+    if (mode === 0) { mats.push(m); return m; }
     m.onBeforeCompile = function (sh) {
       Object.keys(U).forEach(function (k) { sh.uniforms[k] = U[k]; });
+      if (m.userData.lvsTerrainMode === 1) sh.fragmentShader = "#define LVS_LITE\n" + sh.fragmentShader;
       sh.vertexShader = sh.vertexShader.replace("#include <common>", "#include <common>\n" + VERT_PARS)
         .replace("#include <fog_vertex>", "#include <fog_vertex>\n" + VERT_MAIN);
       sh.fragmentShader = sh.fragmentShader.replace("#include <common>", "#include <common>\n" + FRAG_PARS)
         .replace("#include <map_fragment>", "#include <map_fragment>\n" + FRAG_COLOR)
         .replace("#include <normal_fragment_maps>", "#include <normal_fragment_maps>\n" + FRAG_NORMAL);
     };
-    m.customProgramCacheKey = function () { return "lvs-terrain"; };
+    m.customProgramCacheKey = function () { return "lvs-terrain-" + m.userData.lvsTerrainMode; };
     m.needsUpdate = true;
     mats.push(m);
+    watch();
     return m;
+  }
+  /* How much the GPU can take. A program that fails to build draws nothing at all (the islands
+     vanish, the sea shows through), so a failure steps the ground down a level and builds again. */
+  var forced = null, qm = /[?&]terrain=([012])/.exec(location.search || ""); if (qm) forced = +qm[1];      // (?terrain=1 tries a level)
+  function units() {
+    var r = LVS.State && LVS.State.state && LVS.State.state.renderer;
+    return r && r.capabilities ? r.capabilities.maxTextures : 16;
+  }
+  function level() {
+    if (forced !== null) return forced;
+    var low = LVS.Quality && LVS.Quality.effective && LVS.Quality.effective() === "low";
+    return units() >= 24 && !low ? 2 : 1;
+  }
+  function stepDown() {
+    var cur = level(); if (cur === 0) return;
+    forced = cur - 1;
+    if (window.console) console.warn("Terrain: the ground shader didn't build here; using level " + forced);
+    mats.forEach(function (m) {
+      if (!m.userData.lvsTerrain) return;
+      m.userData.lvsTerrainMode = forced;
+      if (forced === 0) { m.onBeforeCompile = function () {}; m.customProgramCacheKey = function () { return "lvs-terrain-0"; }; }
+      m.needsUpdate = true;
+    });
+  }
+  var watching = false;
+  function watch() {
+    var r = LVS.State && LVS.State.state && LVS.State.state.renderer;
+    if (watching || !r || !r.debug) return;
+    watching = true;
+    var prev = r.debug.onShaderError;
+    r.debug.onShaderError = function (gl, program, vs, fs) {
+      var src = ""; try { src = gl.getShaderSource(fs) || ""; } catch (e) { /* ignore */ }
+      if (src.indexOf("tSand") >= 0) { setTimeout(stepDown, 0); return; }
+      if (prev) prev.apply(this, arguments);
+      else if (window.console) console.error("THREE.WebGLProgram: shader error", gl.getProgramInfoLog(program), gl.getShaderInfoLog(vs), gl.getShaderInfoLog(fs));
+    };
   }
 
 
@@ -174,10 +232,10 @@ LVS.Terrain = (function () {
     return g;
   }
   var rockMats = {};
-  function rockMat(tint) {
-    var key = String(tint || 0x9a958c); if (rockMats[key]) return rockMats[key];
+  function rockMat(tint, plain) {           // plain: for geometry without the rocks' own shading (vertex colours)
+    var key = String(tint || 0x9a958c) + (plain ? "p" : ""); if (rockMats[key]) return rockMats[key];
     var T = load();
-    var m = new THREE.MeshStandardMaterial({ color: tint || 0x9a958c, roughness: 0.93, metalness: 0, vertexColors: true });
+    var m = new THREE.MeshStandardMaterial({ color: tint || 0x9a958c, roughness: 0.93, metalness: 0, vertexColors: !plain });
     m.onBeforeCompile = function (sh) {
       sh.uniforms.tRock = { value: T.rock_face_03_diff }; sh.uniforms.nRock = { value: T.rock_face_03_nor };
       sh.vertexShader = "varying vec3 vRW; varying vec3 vRN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", [
@@ -193,10 +251,10 @@ LVS.Terrain = (function () {
         "  vec3 tc = texture2D(tRock, p.zy).rgb * bw.x + texture2D(tRock, p.xz).rgb * bw.y + texture2D(tRock, p.xy).rgb * bw.z;",
         "  float g = dot(tc, vec3(0.333)); diffuseColor.rgb *= mix(vec3(g), tc, 0.55) * 1.55; }"].join("\n"));
     };
-    m.customProgramCacheKey = function () { return "lvs-rock"; };
+    m.customProgramCacheKey = function () { return "lvs-rock" + (plain ? "p" : ""); };
     rockMats[key] = m;
     return m;
   }
 
-  return { island: island, textures: load, rockGeo: rockGeo, rockMat: rockMat };
+  return { island: island, textures: load, rockGeo: rockGeo, rockMat: rockMat, roadMask: roadMask };
 })();

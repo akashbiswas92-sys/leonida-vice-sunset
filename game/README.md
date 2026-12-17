@@ -181,6 +181,14 @@ stood in the water are gone. Rocks and island boulders are faceted, broken stone
 rock face laid on from three sides (`js/03r-terrain.js`). A bench or plant moved in ✏️ Edit sits
 on the ground where you put it (the promenade, the sloping sand), never floating.
 
+🛣 The island roads (`js/03d-islands.js` buildTracks): real two-lane roads, 9 m kerb to kerb, not
+paint over the hills. Each keeps a gentle grade (8.5 %): through a ridge it runs in a cutting between
+rock faces (the hill is cut away over it), under a high hill through a lit, lined tunnel with
+concrete portals, over a hollow on an embankment behind black-and-white crash barriers, or on a
+viaduct on piers. Feet and tyres follow the road surface, and over a tunnel the hilltop stays the
+hilltop. On a phone the island ground uses fewer textures at once (and steps down by itself if
+the GPU still can't build it), so it never goes missing.
+
 🌉 The Sagar Setu sea link has twin cable-stayed towers like Mumbai's sea link: an inverted Y whose
 legs stand clear of the deck either side, rising as one tall mast with two fans of real cables down
 to the deck edges, concrete crash barriers with a steel rail, hammerhead piers. Over the seafront
