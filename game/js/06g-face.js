@@ -1361,7 +1361,9 @@ LVS.Face = (function () {
     if (!rig || !rig.bones || !rig.bones[2] || rig.isProcedural) return null;
     if (rig._face !== undefined) return rig._face;
     var F = null;
-    try {
+    // a body with its own face keys (the women's bodies, js/06t-women.js) uses them
+    if (LVS.Women && LVS.Women.keyed(rig.root)) F = LVS.Women.faceFor(rig);
+    if (!F) try {
       F = measure(rig);
       if (F) {
         try {
@@ -1431,6 +1433,7 @@ LVS.Face = (function () {
     F.t += dt;
     var k = Math.min(1, dt * 9);
     for (var i = 0; i < CH.length; i++) { var c = CH[i], tv = want[c] || 0; F.w[c] += (tv - F.w[c]) * k; }
+    if (F.keyed) { LVS.Women.fromChannels(rig, F, want, dt); return; }
     // talking moves the jaw on top of the mood
     var jaw = F.w.jaw, talking = want.talk || (F.talkUntil && performance.now() < F.talkUntil);
     if (talking) {

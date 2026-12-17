@@ -229,6 +229,12 @@ LVS.Talk = (function () {
       LVS.Face.updateNpc(draw, dt, R);
       return;
     }
+    // --- the women's bodies have their own face keys (js/06t-women.js), on the shower body too
+    if (LVS.Women && draw.root && LVS.Women.keyed(draw.root)) {
+      if (R.faceParts) R.faceParts.g.visible = false;
+      if (d2 <= 144) LVS.Women.resident(R, draw, dt, { lying: lying || !!R.eyesShut, talk: now() < (R.mouthUntil || 0) });
+      return;
+    }
     // --- face parts, only up close and never on the shower body
     if (d2 > 144 || draw !== R.rig) { if (R.faceParts) R.faceParts.g.visible = false; return; }
     if (!R.faceParts) { R.faceParts = buildFace(R, draw); if (!R.faceParts) return; faced.push(R); }

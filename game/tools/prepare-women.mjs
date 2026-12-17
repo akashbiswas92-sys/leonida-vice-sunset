@@ -13,8 +13,8 @@
      "SkinGroin" whenever she wears a bottom); its shape keys (VA_*) are not taken.
    - Shape keys: the face's 59 (expressions, visemes, blinks) and the eyes' 4 stay. They move
      only the head, so the skin is split: the head's part carries the keys (a separate "Face"
-     mesh), "Breath" also has the chest's part ("Chest", that one key), the rest of the body none
-     (a morph texture for the whole body would not fit a phone). The clips' key tracks follow.
+     mesh), the rest of the body ("Body", in one piece so clothes fit it) only "Breath", the one key
+     that moves the chest (a texture of all keys for the whole body would not fit a phone). The clips' key tracks follow.
    - Hair: each hairstyle (bun, ponytail, open) becomes its own small file, skinned to the same
      bones, put on at run time (js/05h-women.js).
    - Textures: 2048 px at most (1024 for hair), WebP. */
@@ -141,9 +141,8 @@ async function body(file, who) {
   const bmesh = bodyNode.getMesh(), names = (bmesh.getExtras().targetNames || []).slice();
   const keepT = names.map((n) => !DROP_KEYS(n)), faceNames = names.filter((n, i) => keepT[i]);
   const breathI = names.indexOf("Breath"), faceRegionT = keepT.map((k, i) => k && i !== breathI);
-  const chestMesh = doc.createMesh("Chest").setExtras({ targetNames: ["Breath"] }).setWeights([0]);
   const faceMesh = doc.createMesh("Face").setExtras({ targetNames: faceNames }).setWeights(faceNames.map(() => 0));
-  const restMesh = doc.createMesh("Body");
+  const restMesh = breathI >= 0 ? doc.createMesh("Body").setExtras({ targetNames: ["Breath"] }).setWeights([0]) : doc.createMesh("Body");
   bmesh.listPrimitives().forEach((prim) => {
     const mat = prim.getMaterial() ? prim.getMaterial().getName() : "";
     const nv = prim.getAttribute("POSITION").getCount(), moved = new Uint8Array(nv), breath = new Uint8Array(nv);
@@ -155,10 +154,8 @@ async function body(file, who) {
     const any = (a, b, c) => moved[a] || moved[b] || moved[c], br = (a, b, c) => breath[a] || breath[b] || breath[c];
     const onlyB = names.map((n, i) => i === breathI);
     const f = subPrim(doc, buf, prim, any, true, keepT);
-    const c = breathI >= 0 ? subPrim(doc, buf, prim, (a, b, cc) => !any(a, b, cc) && br(a, b, cc), true, onlyB) : null;
-    const r = subPrim(doc, buf, prim, (a, b, cc) => !any(a, b, cc) && !(breathI >= 0 && br(a, b, cc)), false, keepT);
+    const r = subPrim(doc, buf, prim, (a, b, cc) => !any(a, b, cc), breathI >= 0, onlyB);
     if (f) faceMesh.addPrimitive(f);
-    if (c) chestMesh.addPrimitive(c);
     if (r) restMesh.addPrimitive(r);
   });
   bodyNode.setMesh(restMesh);
@@ -168,14 +165,11 @@ async function body(file, who) {
   if (skinM) {
     const faceSkin = skinM.clone().setName("SkinFace");
     faceMesh.listPrimitives().forEach((p) => { if (p.getMaterial() === skinM) p.setMaterial(faceSkin); });
-    const chestSkin = skinM.clone().setName("SkinChest");
-    chestMesh.listPrimitives().forEach((p) => { if (p.getMaterial() === skinM) p.setMaterial(chestSkin); });
     skinM.setName("Skin");
   }
   root.listMaterials().forEach((m) => { if (m.getName() === "groin_skin") m.setName("SkinGroin"); if (m.getName() === "genital_va") m.setName("SkinGenital"); if (m.getName() === "face_parts") m.setName("FaceParts"); });
   const faceNode = doc.createNode("Face").setMesh(faceMesh).setSkin(skin).setTranslation(bodyNode.getTranslation()).setRotation(bodyNode.getRotation()).setScale(bodyNode.getScale());
-  const chestNode = doc.createNode("Chest").setMesh(chestMesh).setSkin(skin).setTranslation(bodyNode.getTranslation()).setRotation(bodyNode.getRotation()).setScale(bodyNode.getScale());
-  [faceNode, chestNode].forEach((nd) => { bodyNode.getParentNode() ? bodyNode.getParentNode().addChild(nd) : root.listScenes()[0].addChild(nd); });
+  [faceNode].forEach((nd) => { bodyNode.getParentNode() ? bodyNode.getParentNode().addChild(nd) : root.listScenes()[0].addChild(nd); });
   // the clips' shape-key tracks: from the old body to the face, the kept keys only
   root.listAnimations().forEach((a) => a.listChannels().forEach((ch) => {
     if (ch.getTargetNode() !== bodyNode || ch.getTargetPath() !== "weights") return;
@@ -184,11 +178,11 @@ async function body(file, who) {
     for (let fr = 0; fr < frames; fr++) { let c = 0; for (let k = 0; k < nk; k++) if (keepT[k]) na[fr * faceNames.length + c++] = oa[fr * nk + k]; }
     s.setOutput(doc.createAccessor().setType("SCALAR").setArray(na).setBuffer(buf));
     ch.setTargetNode(faceNode);
-    if (breathI >= 0 && chestMesh.listPrimitives().length) {     // the chest's one key, Breath, on its own track
+    if (breathI >= 0) {     // the body's one key, Breath, on its own track
       const nb = new Float32Array(frames); for (let fr = 0; fr < frames; fr++) nb[fr] = oa[fr * nk + breathI];
       const s2 = doc.createAnimationSampler().setInput(s.getInput()).setInterpolation(s.getInterpolation())
         .setOutput(doc.createAccessor().setType("SCALAR").setArray(nb).setBuffer(buf));
-      a.addSampler(s2).addChannel(doc.createAnimationChannel().setTargetNode(chestNode).setTargetPath("weights").setSampler(s2));
+      a.addSampler(s2).addChannel(doc.createAnimationChannel().setTargetNode(bodyNode).setTargetPath("weights").setSampler(s2));
     }
   }));
   bmesh.dispose();
@@ -198,7 +192,7 @@ async function body(file, who) {
   const out = path.join(OUT, who + ".glb");
   await io.write(out, doc);
   const nb = root.listSkins()[0].listJoints().length;
-  console.log(who + ": " + nb + " bones, " + faceNames.length + " keys on the face (incl. Breath), chest " + chestMesh.listPrimitives().length + " parts, " + root.listAnimations().length + " clips -> " + (fs.statSync(out).size / 1048576).toFixed(1) + " MB");
+  console.log(who + ": " + nb + " bones, " + faceNames.length + " keys on the face (incl. Breath), body " + restMesh.listPrimitives().length + " parts with Breath, " + root.listAnimations().length + " clips -> " + (fs.statSync(out).size / 1048576).toFixed(1) + " MB");
 }
 
 async function hair(file, who, style) {

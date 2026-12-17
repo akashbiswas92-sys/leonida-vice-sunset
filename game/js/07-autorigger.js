@@ -1090,6 +1090,12 @@ LVS.AutoRigger = (function () {
       var geo = o.geometry.clone();
       geo.applyMatrix4(o.matrixWorld);
       if (flipped) geo.rotateY(Math.PI);
+      // shape keys turn with the mesh
+      if (geo.morphAttributes.position && LVS.Character.morphXform) {
+        var mm3 = new THREE.Matrix3().setFromMatrix4(o.matrixWorld);
+        if (flipped) mm3.premultiply(new THREE.Matrix3().set(-1, 0, 0, 0, 1, 0, 0, 0, -1));
+        LVS.Character.morphXform(geo, mm3, 1);
+      }
 
       var pos = geo.attributes.position, nV = pos.count;
       // the model's own skin weights, moved onto the game's bones

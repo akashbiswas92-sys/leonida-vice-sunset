@@ -191,6 +191,79 @@ LVS.Character = (function () {
     return g;
   }
 
+  /* Shape keys (a face's expressions, breathing ...). Kept on the meshes
+     that have them, named from the file, positions only (normals follow
+     the base), as plain arrays, turned and scaled with the mesh. A model
+     with very many keys over many vertices keeps none (a phone could not
+     hold them). */
+  var MORPH_BUDGET = 3e6;
+  function keepMorphs(g, child) {
+    var mp = g.morphAttributes && g.morphAttributes.position;
+    g.morphAttributes = {};
+    if (!mp || !mp.length || mp[0].count * mp.length > MORPH_BUDGET) return;
+    var dict = child.morphTargetDictionary || {}, nameOf = [];
+    Object.keys(dict).forEach(function (k) { nameOf[dict[k]] = k; });
+    var get = ["getX", "getY", "getZ"];
+    g.morphAttributes.position = mp.map(function (a, ti) {
+      var n = a.count, out = new Float32Array(n * 3);
+      for (var i = 0; i < n; i++) for (var c = 0; c < 3; c++) out[i * 3 + c] = a[get[c]](i);
+      var b = new THREE.BufferAttribute(out, 3);
+      b.name = a.name || nameOf[ti] || ("key" + ti);
+      return b;
+    });
+    g.morphTargetsRelative = child.geometry.morphTargetsRelative !== false;
+    var m3 = new THREE.Matrix3().setFromMatrix4(child.matrixWorld);
+    morphXform(g, m3, 1);
+  }
+  /* turn (3x3, or null) and scale the shape keys' offsets as the mesh was */
+  function morphXform(g, m3, sc) {
+    var mp = g.morphAttributes && g.morphAttributes.position;
+    if (!mp) return;
+    var v3 = new THREE.Vector3();
+    mp.forEach(function (a) {
+      var arr = a.array;
+      for (var i = 0; i < arr.length; i += 3) {
+        v3.set(arr[i], arr[i + 1], arr[i + 2]);
+        if (m3) v3.applyMatrix3(m3);
+        arr[i] = v3.x * sc; arr[i + 1] = v3.y * sc; arr[i + 2] = v3.z * sc;
+      }
+      a.needsUpdate = true;
+    });
+  }
+
+  /* A body and its parts in other files (hair ...), all skinned to the same
+     bones by name: the parts move onto the body's skeleton, so the rig
+     builder takes their weights with the body's. */
+  function loadParts(bodyUrl, partUrls) {
+    return LVS.ensureGLTFLoader().then(function () {
+      var get = function (u) {
+        return new Promise(function (res, rej) { new THREE.GLTFLoader().load(u, res, undefined, rej); });
+      };
+      return Promise.all([get(bodyUrl)].concat((partUrls || []).map(get)));
+    }).then(function (all) {
+      var body = all[0], scene = body.scene || body.scenes[0], sk = null, host = null;
+      scene.traverse(function (o) { if (!sk && o.isSkinnedMesh && o.skeleton && o.skeleton.bones.length > 10) { sk = o.skeleton; host = o; } });
+      if (sk) {
+        var byName = {}; sk.bones.forEach(function (b, i) { byName[b.name] = i; });
+        all.slice(1).forEach(function (part) {
+          var ps = part.scene || part.scenes[0], meshes = [];
+          ps.traverse(function (o) { if (o.isSkinnedMesh && o.geometry.attributes.skinIndex) meshes.push(o); });
+          meshes.forEach(function (m) {
+            var map = m.skeleton.bones.map(function (b) { var i = byName[b.name]; return i === undefined ? 0 : i; });
+            var si = m.geometry.attributes.skinIndex, n = si.count, out = new Uint16Array(n * 4);
+            for (var v = 0; v < n; v++) { out[v * 4] = map[si.getX(v)]; out[v * 4 + 1] = map[si.getY(v)]; out[v * 4 + 2] = map[si.getZ(v)]; out[v * 4 + 3] = map[si.getW(v)]; }
+            m.geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(out, 4));
+            var bm = m.bindMatrix.clone();
+            host.parent.add(m);
+            m.position.copy(host.position); m.quaternion.copy(host.quaternion); m.scale.copy(host.scale);
+            m.bind(sk, bm);
+          });
+        });
+      }
+      return normalizeModel(scene, body.animations);
+    });
+  }
+
   function normalizeModel(loadedScene, clips) {
     window.showToast("Processing geometry…", 2000);
     loadedScene.updateMatrixWorld(true);
@@ -204,7 +277,7 @@ LVS.Character = (function () {
       // first user of a shared geometry in place, double-transforming later users.
       var g = deinterleave(child.geometry.clone());
       g.applyMatrix4(child.matrixWorld);
-      if (g.morphAttributes) g.morphAttributes = {};
+      keepMorphs(g, child);
       ["skinIndex", "skinWeight", "tangent", "uv2", "uv1"].forEach(function (attr) {
         if (g.attributes[attr]) g.deleteAttribute(attr);
       });
@@ -261,6 +334,7 @@ LVS.Character = (function () {
         );
       }
       pos.needsUpdate = true;
+      morphXform(g, null, scale);
       g.computeBoundingBox();
       g.computeBoundingSphere();
       g.computeVertexNormals();
@@ -396,6 +470,6 @@ LVS.Character = (function () {
     );
   }
 
-  return { createDefaultHero: createDefaultHero, loadFile: loadFile, loadFromUrl: loadFromUrl, disposeObject: disposeObject, normalizeModel: normalizeModel };
+  return { createDefaultHero: createDefaultHero, loadFile: loadFile, loadFromUrl: loadFromUrl, loadParts: loadParts, morphXform: morphXform, disposeObject: disposeObject, normalizeModel: normalizeModel };
 })();
   
