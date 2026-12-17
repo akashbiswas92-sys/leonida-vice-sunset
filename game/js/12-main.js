@@ -211,7 +211,6 @@ LVS.Main = (function () {
     if (LVS.KeyStudio && LVS.KeyStudio.isOpen()) LVS.KeyStudio.toggle(false);
     if (LVS.Collide && LVS.Collide.isOpen()) LVS.Collide.toggle(false);
     if (LVS.ActionStudio && LVS.ActionStudio.isOpen()) LVS.ActionStudio.toggle(false);
-    if (LVS.AnimSet && LVS.AnimSet.isOpen()) LVS.AnimSet.toggle(false);
   }
   var STUDIOS = [
     { id: "rerig", label: "🦴 Re-Rig", note: "fix bones & weights", need: "custom",
@@ -230,9 +229,6 @@ LVS.Main = (function () {
     { id: "keys", label: "🎞 Keyframe Studio", note: "pose by hand, keys on a timeline, elastic stretch", need: "rig",
       go: function () { var on = LVS.KeyStudio.isOpen(); closeSideStudios(); if (!on) LVS.KeyStudio.toggle(true); },
       on: function () { return LVS.KeyStudio && LVS.KeyStudio.isOpen(); } },
-    { id: "anims", label: "🎞 Animations", note: "set each resident's and character's animations",
-      go: function () { var on = LVS.AnimSet.isOpen(); closeSideStudios(); if (!on) LVS.AnimSet.toggle(true); },
-      on: function () { return LVS.AnimSet && LVS.AnimSet.isOpen(); } },
     { id: "quality", label: function () { return "⚙ Graphics: " + LVS.Quality.label(); }, note: "tap to change: Auto, Low, Medium, High",
       go: function () { var l = LVS.Quality.cycle(); if (window.showToast) window.showToast("⚙ Graphics: " + l, 1800); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",

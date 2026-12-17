@@ -169,17 +169,17 @@ Only adult women ever wear them.
 | `js/06c-cast.js` (DEFS `naina`, `zara`) | as playable 3D characters they are grown women (1.61 m and 1.52 m) and arrive dressed |
 | `tools/prepare-women.mjs` | the genital rig (its posing bones) and its shape keys are not taken from the files, so nothing can pose or animate it |
 
-## 6e. The 🎞 Animations tab (`js/06w-animset.js`, new)
+## 6e. 🎞 Animations in 👥 Cast (`js/06w-animset.js`, `js/06c-cast.js`, new)
 
 You can choose the animation residents and playable characters use for each
-part of their day. Children are kept out of it entirely.
+part of their day, from 👥 Cast. Children are kept out of it entirely.
 
 | Where | Rule |
 |---|---|
 | `js/06w-animset.js` `isChild` | a child is any resident with role `"kid"`, any baby or toddler, or anyone under 18 |
-| `js/06w-animset.js` `render` | the "who" list shows only grown-ups: no child, baby or toddler can be picked |
-| `js/06w-animset.js` `onInput` | if a child's id were picked anyway, the tab goes back to "All grown-up residents" |
-| `js/06w-animset.js` `forResident` | a child gets no choice, even the "All residents" defaults: they keep the game's own animations |
+| `js/06c-cast.js` (resident profile) | the 🎞 Animations button appears only in a grown-up's profile, never a child's; babies and toddlers have no profile |
+| `js/06w-animset.js` `allowed`, `view`, `onChange`, `set` | a choice can only be shown or saved for everyone (grown-ups), a grown-up resident or a playable character; a child's id is refused |
+| `js/06w-animset.js` `forResident` | a child gets no choice, even the "Everyone's" defaults: they keep the game's own animations |
 | `js/06w-animset.js` `forPlayer` | a played child keeps the game's own animations |
 
 ## 7. What a child can still do

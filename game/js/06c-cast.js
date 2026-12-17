@@ -934,7 +934,11 @@ LVS.Cast = (function () {
     var id = animFor, src = srcOf(id), na = src && src.userData.nativeAnim;
     var h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px"><b style="font-size:15px">🎞 ' + esc(recs[id] ? recs[id].name : "") + '\'s animations</b>' +
       '<button type="button" data-c="an-close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>';
-    if (!na || !na.clips.length) return h + '<div style="opacity:.8">This character has no animations of its own.</div>';
+    var AS = LVS.AnimSet ? '<div style="font-weight:700;margin:2px 0">🎞 When you play ' + esc(recs[id] ? recs[id].name : "them") + '</div>' + LVS.AnimSet.view("cast:" + id, BTN) +
+      '<div style="border-top:1px solid rgba(255,255,255,.15);margin:10px 0 6px"></div>' : '';
+    h += AS;
+    if (!na || !na.clips.length) return h + '<div style="opacity:.8;font-size:12px">This character has no animations of its own (its own clip slots and fight buttons need some).</div>';
+    h += '<div style="font-weight:700;margin:2px 0 4px">🦴 Its own clips: slots and fight buttons</div>';
     var map = animFor && animMap ? animMap : (animMap = Object.assign({}, na.clipMap || LVS.NativeAnim.guess(na)));
     if (!animPad && LVS.FightPad) animPad = LVS.FightPad.mapFor(id, na.clips);
     return h + clipTable(na, map) + (animPad ? LVS.FightPad.table(na.clips, animPad) : '') + '<div style="display:flex;gap:6px;margin-top:10px">' + bigBtn("an-save", "Save", "#5ce1ff", "#111") + '</div>';
@@ -1009,7 +1013,12 @@ LVS.Cast = (function () {
 
   /* ---------------- the panel ---------------- */
   var BTN = "padding:5px 10px;border-radius:13px;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.06);color:#fff;font:600 12px system-ui;cursor:pointer;";
-  var openRes = null, swapPick = false, fileInp = null;
+  var openRes = null, swapPick = false, fileInp = null, asOpen = null, asAll = false;
+  function asAllView() {
+    return '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">🎞 Everyone\'s animations</b>' +
+      '<button type="button" data-c="as-close" style="background:none;border:none;color:#fff;font-size:18px;cursor:pointer">✕</button></div>' +
+      '<div style="opacity:.7;font-size:11px">Every grown-up resident. 🛡 Children, toddlers and babies always keep the game\'s own animations.</div>' + LVS.AnimSet.view("all", BTN);
+  }
   function showPanel() {
     makeButton();
     if (!panel) {
@@ -1022,6 +1031,7 @@ LVS.Cast = (function () {
       // no redraw under a finger: a tap that lands mid-redraw would be lost
       ["pointerdown", "touchstart", "wheel", "scroll"].forEach(function (ev) { panel.addEventListener(ev, function () { touchedAt = Date.now(); }, { passive: true }); });
       panel.addEventListener("change", function (e) {
+        if (e.target.matches("select[data-aslot]") && LVS.AnimSet) { LVS.AnimSet.onChange(e.target); renderPanel(true); return; }
         if (e.target.matches("select[data-slot]")) { if (loadState) readLoadForm(); else if (animMap) readClipForm(animMap); renderPanel(true); }
         if (e.target.matches("select[data-pad-slot]") && LVS.FightPad) { if (loadState && loadState.pad) LVS.FightPad.read(panel, loadState.pad); else if (animPad) LVS.FightPad.read(panel, animPad); }
       });
@@ -1031,7 +1041,7 @@ LVS.Cast = (function () {
       if (!panel || panel.style.display === "none") { clearInterval(panelTimer); panelTimer = 0; return; }
       var typing = document.activeElement && panel.contains(document.activeElement) && /INPUT|SELECT|TEXTAREA/.test(document.activeElement.tagName) ||
         (LVS.Brain && LVS.Brain.editing && LVS.Brain.editing());        // ✏️ a mind open for editing keeps what you typed
-      if (!loadState && !animFor && !moveFor && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
+      if (!loadState && !animFor && !moveFor && !asAll && !asOpen && !typing && Date.now() - touchedAt > 3000) renderPanel(false, true);      // distances, what people are doing
     }, 1000);
   }
   var panelTimer = 0, touchedAt = 0, lastHtml = "";
@@ -1057,6 +1067,9 @@ LVS.Cast = (function () {
     if (c === "ld-play") { finishLoad(true); return; }
     if (c === "an-close") { animFor = null; animMap = null; animPad = null; renderPanel(); return; }
     if (c === "an-save") { saveAnims(); return; }
+    if (c === "as-all") { asAll = true; renderPanel(); return; }
+    if (c === "as-close") { asAll = false; renderPanel(); return; }
+    if (c === "as-reset" && LVS.AnimSet) { LVS.AnimSet.reset(b.dataset.aw); renderPanel(); return; }
     if (c === "movein") { moveFor = b.dataset.id; renderPanel(); return; }
     if (c === "mv-close") { moveFor = null; renderPanel(); return; }
     if (c === "mv-go") { moveIn(); return; }
@@ -1076,6 +1089,7 @@ LVS.Cast = (function () {
     }
     if (!R) return;
     if (c === "watch") { watch(R); if (LVS.Brain) LVS.Brain.meet(R); return; }
+    if (c === "as-res") { asOpen = asOpen === R.id ? null : R.id; renderPanel(); return; }
     if (c === "approach") { approach(R); panel.style.display = "none"; return; }
     if (c === "rplay") { if (playResident(R)) panel.style.display = "none"; return; }
     if (c === "swap") { swapPick = !swapPick; renderPanel(); return; }
@@ -1100,6 +1114,7 @@ LVS.Cast = (function () {
     if (!panel || panel.style.display === "none") return;
     if (loadState) { if (!keepForm) readLoadForm(); var sc0 = panel.scrollTop; panel.innerHTML = loadView(); panel.scrollTop = sc0; return; }
     if (animFor) { var sc1 = panel.scrollTop; panel.innerHTML = animView(); panel.scrollTop = sc1; return; }
+    if (asAll && LVS.AnimSet) { var sc3 = panel.scrollTop; panel.innerHTML = asAllView(); panel.scrollTop = sc3; return; }
     if (moveFor) { if (!keepForm) { var sc2 = panel.scrollTop; panel.innerHTML = moveView(); panel.scrollTop = sc2; } return; }
     if (LVS.Relations && LVS.Relations.isOpen()) { if (!timed) LVS.Relations.openIn(panel); return; }      // 💞 (js/06o-relations.js)
     var p = st.player, P = POP(), sc = panel.scrollTop;
@@ -1114,7 +1129,7 @@ LVS.Cast = (function () {
       var where = me ? "you" : r.inResident ? "living as " + esc(r.inResident.first) : (ped && !ped.off ? Math.round(Math.hypot(ped.x - p.x, ped.z - p.z)) + " m" : "…");
       h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">' +
         '<span style="min-width:0"><b>' + esc(r.name) + '</b> <span style="opacity:.6;font-size:11px">' + where + (na && na.clips.length ? " · 🎞 " + na.clips.length : "") + '</span></span><span style="white-space:nowrap">' +
-        (na && na.clips.length ? '<button type="button" data-c="anims" data-id="' + id + '" title="Animations" style="' + BTN + 'margin-right:4px">🎞</button>' : '') +
+        '<button type="button" data-c="anims" data-id="' + id + '" title="Animations" style="' + BTN + 'margin-right:4px">🎞' + (LVS.AnimSet && LVS.AnimSet.count("cast:" + id) ? "•" : "") + '</button>' +
         (r.added && !me ? '<button type="button" data-c="rm" data-id="' + id + '" title="Remove" style="' + BTN + 'margin-right:4px">🗑</button>' : '') +
         (!me && !r.inResident && LVS.Society && POP() ? '<button type="button" data-c="movein" data-id="' + id + '" title="Move into the city: a home, a family, a job" style="' + BTN + 'margin-right:4px">🏠</button>' : '') +
         (me ? '<span style="color:#5ce1ff;font-weight:700">Playing</span>'
@@ -1146,6 +1161,7 @@ LVS.Cast = (function () {
       res.forEach(function (R) { if (R.act === "work" && R.state === "stay") work++; else if (R.inside && R.inside === R.family.home.building) home++; else out++; });
       h += '<div style="opacity:.65;font-size:11px;margin-bottom:4px">They live by a daily routine. Tap someone to see what they\'re doing, then Watch, Play their day, or Swap their body for a 3D character\'s.</div>' +
         (LVS.Relations ? '<button type="button" data-c="rel" style="' + BTN + 'width:100%;margin:2px 0 6px;padding:8px;border:none;background:linear-gradient(90deg,#ff6fa8,#9b8cff)">💞 Relations — how two people feel about each other</button>' : '') +
+        (LVS.AnimSet ? '<button type="button" data-c="as-all" style="' + BTN + 'width:100%;margin:0 0 6px;padding:7px">🎞 Everyone\'s animations' + (LVS.AnimSet.count("all") ? " • " + LVS.AnimSet.count("all") + " set" : "") + '</button>' : '') +
         (LVS.Brain ? LVS.Brain.settingsHtml(BTN) : '') +
         '<div style="margin-bottom:5px;font-size:12px">🕰 ' + P.clockText() + ' · Day ' + P.clock.day + ' ' + [1, 5, 20, 60].map(function (v) {
           return '<button type="button" data-c="speed" data-v="' + v + '" style="margin-left:2px;border-radius:9px;border:1px solid rgba(255,255,255,.3);cursor:pointer;padding:1px 6px;color:#fff;font:11px system-ui;background:' + (P.clock.speed === v ? '#c0567a' : 'rgba(255,255,255,.08)') + '">×' + v + '</button>';
@@ -1175,6 +1191,13 @@ LVS.Cast = (function () {
               '<button type="button" data-c="swap" data-r="' + R.id + '" style="' + BTN + (swapPick ? 'background:rgba(201,167,255,.3);' : '') + '">🔁 Swap</button>' +
               (R.bodyOf ? '<button type="button" data-c="unswap" data-r="' + R.id + '" style="' + BTN + '">↩ Own body</button>' : '') +
               (R.personal && !R.bodyOf && !R.played ? '<button type="button" data-c="unown" data-r="' + R.id + '" style="' + BTN + '" title="Back to the shared body, rig and clothes">↺ Reset look</button>' : '') + '</div>';
+            // 🎞 their animations (js/06w-animset.js) — 🛡 never for a child
+            if (LVS.AnimSet && !LVS.AnimSet.isChild(R)) {
+              var an = asOpen === R.id, nset = LVS.AnimSet.count("res:" + R.id);
+              h += '<button type="button" data-c="as-res" data-r="' + R.id + '" style="' + BTN + 'margin-top:5px;width:100%;' + (an ? 'background:rgba(92,225,255,.22);' : '') + '">🎞 Animations' + (nset ? " • " + nset + " set" : "") + (an ? " ▴" : " ▾") + '</button>';
+              if (an) h += '<div style="margin:4px 0 2px;padding:6px 8px;border-radius:10px;background:rgba(255,255,255,.04)">' + LVS.AnimSet.view("res:" + R.id, BTN) +
+                (R.played ? '<div style="font-weight:700;margin:8px 0 2px">🎮 When you play ' + esc(R.first) + '</div>' + LVS.AnimSet.view("play:" + R.id, BTN) : '') + '</div>';
+            }
             if (LVS.Brain) h += LVS.Brain.residentHtml(R, BTN);
             if (swapPick) {
               // every 3D character: the one you play (you go on as the resident,
@@ -1212,7 +1235,7 @@ LVS.Cast = (function () {
     if (!reapplySwaps.done) reapplySwaps.done = reapplySwaps();
   }, 2000);
 
-  return { approach: approach, start: start, update: update, onlookers: onlookers, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, followed: followed, swap: swap, unswap: unswap,
+  return { rigOf: rigOf, approach: approach, start: start, update: update, onlookers: onlookers, playAs: playAs, playResident: playResident, watch: watch, stopWatch: stopWatch, followed: followed, swap: swap, unswap: unswap,
     openLoad: openLoad, addCharacter: addCharacter, removeCharacter: removeCharacter, animate: animate, wander: wander, playerPose: playerPose,
     active: function () { return active; }, recs: recs, needsOwnBody: needsOwnBody, ensureOwnBody: ensureOwnBody, playerRebuilt: playerRebuilt,
     giveOwnBody: giveOwnBody, forgetOwn: forgetOwn, open: function () { showPanel(); renderPanel(); },

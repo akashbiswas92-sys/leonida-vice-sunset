@@ -1434,22 +1434,26 @@ couple.
 
     Cooking, washing, showering, praying, driving and car seats have no
     clip of their own, so they keep the game's poses.
-  - **🎞 Animations tab** (Studios → 🎞 Animations, `js/06w-animset.js`):
-    pick the animation for each part of the day.
-    - Who: ⭐ every grown-up resident (the defaults), one resident (listed
-      by family; their choices win over the defaults), or one playable
-      character (Hero, Zia, Ria, Anya, Naina, Zara, loaded ones, or the
-      resident you're playing).
+  - **🎞 Animations, in 👥 Cast** (`js/06w-animset.js`): choose the
+    animation for each part of the day.
+    - A resident: open their profile in Cast and tap 🎞 Animations. Their
+      choices win over everyone's; blank slots follow everyone's. While you
+      play that resident, a "When you play" section sets your own moves.
+    - Everyone: 🎞 Everyone's animations, above the residents, sets the
+      defaults for every grown-up resident.
+    - A 3D character: 🎞 on its row sets standing, walking, running and
+      jumping for when you play it, above its own clip slots and fight
+      buttons.
     - Resident slots: standing, walking, running, talking, sitting, eating,
       asleep, cooking, washing, showering, praying, at work, driving, on
       guard, punching, kicking, getting hit, swimming, treading water,
-      drowning. Player slots: standing, walking, running, jumping.
+      drowning.
     - Each slot plays one of: ✨ default; 🎮 the game's shared pose; one of
       the body's own clips; one of your 🤝 Action Studio actions; or a 👋
-      gesture. A body without the chosen clip keeps the default.
-    - Choices are saved in the browser (`localStorage` "lvs-anims").
-    - 🛡 Children, toddlers and babies are never listed and always keep the
-      game's own animations.
+      gesture. A body without the chosen clip keeps the default. Choices
+      save as soon as you pick them (`localStorage` "lvs-anims").
+    - 🛡 Children, toddlers and babies have no 🎞 Animations and always keep
+      the game's own animations.
   - **Their faces live:** they blink, smile now and then, glance about and
     breathe, and their lips go through the speech shapes when they talk.
     The 🙂 Face moods and the Face Studio work on them. The face tracks in
