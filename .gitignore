@@ -34,3 +34,6 @@ dist/
 
 # island plants (supplied models, prepared by tools/prepare-veg.mjs)
 !game/assets/veg/*.glb
+
+# the two women's bodies and their hair (supplied models, prepared by tools/prepare-women.mjs)
+!game/assets/people/women/*.glb
