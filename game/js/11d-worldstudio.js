@@ -41,6 +41,8 @@ LVS.WorldStudio = (function () {
     { id: "scan-tree", name: "Rain tree (scanned)", cat: "environment", kind: "glb", url: "assets/world/tree.glb", size: 9, fitH: true },
     { id: "apt", name: "Apartment block + shop", cat: "building", kind: "build", b: "apartment", w: 14, d: 12, floors: 5, role: "apartment block" },
     { id: "apt-s", name: "Small apartment + shop", cat: "building", kind: "build", b: "apartment", w: 10, d: 10, floors: 3, role: "apartment block" },
+    { id: "flats", name: "Block of flats (walk in, every floor)", cat: "building", kind: "build", b: "flats", w: 13, d: 12, floors: 5, role: "apartment block" },
+    { id: "flats-s", name: "Small block of flats (3 floors)", cat: "building", kind: "build", b: "flats", w: 10, d: 10, floors: 3, role: "apartment block" },
     { id: "glass", name: "Glass office tower", cat: "building", kind: "build", b: "glass", w: 18, d: 18, floors: 14, role: "office" },
     { id: "park", name: "Tech-park block", cat: "building", kind: "build", b: "park", w: 26, d: 26, floors: 5, role: "tech park" },
     { id: "house-t", name: "Village house (tiled roof)", cat: "house", kind: "build", b: "house", w: 5.5, d: 6, tiled: true, role: "village house" },

@@ -782,7 +782,7 @@ LVS.Main = (function () {
     var dist = (M === 1 ? 8.5 : (p.inVehicle ? 7.2 : 4.6)) * zoom;
     var ang = M === 2 ? p.yaw : (st.camYaw + Math.PI);
     var up = M === 1 ? 2.4 : 1.3;
-    var indoor = !!(((LVS.City && LVS.City.indoor()) || (LVS.Civic && LVS.Civic.indoor())) && (!p.inVehicle || st.focus));
+    var indoor = !!(((LVS.City && LVS.City.indoor()) || (LVS.Civic && LVS.Civic.indoor()) || (LVS.Blocks && LVS.Blocks.indoor())) && (!p.inVehicle || st.focus));
     // 📷 First person: from your eyes, looking where the camera points (drag to look round and up or down)
     if (M === 4 && !st.focus && !p.inVehicle) {
       st.camIndoor = 0;
@@ -996,6 +996,7 @@ LVS.Main = (function () {
           if (LVS.Civic) LVS.Civic.update(dt);         // 🏛 the big buildings: which storey shows, ✋ USE, staff (js/03p-civic.js)
           if (LVS.Food) LVS.Food.update(dt);
           if (LVS.Storeys) LVS.Storeys.update(dt);     // 🏢 which storey you're on, the lift (js/03m-storeys.js)
+          if (LVS.Blocks) LVS.Blocks.update(dt);       // 🏢 the real buildings: near storeys or the far shape (js/03t-blocks.js)
           if (LVS.Collide) LVS.Collide.update(dt);
           if (LVS.Doors) LVS.Doors.update(dt);
           if (LVS.Reflect) LVS.Reflect.update(dt);

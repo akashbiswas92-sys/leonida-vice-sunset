@@ -189,6 +189,22 @@ viaduct on piers. Feet and tyres follow the road surface, and over a tunnel the 
 hilltop. On a phone the island ground uses fewer textures at once (and steps down by itself if
 the GPU still can't build it), so it never goes missing.
 
+🏢 Real buildings (`js/03t-blocks.js`): the seafront row, the islands' apartment blocks and the
+office towers are built storey by storey. Windows are real openings with glass in aluminium frames
+and sills outside. A hinged main door opens into the stair hall. On the ground floor the shop has its
+shutter rolled up, its sign and a striped awning. A staircase turns at every landing up to the roof
+terrace (water tank, clothes line, stair-head door), and wide blocks have a lift. Every storey has a
+flat: a front door off the landing, a living room (sofa, TV, dining table), a bedroom and a kitchen.
+Towers have open-plan offices instead. Blocks on sloping plots get steps down to the street. Far
+away each block is one simple mesh with dark windows; near it, its storeys appear. In 📷 Top view,
+the storeys above you lift away.
+
+🏗 World Studio has all of it to place by hand: blocks of flats and office towers (＋/－ Floor),
+broken boulders, rock slabs and piles, tetrapods, striped crash barriers, grass, meadow and ferns.
+⛰ Land → 🛣 Build a road: set points along the way and the road is built like the island roads,
+graded, cut into hills, tunnelled under high ones, on embankments with barriers or viaducts. Trees
+on its way are cleared. Your roads are saved and travel with Export / Import world.
+
 🌉 The Sagar Setu sea link has twin cable-stayed towers like Mumbai's sea link: an inverted Y whose
 legs stand clear of the deck either side, rising as one tall mast with two fans of real cables down
 to the deck edges, concrete crash barriers with a steel rail, hammerhead piers. Over the seafront

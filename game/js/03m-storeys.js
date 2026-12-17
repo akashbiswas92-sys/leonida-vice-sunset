@@ -45,7 +45,7 @@ LVS.Storeys = (function () {
   function showHud(s, L) {
     if (!hud) {
       hud = document.createElement("div"); hud.id = "lift-hud";
-      hud.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:150px;z-index:3900;padding:8px 12px;border-radius:14px;background:rgba(20,22,30,0.9);border:1px solid rgba(255,255,255,0.2);color:#fff;font:600 13px system-ui;display:none;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,0.4)";
+      hud.style.cssText = "position:fixed;left:50%;transform:translateX(-50%);bottom:150px;max-width:92vw;z-index:3900;padding:8px 12px;border-radius:14px;background:rgba(20,22,30,0.9);border:1px solid rgba(255,255,255,0.2);color:#fff;font:600 13px system-ui;display:none;text-align:center;box-shadow:0 6px 18px rgba(0,0,0,0.4)";
       ["pointerdown", "touchstart", "mousedown"].forEach(function (ev) { hud.addEventListener(ev, function (e) { e.stopPropagation(); }, { passive: true }); });
       hud.addEventListener("click", function (e) {
         var b = e.target.closest("[data-f]"); if (!b || !shown) return;
@@ -58,8 +58,8 @@ LVS.Storeys = (function () {
     shown = { s: s, key: key };
     var h = '🛗 Lift <span style="opacity:.7">' + (ride ? "going…" : "— pick a floor") + '</span><div style="margin-top:6px">';
     for (var f = 0; f <= s.up; f++) {
-      h += '<button data-f="' + f + '" style="margin:0 3px;width:42px;height:42px;border-radius:50%;border:2px solid ' + (f === L ? "#ffd24a" : "rgba(255,255,255,0.35)") +
-        ';background:' + (f === L ? "rgba(255,210,74,0.25)" : "rgba(70,74,90,0.95)") + ';color:#fff;font:700 15px system-ui;cursor:pointer">' + FLOOR_NAMES[f] + '</button>';
+      h += '<button data-f="' + f + '" style="margin:3px;width:42px;height:42px;border-radius:50%;border:2px solid ' + (f === L ? "#ffd24a" : "rgba(255,255,255,0.35)") +
+        ';background:' + (f === L ? "rgba(255,210,74,0.25)" : "rgba(70,74,90,0.95)") + ';color:#fff;font:700 15px system-ui;cursor:pointer">' + (FLOOR_NAMES[f] || String(f)) + '</button>';
     }
     hud.innerHTML = h + '</div>'; hud.style.display = "block";
   }

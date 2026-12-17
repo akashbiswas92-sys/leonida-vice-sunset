@@ -387,112 +387,20 @@ LVS.World = (function () {
       ["मेडिकल", "MEDICAL & CHEMIST", "#15508c", "#ffffff"],
       ["ज्वेलर्स", "JEWELLERS", "#7a1f6e", "#ffd98a"]
     ];
-    var tankMat = new THREE.MeshStandardMaterial({ color: 0x1a1d22, roughness: 0.8 });
-    var tankGeo = new THREE.CylinderGeometry(0.7, 0.7, 1.1, 10);
-    var acMat = new THREE.MeshStandardMaterial({ color: 0xd8d8d2, roughness: 0.6, metalness: 0.3 });
-    var acGeo = new THREE.BoxGeometry(0.9, 0.55, 0.4);
-    var awnMats = [tarpTexture("#a8463a", "#ddd5c4"), tarpTexture("#3b6a8f", "#ddd5c4"), tarpTexture("#4d7a52", "#ddd5c4")]
-      .map(function (t) { return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }); });
-    var shopDark = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.95 });
 
-    /* the street face in the round: window surrounds and sills standing out of the wall, glass
-       that catches the sky, a ledge at every floor and a cornice under the parapet, and a canvas
-       awning sloping out over the shop on its frame. (One group per building, in the scene's
-       list where its awning always was: Edit mode keys things by that place.) The windows sit
-       exactly where the painted facade has them (facadeTexture). */
-    var trimMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.82 });
-    var glassMat = new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.2 });
-    var shutMat = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.85 });
-    var steelMat = new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.5, metalness: 0.7 });
-    refs.trimMat = trimMat;
-    function frontDetail(bz, floors, hgt, awnMat) {
-      var G = new THREE.Group(), FX = -18.0, h = 64 + floors * 72, mpp = hgt / h, trims = [], glass = [], shut = [], steel = [];
-      function box(list, x0, x1, y0, y1, z0, z1) { var g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(g); }
-      for (var f = 0; f < floors; f++) {
-        var top = hgt - (40 + f * 72) * mpp, bot = top - 46 * mpp;
-        for (var ci = 0; ci < 4; ci++) {
-          var zc = bz + 8 - (42 + 54 * ci) / 16, hw = 1.0;
-          box(trims, FX, FX + 0.12, bot - 0.06, top + 0.12, zc - hw - 0.12, zc - hw);        // the surround
-          box(trims, FX, FX + 0.12, bot - 0.06, top + 0.12, zc + hw, zc + hw + 0.12);
-          box(trims, FX, FX + 0.16, top, top + 0.16, zc - hw - 0.16, zc + hw + 0.16);         // lintel
-          box(trims, FX, FX + 0.26, bot - 0.12, bot, zc - hw - 0.2, zc + hw + 0.2);           // sill
-          box(glass, FX - 0.02, FX + 0.02, bot, top, zc - hw + 0.45, zc + hw);                 // the pane (set back in the reveal)
-          box(trims, FX, FX + 0.05, (bot + top) / 2 - 0.03, (bot + top) / 2 + 0.03, zc - hw + 0.45, zc + hw);   // glazing bar
-          box(shut, FX, FX + 0.06, bot, top, zc - hw, zc - hw + 0.45);                          // the half-open wooden shutter
-        }
-        if (f > 0) box(trims, FX, FX + 0.2, bot - 0.75, bot - 0.55, bz - 8.1, bz + 8.1);    // floor ledge
-      }
-      box(trims, FX, FX + 0.35, hgt - 0.35, hgt, bz - 8.15, bz + 8.15);                    // cornice under the parapet
-      box(trims, FX, FX + 0.2, hgt - 0.6, hgt - 0.35, bz - 8.1, bz + 8.1);
-      // the awning: canvas on a steel frame, sloping out from over the shop, a short valance at its edge
-      var AW = 10, AD = 2.1, AT = -0.42, ay = 2.85, ox = FX + AD * Math.cos(AT), oy = ay + AD * Math.sin(AT);
-      var cg = new THREE.PlaneGeometry(AW, AD, 8, 2); cg.rotateX(-Math.PI / 2); cg.rotateY(Math.PI / 2); cg.translate(AD / 2, 0, 0); cg.rotateZ(AT); cg.translate(FX, ay, bz);
-      var CP = cg.attributes.position;                                                            // a little sag between the ribs
-      for (var vi = 0; vi < CP.count; vi++) { var tz = (CP.getZ(vi) - bz) / AW + 0.5, sag = Math.abs(Math.sin(tz * Math.PI * 4)); CP.setY(vi, CP.getY(vi) - (1 - sag) * 0.06 * Math.min(1, (CP.getX(vi) - FX) / AD)); }
-      cg.computeVertexNormals();
-      var val = new THREE.PlaneGeometry(AW, 0.34); val.rotateY(Math.PI / 2); val.translate(ox, oy - 0.17, bz);
-      var canvasM = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries([cg.toNonIndexed(), val.toNonIndexed()]), awnMat);
-      canvasM.castShadow = true; G.add(canvasM);
-      for (var r = 0; r <= 4; r++) {                                                              // ribs and the front bar
-        var rz = bz - AW / 2 + r * AW / 4, rib = new THREE.BoxGeometry(AD, 0.05, 0.05); rib.translate(AD / 2, -0.04, 0); rib.rotateZ(AT); rib.translate(FX, ay, rz); steel.push(rib);
-      }
-      box(steel, ox - 0.03, ox + 0.03, oy - 0.06, oy, bz - AW / 2, bz + AW / 2);
-      [[trims, trimMat], [glass, glassMat], [shut, shutMat], [steel, steelMat]].forEach(function (L) {
-        if (!L[0].length) return;
-        var m = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(L[0]), L[1]); m.castShadow = L[1] !== glassMat; m.receiveShadow = true; G.add(m);
-      });
-      return G;
-    }
-
-    var bi = 0;
+    /* The seafront row: real buildings (js/03t-blocks.js) — a shop on the ground floor with its
+       shutter up, a main door into the stair hall, a flat on every storey above (a door off the
+       landing, a living room, a bedroom, a kitchen), glazed windows, stairs up to the roof terrace
+       and a lift in each. (Each takes the place in the scene's list of the nine pieces the painted
+       box was made of: Edit mode keys things by their place.) */
+    var bi = 0, awnCols = [0xa8463a, 0x3b6a8f, 0x4d7a52];
     for (var bz = -180; bz <= 180; bz += 20) {
-      var floors = 3 + (Math.abs(bz * 7) % 4);          // 3–6 floors
-      var hgt = 3.4 + floors * 3.1;
-      var tint = plasterTints[bi % plasterTints.length];
-      var bMat = new THREE.MeshStandardMaterial({
-        map: facadeTexture(tint, floors), roughness: 0.9, metalness: 0.02
-      });
-      var b = new THREE.Mesh(unitBox, bMat);
-      b.scale.set(13, hgt, 16);
-      b.position.set(-24.5, hgt / 2, bz);
-      b.castShadow = true; b.receiveShadow = true;
-      scene.add(b);
-      PH.addBox(-24.5, bz, 13, 16);
-      refs.facades.push({ mat: bMat, tint: tint, floors: floors });
-      refs.shopFronts.push({ z: bz, h: hgt });
-
-      // parapet + black water tanks (the Indian skyline signature)
-      var para = new THREE.Mesh(unitBox, bMat);
-      para.scale.set(13.3, 0.5, 16.3); para.position.set(-24.5, hgt + 0.25, bz);
-      scene.add(para);
-      var tank = new THREE.Mesh(tankGeo, tankMat);
-      tank.position.set(-26 + (bi % 3), hgt + 0.8, bz - 4 + (bi % 5));
-      tank.castShadow = true; scene.add(tank);
-
-      // ground-floor shop: dark opening + signboard + striped awning
-      var shop = new THREE.Mesh(unitBox, shopDark);
-      shop.scale.set(0.3, 2.6, 12);
-      shop.position.set(-17.9, 1.3, bz);
-      scene.add(shop);
+      var floors = 3 + (Math.abs(bz * 7) % 4);          // 3–6 floors over the shop
       var sd = signDefs[bi % signDefs.length];
-      var sign = new THREE.Mesh(
-        new THREE.PlaneGeometry(9, 1.5),
-        new THREE.MeshStandardMaterial({ map: signTexture(sd[0], sd[1], sd[2], sd[3]), roughness: 0.7 })
-      );
-      sign.rotation.y = Math.PI / 2;
-      sign.position.set(-17.68, 3.5, bz);
-      scene.add(sign);
-      scene.add(frontDetail(bz, floors, hgt, awnMats[bi % awnMats.length]));
-
-      // AC units stuck on the facade
-      for (var a = 0; a < 3; a++) {
-        var ac = new THREE.Mesh(acGeo, acMat);
-        ac.rotation.y = Math.PI / 2;
-        ac.position.set(-17.85, 5.5 + a * 3.1, bz - 4 + a * 3.5);
-        ac.castShadow = true;
-        scene.add(ac);
-        refs.acUnits.push(ac);
-      }
+      var blk = LVS.Blocks.make({ x: -24.5, z: bz, y: 0, w: 16, d: 13, floors: floors + 1, fh: 3.1, face: "+x", paint: parseInt(plasterTints[bi % plasterTints.length].slice(1), 16),
+        trim: 0xf1ece0, ground: "shop", shop: [sd[1], sd[2], sd[3]], awning: awnCols[bi % 3], seed: bi + 1, scene: false });
+      scene.add(blk.group);
+      keepSlots(8);
       bi++;
     }
 

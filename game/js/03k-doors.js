@@ -32,12 +32,23 @@ LVS.Doors = (function () {
     var want = o.kind === "door" && o.locked && o.ang < 0.2;
     if (want && !o.col) {
       var c = mid(o), ca = Math.abs(Math.cos(o.yaw)), sa = Math.abs(Math.sin(o.yaw)), hx = (o.w * ca + 0.16 * sa) / 2, hz = (o.w * sa + 0.16 * ca) / 2;
-      o.col = LVS.Physics.addRect(c.x - hx, c.x + hx, c.z - hz, c.z + hz, "door");
+      o.col = LVS.Physics.addRect(c.x - hx, c.x + hx, c.z - hz, c.z + hz, "door", 0, o.lv || 0);
     } else if (!want && o.col) { LVS.Physics.remove(o.col); o.col = null; }
   }
 
+  // doors of buildings made later (js/03t-blocks.js): added to the list, the meshes made again
+  var extra = [], dirty = false;
+  function add(arr) { if (!arr || !arr.length) return; extra.push.apply(extra, arr); if (ready) dirty = true; }
+  function removeBlock(id) { var n0 = extra.length; extra = extra.filter(function (o) { return o.block !== id; }); if (extra.length !== n0 && ready) dirty = true; }
+  function rebuild() {
+    dirty = false;
+    [doorMesh, winMesh].forEach(function (m) { if (m && m.parent) { m.parent.remove(m); m.geometry.dispose(); } });
+    list.forEach(function (o) { if (o.col && typeof o.col !== "string") { LVS.Physics.remove(o.col); o.col = null; } });
+    list = []; cells = {}; near = null; ready = false;
+    build(); syncHud();
+  }
   function build() {
-    var all = LVS.City && LVS.City.openings ? LVS.City.openings() : [];
+    var all = LVS.City && LVS.City.openings ? LVS.City.openings().concat(extra) : extra.slice();
     if (!all.length) return false;
     m4 = new THREE.Matrix4(); q = new THREE.Quaternion(); v = new THREE.Vector3(); sc = new THREE.Vector3(); Y = new THREE.Vector3(0, 1, 0);
     var nd = 0, nw = 0;
@@ -50,9 +61,10 @@ LVS.Doors = (function () {
     [doorMesh, winMesh].forEach(function (m) { m.frustumCulled = false; m.userData.noEdit = true; m.castShadow = m === doorMesh; m.receiveShadow = true; st.scene.add(m); });
     var col = new THREE.Color();
     all.forEach(function (o) {
+      if (typeof o.col === "string") { o.colr = o.col; o.col = null; }       // its colour (o.col is its collider when it's locked)
       o.ang = o.kind === "door" ? (o.front ? 0 : OPEN) : 0;     // front doors start shut, inner doors stand open
       o.want = o.ang; o.locked = false; o.shutAt = 0;
-      if (o.kind === "door") { col.set(o.col); doorMesh.setColorAt(o.i, col); }
+      if (o.kind === "door") { col.set(o.colr || "#7a4f2e"); doorMesh.setColorAt(o.i, col); }
       place(o);
       var c = mid(o), k = cellKey(c.x, c.z);
       (cells[k] = cells[k] || []).push(o);
@@ -83,9 +95,10 @@ LVS.Doors = (function () {
 
   /* someone walks up to a door: it swings open for them unless it's locked
      (for you, that is: residents have their keys) */
-  function bump(x, z, isPlayer, t) {
+  function bump(x, z, isPlayer, t, y) {
     around(x, z, 1.3).forEach(function (o) {
       if (o.kind !== "door" || o.busy) return;          // someone's in there (a bath): it stays shut for everyone
+      if (y !== undefined && o.y0 !== undefined && (o.y0 > y + 1.8 || o.y0 < y - 1.2)) return;     // a door on another storey
       var c = mid(o); if (Math.hypot(c.x - x, c.z - z) > 1.15) return;
       if (o.locked && isPlayer) { if (o.want < 0.2 && t - (o.toldT || -9) > 4) { o.toldT = t; if (window.showToast) window.showToast("🔒 Locked — L to unlock", 1500); } return; }
       if (o.want < OPEN) { o.want = OPEN; o.auto = true; }
@@ -154,12 +167,13 @@ LVS.Doors = (function () {
     if (!ready) { tick += dt; if (tick > 0.5) { tick = 0; build(); } return; }
     var p = st.player, t = st.elapsed, px = p.inVehicle ? 1e6 : p.x, pz = p.inVehicle ? 1e6 : p.z;
     // who's walking up to a door (you every frame, residents near you a few times a second)
-    if (!p.inVehicle && !st.instructor) bump(px, pz, true, t);      // 🎓 unseen, you don't push doors
+    if (dirty) rebuild();
+    if (!p.inVehicle && !st.instructor) bump(px, pz, true, t, p.y);      // 🎓 unseen, you don't push doors
     tick += dt;
     if (tick > 0.2) {
       tick = 0;
       var P = LVS.Population;
-      if (P && P.residents) P.residents().forEach(function (R) { if (R.root && R.root.visible && Math.abs(R.x - px) < 40 && Math.abs(R.z - pz) < 40) bump(R.x, R.z, false, t); });
+      if (P && P.residents) P.residents().forEach(function (R) { if (R.root && R.root.visible && Math.abs(R.x - px) < 40 && Math.abs(R.z - pz) < 40) bump(R.x, R.z, false, t, R.y); });
       var nb = p.inVehicle ? null : nearest(px, pz, 1.8, p.y);
       if (nb !== near) { near = nb; syncHud(); }
     }
@@ -184,5 +198,5 @@ LVS.Doors = (function () {
       if (e.code === "KeyL") lock();
     });
   }
-  return { init: init, update: update, toggle: toggle, lock: lock, occupy: occupy, vacate: vacate, shut: function (o) { return !!o && o.ang < 0.15; }, list: function () { return list; }, near: function () { return near; }, meshes: function () { return [doorMesh, winMesh]; } };
+  return { add: add, remove: removeBlock, init: init, update: update, toggle: toggle, lock: lock, occupy: occupy, vacate: vacate, shut: function (o) { return !!o && o.ang < 0.15; }, list: function () { return list; }, near: function () { return near; }, meshes: function () { return [doorMesh, winMesh]; } };
 })();

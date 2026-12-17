@@ -350,74 +350,25 @@ LVS.Settlements = (function () {
     return c(-wid / 2 + 1.2 + cw / 2, back - 1.3);
   }
 
-  function apartment(B, b, R) {
-    var y = b.y, fl = b.floors, gh = 3.6, t = 0.25, x0 = b.x0, x1 = b.x1, z0 = b.z0, z1 = b.z1;
-    var paint = mat("plaster", b.paint), ground = mat("plaster", 0xdcd5c8);
-    // a plinth into the ground, the floor, the ground-floor walls with the shop's opening
-    B.box(ground, x0 - 0.3, x1 + 0.3, y - 2.5, y + 0.15, z0 - 0.3, z1 + 0.3, { faces: "+x-x+z-z", tu: 3, tv: 3 });
-    B.box(mat("floor"), x0, x1, y + 0.1, y + 0.15, z0, z1, { faces: "+y", tu: 2, tv: 2 });
-    var dw = Math.min(3.4, ((b.face === "+x" || b.face === "-x") ? z1 - z0 : x1 - x0) - 3);
-    var door = room(B, paint, x0, x1, y + 0.15, y + gh, z0, z1, b.face, { w: dw, h: 2.7 }, t, { tu: 3, tv: 3 });
-    addFloor(x0, x1, z0, z1, y + 0.15, b.shop[0], b.shop[1]);
-    // the rolled-up shutter, the sign board over the opening
-    var f = faceVec(b.face), sx = door.x + f[0] * 0.2, sz = door.z + f[1] * 0.2;
-    var along = f[0] ? [sx - 0.08, sx + 0.08, sz - dw / 2, sz + dw / 2] : [sx - dw / 2, sx + dw / 2, sz - 0.08, sz + 0.08];
-    B.box(mat("shutter"), along[0], along[1], y + 2.7, y + 3.05, along[2], along[3], { tu: 1, tv: 0.4 });
-    var sg = f[0] ? [sx + f[0] * 0.05 - 0.05, sx + f[0] * 0.05 + 0.05, sz - dw / 2 - 0.6, sz + dw / 2 + 0.6] : [sx - dw / 2 - 0.6, sx + dw / 2 + 0.6, sz + f[1] * 0.05 - 0.05, sz + f[1] * 0.05 + 0.05];
-    var sm = sign(b.shop[0], b.shop[2], "#ffffff");
-    var sgG = new THREE.PlaneGeometry(dw + 1.2, 0.55); sgG.rotateY(Math.atan2(f[0], f[1])); sgG.translate(door.x + f[0] * 0.32, y + 3.3, door.z + f[1] * 0.32);
-    B.add(sm, sgG);
-    // a ceiling, the floors above (painted, windows), the roof, its parapet and water tank
-    B.box(mat("solid", 0xf0eee8), x0, x1, y + gh - 0.05, y + gh, z0, z1, { faces: "-y" });
-    var top = y + gh + (fl - 1) * FLOOR_H;
-    B.box(mat("flat", b.paint), x0 - 0.05, x1 + 0.05, y + gh, top, z0 - 0.05, z1 + 0.05, { tu: 6.4, tv: FLOOR_H, v0: y + gh, faces: "+x-x+z-z+y", top: mat("roof") });
-    B.box(paint, x0 - 0.1, x1 + 0.1, y + gh - 0.3, y + gh + 0.1, z0 - 0.1, z1 + 0.1, { faces: "+x-x+z-z-y", tu: 3, tv: 3 });         // the floor band
-    [[x0, x1, z0 - 0.05, z0 + 0.15], [x0, x1, z1 - 0.15, z1 + 0.05], [x0 - 0.05, x0 + 0.15, z0, z1], [x1 - 0.15, x1 + 0.05, z0, z1]].forEach(function (p) { B.box(paint, p[0], p[1], top, top + 0.9, p[2], p[3], { tu: 3, tv: 3 }); });
-    var tx = x0 + 1.6 + R() * (x1 - x0 - 3.2), tz = z0 + 1.6 + R() * (z1 - z0 - 3.2);
-    var tank = new THREE.CylinderGeometry(0.75, 0.75, 1.3, 12); tank.translate(tx, top + 0.65, tz); B.add(mat("solid", 0x1e1e1e), tank);
-    var stair = [x0 + 0.4, x0 + 2.4, z0 + 0.4, z0 + 2.6]; B.box(paint, stair[0], stair[1], top, top + 2.4, stair[2], stair[3], { tu: 3, tv: 3 });   // the stair head
-    return door;
+  /* A block of flats, real (js/03t-blocks.js): the shop on the ground floor (furnished here), a main
+     door into the stair hall, a flat on every storey above, glazed windows, the roof terrace. */
+  var AWN = [0xa8463a, 0x3b6a8f, 0x4d7a52, 0xc98a2a];
+  function realBlock(b, seed, scene) {
+    var alongX = b.face === "+z" || b.face === "-z", w = alongX ? b.x1 - b.x0 : b.z1 - b.z0, d = alongX ? b.z1 - b.z0 : b.x1 - b.x0;
+    var blk = LVS.Blocks.make({ x: (b.x0 + b.x1) / 2, z: (b.z0 + b.z1) / 2, y: b.y, w: w, d: d, floors: b.floors, fh: 3.1, face: b.face, paint: b.paint, trim: 0xf1ece0,
+      ground: "shop", shop: [b.shop[0], b.shop[2] || "#2e86c1", "#ffffff"], awning: AWN[seed % AWN.length], seed: seed, furnishShop: false, scene: scene,
+      ground0: function (x0, x1, z0, z1, y) { addFloor(x0, x1, z0, z1, y, b.shop[0], b.shop[1]); } });
+    var r = blk.shopRect;
+    return { blk: blk, sb: { x0: r[0], x1: r[1], z0: r[2], z1: r[3], face: b.face }, door: blk.shopDoor || blk.mainDoor };
   }
-
-  /* a modern tower or tech-park block: a glass lobby you walk into (reception, open-plan desks, people at work),
-     curtain-wall floors above, a crown on the roof */
-  function modern(B, tw, R) {
-    var y = tw.y, hf = tw.half, x0 = tw.x - hf, x1 = tw.x + hf, z0 = tw.z - hf, z1 = tw.z + hf, gh = 4.4, park = tw.kind === "park";
-    var face = frontTo(tw.x, tw.z, L.towns()[0]), b = { x0: x0, x1: x1, z0: z0, z1: z1, face: face }, f = faceVec(face);
-    var stone = mat("solid", 0xcfcac0);
-    B.box(stone, x0 - 1.2, x1 + 1.2, y - 2.5, y + 0.15, z0 - 1.2, z1 + 1.2, { faces: "+x-x+z-z+y" });       // the podium and forecourt
-    B.box(mat("floor"), x0, x1, y + 0.15, y + 0.2, z0, z1, { faces: "+y", tu: 2, tv: 2 });
-    // the ground floor: glass all round (solid to walk against), the entrance on the front
-    var door = room(B, mat("glass"), x0, x1, y + 0.2, y + gh, z0, z1, face, { w: 3.4, h: 3.0 }, 0.12, { tu: 3, tv: gh });
-    B.box(mat("solid", 0xf4f2ee), x0, x1, y + gh - 0.06, y + gh, z0, z1, { faces: "-y" });
-    addFloor(x0, x1, z0, z1, y + 0.2, tw.name, "office");
-    var top = y + gh + (tw.floors - 1) * 3.6;
-    B.box(mat("curtain"), x0 - 0.1, x1 + 0.1, y + gh, top, z0 - 0.1, z1 + 0.1, { tu: 6, tv: 3.6, v0: y + gh, faces: "+x-x+z-z+y", top: mat("roof") });
-    B.box(mat("solid", 0x9aa4aa), x0 - 0.3, x1 + 0.3, y + gh - 0.4, y + gh + 0.2, z0 - 0.3, z1 + 0.3, { faces: "+x-x+z-z-y" });   // the canopy band over the lobby
-    if (park) {        // tech-park blocks: bands of white between the glass floors
-      for (var fl = 1; fl < tw.floors; fl++) { var yy = y + gh + fl * 3.6; B.box(mat("solid", 0xeeeeea), x0 - 0.2, x1 + 0.2, yy - 0.35, yy, z0 - 0.2, z1 + 0.2, { faces: "+x-x+z-z" }); }
-    }
-    B.box(mat("solid", 0xd8dde0), x0 + 1.5, x1 - 1.5, top, top + 2.6, z0 + 1.5, z1 - 1.5, { faces: "+x-x+z-z+y" });          // the crown and plant room
-    // the name over the door
-    var sm = sign(tw.name, "#14324a", "#e8f4ff"), sg = new THREE.PlaneGeometry(Math.min(14, hf * 1.6), 1.1);
-    sg.rotateY(Math.atan2(f[0], f[1])); sg.translate(door.x + f[0] * 0.45, y + gh + 0.8, door.z + f[1] * 0.45); B.add(sm, sg);
-    // inside: reception, open-plan desks with screens
-    var c = function (u, w) { return inRoom(b, u, w); }, white = mat("solid", 0xf2f2ee), dark = mat("solid", 0x202428), wood = mat("solid", 0x8a6440);
-    var rc = c(0, 3.2); B.box(wood, rc.x - (f[0] ? 0.4 : 1.6), rc.x + (f[0] ? 0.4 : 1.6), y + 0.2, y + 1.15, rc.z - (f[0] ? 1.6 : 0.4), rc.z + (f[0] ? 1.6 : 0.4)); LVS.Physics.addCircle(rc.x, rc.z, 0.9);
-    var posts = [{ p: c(0, 4.3), job: "reception at " + tw.name }];
-    var rows = Math.floor((hf * 2 - 8) / 2.6), cols2 = Math.floor((hf * 2 - 4) / 3.2);
-    for (var r2 = 0; r2 < rows; r2++) for (var c2 = 0; c2 < cols2; c2++) {
-      var d = c(-hf + 2.4 + c2 * 3.2, 7 + r2 * 2.6), ax = f[0] ? 0.4 : 1.2, az = f[0] ? 1.2 : 0.4;
-      B.box(white, d.x - ax, d.x + ax, y + 0.92, y + 0.97, d.z - az, d.z + az);
-      B.box(dark, d.x - 0.05, d.x + 0.05, y + 0.2, y + 0.92, d.z - 0.05, d.z + 0.05);
-      var mo = c(-hf + 2.4 + c2 * 3.2, 7 + r2 * 2.6 + 0.25), mx = f[0] ? 0.03 : 0.3, mz = f[0] ? 0.3 : 0.03;
-      B.box(dark, mo.x - mx, mo.x + mx, y + 1.0, y + 1.4, mo.z - mz, mo.z + mz);
-      LVS.Physics.addCircle(d.x, d.z, 0.7);
-      if ((r2 + c2) % 2 === 0 && posts.length < 4) posts.push({ p: c(-hf + 2.4 + c2 * 3.2, 7 + r2 * 2.6 - 0.75), job: "a desk at " + tw.name });
-    }
-    return { door: door, posts: posts };
+  // an office tower or tech-park block, real: a glass lobby with its reception, open-plan floors, stairs and a lift
+  function realTower(tw, i, scene) {
+    var face = tw.face || frontTo(tw.x, tw.z, L.towns()[0]), park = tw.kind === "park";
+    var blk = LVS.Blocks.make({ x: tw.x, z: tw.z, y: tw.y, w: tw.half * 2, d: tw.half * 2, floors: tw.floors, fh: 3.6, face: face, style: "office", ground: "office",
+      paint: park ? 0xeeeeea : 0x9aa4aa, trim: park ? 0xd8dde0 : 0x6f7a82, frame: 0x8d969c, seed: 100 + i, sign: tw.name, scene: scene,
+      ground0: function (x0, x1, z0, z1, y) { addFloor(x0, x1, z0, z1, y, tw.name, "office"); } });
+    return { blk: blk, post: blk.shopPost, door: blk.mainDoor };
   }
-
   function house(B, h, R) {
     var y = h.y, x0 = h.x - h.w / 2, x1 = h.x + h.w / 2, z0 = h.z - h.d / 2, z1 = h.z + h.d / 2, H = 2.9;
     var paint = mat("plaster", h.paint), dado = mat("plaster", h.paint === 0xf6f3ea || h.paint === 0xf5f2ea ? 0x6f8fb0 : 0x8a5a3a);
@@ -523,8 +474,8 @@ LVS.Settlements = (function () {
     var byTown = {};
     plan.blocks.forEach(function (b) {
       var T = byTown[b.town] || (byTown[b.town] = { B: new Batch(), posts: [], name: b.town });
-      var door = apartment(T.B, b, R);
-      var spot = furnish(T.B, b, b.y + 0.15, b.shop[1], R);
+      var rb = realBlock(b, plan.blocks.indexOf(b) + 1), door = rb.door;
+      var spot = furnish(T.B, rb.sb, b.y + 0.15, b.shop[1], R);
       T.posts.push({ x: spot.x, z: spot.z, y: b.y + 0.15, yaw: spot.yaw + Math.PI, job: b.shop[0], door: door, kind: b.shop[1] });
     });
     plan.plots.forEach(function (pl, pi) {
@@ -568,10 +519,9 @@ LVS.Settlements = (function () {
       var T = TN ? groups.filter(function (g) { return g.name === TN; })[0] : null;
       if (!T) { T = { name: tw.name, x: tw.x, z: tw.z, r: 80, meshes: [], posts: [], walk: [], people: [] }; groups.push(T); }
       if (tw.kind === "glass" || tw.kind === "park") {
-        var B = new Batch(), o = modern(B, tw, R);
-        B.meshes().forEach(function (m) { root.add(m); T.meshes.push(m); });
-        o.posts.forEach(function (q) { T.posts.unshift({ x: q.p.x, z: q.p.z, y: tw.y + 0.2, yaw: q.p.yaw + Math.PI, job: q.job, kind: "office" }); });
-        T.walk.push({ x: o.door.x + faceVec(frontTo(tw.x, tw.z, L.towns()[0]))[0] * 3, z: o.door.z + faceVec(frontTo(tw.x, tw.z, L.towns()[0]))[1] * 3 });
+        var o = realTower(tw, i);
+        if (o.post) T.posts.unshift({ x: o.post.x, z: o.post.z, y: tw.y + 0.15, yaw: 0, job: "reception at " + tw.name, kind: "office" });
+        T.walk.push({ x: o.door.x, z: o.door.z });
         return;
       }
       var url = tw.kind === "lic" ? "assets/world/lic.glb" : "assets/world/business.glb";
@@ -723,14 +673,18 @@ LVS.Settlements = (function () {
     try {
       if (kind === "apartment") {
         var b = { x0: o.x - hw, x1: o.x + hw, z0: o.z - hd, z1: o.z + hd, y: y, floors: o.floors || 4, paint: o.paint || PAINT[(o.seed || 0) % PAINT.length], shop: [o.name || "Corner Shop", o.shopKind || "grocery", o.signColor || "#2e86c1"], face: o.face || "+z" };
-        apartment(B, b, R); cap.post = furnish(B, b, y + 0.15, b.shop[1], R);
+        var rb = realBlock(b, o.seed || 1, false); cap.block = rb.blk; cap.post = furnish(B, rb.sb, y + 0.15, b.shop[1], R);
+      } else if (kind === "flats") {
+        var fb = { x0: o.x - hw, x1: o.x + hw, z0: o.z - hd, z1: o.z + hd, face: o.face || "+z" }, ax = fb.face === "+z" || fb.face === "-z";
+        cap.block = LVS.Blocks.make({ x: o.x, z: o.z, y: y, w: ax ? hw * 2 : hd * 2, d: ax ? hd * 2 : hw * 2, floors: o.floors || 4, fh: 3.1, face: fb.face, paint: o.paint || PAINT[(o.seed || 0) % PAINT.length],
+          trim: 0xf1ece0, ground: "home", seed: o.seed || 1, scene: false, ground0: function (x0, x1, z0, z1, gy) { addFloor(x0, x1, z0, z1, gy, o.name || "Flats", "home"); } });
+        cap.post = cap.block.mainDoor;
       } else if (kind === "house") {
         var h = { x: o.x, z: o.z, w: o.w || 5.5, d: o.d || 6, y: y, face: o.face || "+z", paint: o.paint || HOUSE_PAINT[(o.seed || 0) % HOUSE_PAINT.length], tiled: !!o.tiled };
         var r2 = house(B, h, R); cap.post = r2.inside;
       } else if (kind === "glass" || kind === "park") {
-        var tw = { kind: kind, x: o.x, z: o.z, y: y, half: hw, floors: o.floors || (kind === "park" ? 5 : 12), name: o.name || "Office Tower" };
-        var saveFront = frontTo; frontTo = function () { return o.face || "+z"; };
-        try { var r3 = modern(B, tw, R); cap.post = r3.posts[0] && r3.posts[0].p; } finally { frontTo = saveFront; }
+        var tw = { kind: kind, x: o.x, z: o.z, y: y, half: hw, floors: o.floors || (kind === "park" ? 5 : 12), name: o.name || "Office Tower", face: o.face || "+z" };
+        var r3 = realTower(tw, o.seed || 1, false); cap.block = r3.blk; cap.post = r3.post;
       } else if (kind === "paving") {
         B.box(mat("paving"), o.x - hw, o.x + hw, y - 0.3, y + 0.08, o.z - hd, o.z + hd, { tu: 1.2, tv: 1.2, faces: "+y+x-x+z-z" });
         floors.push({ x0: o.x - hw, x1: o.x + hw, z0: o.z - hd, z1: o.z + hd, y: y + 0.08 });
@@ -740,6 +694,7 @@ LVS.Settlements = (function () {
     if (o.name) cap.rooms.forEach(function (r) { r.name = o.name; });
     floors.sort(function (a, b) { return a.x0 - b.x0; });
     cap.meshes = B.meshes();
+    if (cap.block) cap.meshes.push(cap.block.group);
     return cap;
   }
   function unmake(cap) {
@@ -747,7 +702,8 @@ LVS.Settlements = (function () {
     cap.cols.forEach(function (c) { LVS.Physics.remove(c); });
     cap.floors.forEach(function (f) { var i = floors.indexOf(f); if (i >= 0) floors.splice(i, 1); });
     cap.rooms.forEach(function (r) { var i = rooms.indexOf(r); if (i >= 0) rooms.splice(i, 1); });
-    (cap.meshes || []).forEach(function (m) { if (m.parent) m.parent.remove(m); m.geometry.dispose(); });
+    if (cap.block) { LVS.Blocks.unmake(cap.block); cap.block = null; }
+    (cap.meshes || []).forEach(function (m) { if (m.parent) m.parent.remove(m); if (m.geometry) m.geometry.dispose(); });
   }
   function init(sc, state) { st = state; }
   return {
