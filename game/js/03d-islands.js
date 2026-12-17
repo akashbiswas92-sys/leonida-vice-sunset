@@ -111,6 +111,7 @@ LVS.Islands = (function () {
   function groundBase(x, z) {
     if (LVS.Ferry && LVS.Ferry.pierY) { var py = LVS.Ferry.pierY(x, z); if (py !== null) return py; }   // the ferry piers (js/03n-ferry.js)
     if (z > NORTH && x < 56) return null;
+    if (LVS.World && LVS.World.onBeach && LVS.World.onBeach(x, z)) return LVS.World.beachY(x, z);     // the sand slopes down into the sea
     if (onBridge(x, z)) {
       var by = bridgeY(x);
       if (x > BX1 - 30) { var iy = islandY(x, z); if (iy !== null && iy > by - 0.6) return Math.max(by, iy); }
@@ -126,11 +127,13 @@ LVS.Islands = (function () {
   }
   function stand(x, z, y, climb) {
     if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return true;
-    if (z > NORTH && x < 56) return x >= -150.4 && x <= 54 && z <= 195;          // the old city strip
+    if (z > NORTH && x < 56) return (x >= -157.6 && x <= 54 && z <= 195) || !!(LVS.World && LVS.World.onBeach && LVS.World.onBeach(x, z));          // the old city strip (and its beach)
     // the sea link: the deck between the railings (they stand 0.1 in from its edges); the last half
     // metre is the rail itself, and past it is the sea unless there's land below
     if (onBridge(x, z) && Math.abs(z - BZ) <= BW / 2 - 0.45) return true;
-    if (x <= 54 && x >= -150.4 && z >= -468 && z <= NORTH + 2) {
+    var W = LVS.World;
+    if (W && W.onBeach && x > 15.9 && z > -210 && z < 210) return W.onBeach(x, z);   // the city beach, as far as wading depth
+    if (x <= 54 && x >= -157.6 && z >= -468 && z <= NORTH + 2) {
       return !(LVS.Temple && LVS.Temple.blocked && LVS.Temple.blocked(x, z));
     }
     var h = islandY(x, z);
@@ -141,7 +144,8 @@ LVS.Islands = (function () {
   // open water you could swim in (js/03o-swim.js): the bay east of the seafront and the channels
   // between the islands; never inland, under a pier or on the sea link
   function sea(x, z) {
-    if (x <= 54) return false;
+    var W = LVS.World, city = W && W.shoreX && z > -210 && z < 210;
+    if (x <= (city ? W.shoreX(z) + 2.5 : 54)) return false;         // the city beach: wade out a little first
     if (LVS.Ferry && LVS.Ferry.pierY && LVS.Ferry.pierY(x, z) !== null) return false;
     if (z > NORTH && x < 56) return true;
     var h = islandY(x, z);

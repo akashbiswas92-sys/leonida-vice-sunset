@@ -101,6 +101,7 @@ LVS.Physics = (function () {
       if (lf) for (var k = 0; k < lf.length; k++) { var q = lf[k]; if (q.lv === lv && x >= q.minX && x <= q.maxX && z >= q.minZ && z <= q.maxZ && (hy === null || q.y > hy)) hy = q.y; }
       if (hy !== null) return hy;
     }
+    if (lv === 0 && x > 15.9 && LVS.World && LVS.World.onBeach && LVS.World.onBeach(x, z)) return LVS.World.beachY(x, z);   // the sand slopes to the sea (js/03-world.js)
     if ((z < -211 || x > 55) && LVS.Islands) { var gi = LVS.Islands.ground(x, z); if (gi !== null) return gi; }   // the islands, the sea link, the outskirts (js/03d-islands.js)
     if (Math.abs(x - 12.3) <= 3.25 || Math.abs(x + 12.3) <= 3.25) return 0.17;
     var best = 0;

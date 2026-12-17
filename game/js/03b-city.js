@@ -1313,10 +1313,10 @@ LVS.City = (function () {
     }
     // edge of the district: a low wall with railings at the west and the ends
     g.box(X_WEST_EDGE - 0.5, X_WEST_EDGE, 0, 1.1, Z_MIN, Z_MAX, "#bdb5a8", "concrete");
-    PH.addRect(X_WEST_EDGE - 0.5, X_WEST_EDGE, Z_MIN, Z_MAX);
+    PH.addRect(X_WEST_EDGE - 0.5, X_WEST_EDGE, Z_MIN, Z_MAX, "prop", 1.1);         // 1.1 m: jump it, or ✋ CLIMB OVER (js/11e-climb.js)
     [Z_MIN - 0.5, Z_MAX].forEach(function (z) {
       g.box(X_WEST_EDGE - 0.5, X_EAST_EDGE, 0, 1.1, z, z + 0.5, "#bdb5a8", "concrete");
-      PH.addRect(X_WEST_EDGE - 0.5, X_EAST_EDGE, z, z + 0.5);
+      PH.addRect(X_WEST_EDGE - 0.5, X_EAST_EDGE, z, z + 0.5, "prop", 1.1);
     });
     // street trees and lamps along the footpaths
     var k = 0;

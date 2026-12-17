@@ -137,5 +137,66 @@ LVS.Terrain = (function () {
     return m;
   }
 
-  return { island: island, textures: load };
+
+  /* 🪨 rocks: broken, faceted stone (a few flat fracture planes cut into a lumpy core, fine
+     grain over that), its hollows darker, and the scanned rock face laid on from three sides so it
+     never stretches. rockGeo(seed, {flat}) → an indexed geometry about a metre across, sitting on
+     y = 0 (a little buried); rockMat(tint) → the shared material (it works instanced too). */
+  function hash3(x, y, z, s) { var h = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.19) * 43758.5453; return h - Math.floor(h); }
+  function vnoise(x, y, z, s) {
+    var xi = Math.floor(x), yi = Math.floor(y), zi = Math.floor(z), xf = x - xi, yf = y - yi, zf = z - zi;
+    var u = xf * xf * (3 - 2 * xf), v = yf * yf * (3 - 2 * yf), w = zf * zf * (3 - 2 * zf);
+    function L(a, b, t) { return a + (b - a) * t; }
+    return L(L(L(hash3(xi, yi, zi, s), hash3(xi + 1, yi, zi, s), u), L(hash3(xi, yi + 1, zi, s), hash3(xi + 1, yi + 1, zi, s), u), v),
+             L(L(hash3(xi, yi, zi + 1, s), hash3(xi + 1, yi, zi + 1, s), u), L(hash3(xi, yi + 1, zi + 1, s), hash3(xi + 1, yi + 1, zi + 1, s), u), v), w) * 2 - 1;
+  }
+  function rockGeo(seed, o) {
+    o = o || {};
+    var r = seed * 9301 + 49297; function R() { r = (r * 16807) % 2147483647; return r / 2147483647; }
+    var g = THREE.BufferGeometryUtils.mergeVertices(new THREE.IcosahedronGeometry(1, o.detail || 4).deleteAttribute("normal").deleteAttribute("uv"));
+    var cuts = []; for (var c = 0; c < 10; c++) cuts.push([new THREE.Vector3(R() - 0.5, (R() - 0.5) * 1.2, R() - 0.5).normalize(), 0.55 + R() * 0.25]);
+    var P = g.attributes.position, v = new THREE.Vector3(), col = new Float32Array(P.count * 3), sx = 0.8 + R() * 0.6, sz = 0.8 + R() * 0.5, sy = o.flat ? 0.45 + R() * 0.2 : 0.6 + R() * 0.35;
+    for (var i = 0; i < P.count; i++) {
+      v.fromBufferAttribute(P, i).normalize();
+      var rad = 1 + 0.3 * vnoise(v.x * 1.6, v.y * 1.6, v.z * 1.6, seed);
+      cuts.forEach(function (cp) { var d = v.dot(cp[0]); if (d > 0.05) rad = Math.min(rad, cp[1] / d); });       // the fracture faces
+      var fine = 0.05 * vnoise(v.x * 6, v.y * 6, v.z * 6, seed + 3) + 0.025 * vnoise(v.x * 13, v.y * 13, v.z * 13, seed + 7);
+      rad += fine;
+      var ao = Math.max(0, Math.min(1, 0.72 + (rad - 0.85) * 1.1 + fine * 3));
+      col[i * 3] = col[i * 3 + 1] = col[i * 3 + 2] = ao;
+      P.setXYZ(i, v.x * rad * sx, Math.max(-0.25, v.y * rad * sy), v.z * rad * sz);
+    }
+    g.setAttribute("color", new THREE.BufferAttribute(col, 3));
+    g.translate(0, 0.12, 0);
+    g.computeVertexNormals();
+    var uv = new Float32Array(P.count * 2); g.setAttribute("uv", new THREE.BufferAttribute(uv, 2));      // (unused: the texture is laid on from three sides)
+    g.computeBoundingSphere();
+    return g;
+  }
+  var rockMats = {};
+  function rockMat(tint) {
+    var key = String(tint || 0x9a958c); if (rockMats[key]) return rockMats[key];
+    var T = load();
+    var m = new THREE.MeshStandardMaterial({ color: tint || 0x9a958c, roughness: 0.93, metalness: 0, vertexColors: true });
+    m.onBeforeCompile = function (sh) {
+      sh.uniforms.tRock = { value: T.rock_face_03_diff }; sh.uniforms.nRock = { value: T.rock_face_03_nor };
+      sh.vertexShader = "varying vec3 vRW; varying vec3 vRN;\n" + sh.vertexShader.replace("#include <worldpos_vertex>", [
+        "#include <worldpos_vertex>",
+        "{ mat4 rm = modelMatrix;",
+        "#ifdef USE_INSTANCING",
+        "  rm = modelMatrix * instanceMatrix;",
+        "#endif",
+        "  vRW = (rm * vec4(transformed, 1.0)).xyz; vRN = normalize(mat3(rm) * objectNormal); }"].join("\n"));
+      sh.fragmentShader = "uniform sampler2D tRock, nRock; varying vec3 vRW; varying vec3 vRN;\n" + sh.fragmentShader.replace("#include <map_fragment>", [
+        "{ vec3 bw = pow(abs(normalize(vRN)), vec3(4.0)); bw /= (bw.x + bw.y + bw.z);",
+        "  vec3 p = vRW * 0.42;",
+        "  vec3 tc = texture2D(tRock, p.zy).rgb * bw.x + texture2D(tRock, p.xz).rgb * bw.y + texture2D(tRock, p.xy).rgb * bw.z;",
+        "  float g = dot(tc, vec3(0.333)); diffuseColor.rgb *= mix(vec3(g), tc, 0.55) * 1.55; }"].join("\n"));
+    };
+    m.customProgramCacheKey = function () { return "lvs-rock"; };
+    rockMats[key] = m;
+    return m;
+  }
+
+  return { island: island, textures: load, rockGeo: rockGeo, rockMat: rockMat };
 })();

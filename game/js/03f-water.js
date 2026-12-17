@@ -233,7 +233,7 @@ LVS.Water = (function () {
     // the city's sea: deeper away from the beach (it shelves from the waterline at x ≈ 51)
     var ocean = refs.ocean;
     if (ocean) {
-      seaDepthAttr(ocean, function (x) { return Math.max(0, (x - 50.5) * 0.35); });
+      seaDepthAttr(ocean, function (x, z) { return Math.max(0, (x - LVS.World.shoreX(z)) * 0.3); });     // (the beach: js/03-world.js)
       var old = ocean.material; ocean.material = material({ chop: 1 }); ocean.userData.water = true;
       if (old && old.dispose) old.dispose();
     }
@@ -242,7 +242,7 @@ LVS.Water = (function () {
     if (far) {
       // a hole under the mainland and the city's own sea (which has its own swell)
       var sh = new THREE.Shape([[-4000, -4500], [4500, -4500], [4500, 4000], [-4000, 4000]].map(function (q) { return new THREE.Vector2(q[0], -q[1]); }));
-      sh.holes.push(new THREE.Path([[-152, -470], [-152, 209], [218, 209], [218, -209], [56, -209], [56, -470]].map(function (q) { return new THREE.Vector2(q[0], -q[1]); })));
+      sh.holes.push(new THREE.Path([[-158.5, -470], [-158.5, 209], [218, 209], [218, -209], [56, -209], [56, -470]].map(function (q) { return new THREE.Vector2(q[0], -q[1]); })));
       var fg = new THREE.ShapeGeometry(sh); fg.rotateX(-Math.PI / 2);
       far.geometry.dispose(); far.geometry = fg;
       far.rotation.set(0, 0, 0); far.position.set(0, -0.08, 0);

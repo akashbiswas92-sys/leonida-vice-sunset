@@ -207,6 +207,12 @@ LVS.Editor = (function () {
   function applyInst(R, D, del, hex) {
     if (D) R.D.copy(D);
     R.del = !!del;
+    // moved somewhere the ground is higher or lower (the promenade, the sloping sand): it sits on it, never floats
+    var Ph = LVS.Physics;
+    if (!R.del && Ph && Ph.groundY) {
+      var at = new THREE.Vector3(R.x0, 0, R.z0).applyMatrix4(R.D.clone().setPosition(R.D.elements[12], 0, R.D.elements[14]));
+      if (Math.hypot(at.x - R.x0, at.z - R.z0) > 0.05) R.D.elements[13] = Ph.groundY(at.x, at.z, 0) - Ph.groundY(R.x0, R.z0, 0);
+    }
     R.members.forEach(function (m) {
       if (R.del) _m1.makeScale(0, 0, 0); else _m1.multiplyMatrices(R.D, m.base);
       m.im.setMatrixAt(m.idx, _m1); m.im.instanceMatrix.needsUpdate = true;

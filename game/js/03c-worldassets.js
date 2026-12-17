@@ -169,7 +169,7 @@ LVS.WorldAssets = (function () {
   function surfaces(refs) {
     pbr(refs.road && refs.road.material, "asphalt", 3.6, 84, 0.8);
     pbr(refs.paverMat, "pavers", 4, 262, 1);
-    pbr(refs.beach && refs.beach.material, "sand", 8.5, 105, 1);
+    pbr(refs.beach && refs.beach.material, "sand", 14.5, 105, 1);
     pbr(refs.baseGround && refs.baseGround.material, "concrete", 55, 115, 0.6);
     pbr(refs.wallMat, "concrete", 1, 1, 1);
     pbr(refs.tetMat, "concrete", 1, 1, 1.2);

@@ -169,6 +169,18 @@ colours and writes a near and a far level of detail (1.1 MB for all seven), and 
 colliders are taken from where each model's own trunks meet the ground. If they fail to load,
 the hand-built plants are used instead.
 
+🏖 The seafront (`js/03-world.js`): the beach's waterline wanders in coves and points instead of a
+ruler line; the sand falls gently to it, darker where the waves keep it wet, and shelves away under
+the sea, with broken white water lapping along the edge and a line of breakers further out. Your
+feet, wading, swimming and the water's colour all follow the same shore. Real four-legged concrete
+tetrapods are heaped past the sea wall. The seafront buildings have window surrounds, sills,
+shutters and glass that catches the sky standing out of the wall, a ledge at every floor and a
+cornice, and canvas awnings sloping out on steel ribs. Past the district's west wall (1.1 m: jump
+it or ✋ climb over) a path runs along broken rock down into the sea; the stand-in tower blocks that
+stood in the water are gone. Rocks and island boulders are faceted, broken stone with the scanned
+rock face laid on from three sides (`js/03r-terrain.js`). A bench or plant moved in ✏️ Edit sits
+on the ground where you put it (the promenade, the sloping sand), never floating.
+
 🌉 The Sagar Setu sea link has twin cable-stayed towers like Mumbai's sea link: an inverted Y whose
 legs stand clear of the deck either side, rising as one tall mast with two fans of real cables down
 to the deck edges, concrete crash barriers with a steel rail, hammerhead piers. Over the seafront

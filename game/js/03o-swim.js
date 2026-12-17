@@ -32,8 +32,8 @@ LVS.Swim = (function () {
   function wave(x, z, t) { return Math.sin(x * 0.21 + t * 1.3) * 0.05 + Math.sin(z * 0.17 - t * 1.1) * 0.04; }
   // the seabed under a spot, as js/03f-water.js shades it: the city's sea shelves from the beach, the open sea is deep
   function floorDepth(x, z) {
-    var city = x > 50 && x < 218 && z > -209 && z < 209;
-    return city ? Math.max(0, (x - 50.5) * 0.35) : 30;
+    var city = x > 44 && x < 218 && z > -209 && z < 209;
+    return city ? Math.max(0, (x - LVS.World.shoreX(z)) * 0.3) : 30;
   }
   function child() { var R = st.player.resident; return !!(R && R.role === "kid"); }
 

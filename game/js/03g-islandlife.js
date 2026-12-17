@@ -290,15 +290,9 @@ LVS.IslandLife = (function () {
     return merge(parts);
   }
   function rock(seed) {
-    // a weathered boulder: a sphere pushed about by a few broad bumps (smooth, like granite on a beach)
-    var R = rnd(seed), g = new THREE.SphereGeometry(1, 20, 14), P = g.attributes.position, v = new THREE.Vector3();
-    var bumps = []; for (var b = 0; b < 6; b++) bumps.push([new THREE.Vector3(R() - 0.5, R() - 0.5, R() - 0.5).normalize(), (R() - 0.4) * 0.45]);
-    for (var i = 0; i < P.count; i++) {
-      v.fromBufferAttribute(P, i); var n = v.clone().normalize(), k = 1;
-      bumps.forEach(function (bp) { k += bp[1] * Math.max(0, n.dot(bp[0])) * Math.max(0, n.dot(bp[0])); });
-      v.multiplyScalar(k); P.setXYZ(i, v.x * 1.35, Math.max(-0.35, v.y * 0.8), v.z);
-    }
-    g.computeVertexNormals(); g.translate(0, 0.3, 0);
+    // a broken boulder of real-looking stone (js/03r-terrain.js), a metre and a bit across
+    if (LVS.Terrain && LVS.Terrain.rockGeo) { var rg = LVS.Terrain.rockGeo(seed * 7 + 3); rg.scale(1.3, 1.1, 1.3); return merge([{ geo: rg, mat: LVS.Terrain.rockMat(0x8e8a84) }]); }
+    var g = new THREE.SphereGeometry(1, 12, 9); g.translate(0, 0.3, 0);
     return merge([{ geo: g, mat: mats.rock }]);
   }
   /* ---------------- your own plant models (assets/veg/, made light by tools/prepare-veg.mjs) ----------------

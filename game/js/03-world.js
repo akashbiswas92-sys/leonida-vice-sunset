@@ -9,8 +9,18 @@ LVS.World = (function () {
   var sun = null, sunTarget = null;
   var sunOff = [55, 85, -35];
   function setSunOffset(x, y, z) { sunOff = [x, y, z]; }
+  /* the city beach's waterline: it wanders in and out in coves and points, not a ruler line.
+     The sand falls gently to it and the seabed shelves away beyond (the sea, the ground under
+     your feet, swimming and the water's colour all follow this). */
+  function shoreX(z) { return 51 + 2.6 * Math.sin(z * 0.043 + 0.7) + 1.4 * Math.sin(z * 0.11 + 2.1) + 0.6 * Math.sin(z * 0.29 + 0.3); }
+  function beachY(x, z) {
+    var d = shoreX(z) - x;
+    if (d >= 0) return -0.1 + Math.min(d, 12) * 0.012 + Math.max(0, Math.min(d, 36) - 12) * 0.002 + Math.sin(x * 0.9 + z * 0.37) * Math.sin(z * 0.61 - x * 0.2) * 0.012 * Math.min(1, d / 3);
+    return Math.max(-4, -0.1 + d * 0.3);
+  }
+  function onBeach(x, z) { return x >= 15.9 && z > -210 && z < 210 && x <= shoreX(z) + 3; }
   var ocean = null, oceanBase = null;
-  var palms = [], birds = [], boats = [];
+  var palms = [], birds = [], boats = [], oceanAmp = null;
 
   /* ---------------- canvas texture helpers ---------------- */
 
@@ -309,11 +319,11 @@ LVS.World = (function () {
 
     // Base ground
     var baseGround = new THREE.Mesh(
-      new THREE.PlaneGeometry(222, 460),            // (stops at the shore, x = 52: swimmers in the bay aren't under it)
+      new THREE.PlaneGeometry(210, 460),            // (stops at the shore, x = 52: swimmers in the bay aren't under it; west, at the rocks)
       new THREE.MeshStandardMaterial({ color: 0x6b655e, roughness: 1.0 })
     );
     baseGround.rotation.x = -Math.PI / 2;
-    baseGround.position.set(-59, -0.08, 0);
+    baseGround.position.set(-53, -0.08, 0);
     baseGround.receiveShadow = true;
     scene.add(baseGround);
     refs.baseGround = baseGround;
@@ -385,6 +395,55 @@ LVS.World = (function () {
       .map(function (t) { return new THREE.MeshStandardMaterial({ map: t, roughness: 0.9, side: THREE.DoubleSide }); });
     var shopDark = new THREE.MeshStandardMaterial({ color: 0x2a2520, roughness: 0.95 });
 
+    /* the street face in the round: window surrounds and sills standing out of the wall, glass
+       that catches the sky, a ledge at every floor and a cornice under the parapet, and a canvas
+       awning sloping out over the shop on its frame. (One group per building, in the scene's
+       list where its awning always was: Edit mode keys things by that place.) The windows sit
+       exactly where the painted facade has them (facadeTexture). */
+    var trimMat = new THREE.MeshStandardMaterial({ color: 0xe6dfd2, roughness: 0.82 });
+    var glassMat = new THREE.MeshStandardMaterial({ color: 0x26313c, roughness: 0.06, metalness: 0.9, envMapIntensity: 1.2 });
+    var shutMat = new THREE.MeshStandardMaterial({ color: 0x7a5a3a, roughness: 0.85 });
+    var steelMat = new THREE.MeshStandardMaterial({ color: 0x4a4d52, roughness: 0.5, metalness: 0.7 });
+    refs.trimMat = trimMat;
+    function frontDetail(bz, floors, hgt, awnMat) {
+      var G = new THREE.Group(), FX = -18.0, h = 64 + floors * 72, mpp = hgt / h, trims = [], glass = [], shut = [], steel = [];
+      function box(list, x0, x1, y0, y1, z0, z1) { var g = new THREE.BoxGeometry(x1 - x0, y1 - y0, z1 - z0); g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2); list.push(g); }
+      for (var f = 0; f < floors; f++) {
+        var top = hgt - (40 + f * 72) * mpp, bot = top - 46 * mpp;
+        for (var ci = 0; ci < 4; ci++) {
+          var zc = bz + 8 - (42 + 54 * ci) / 16, hw = 1.0;
+          box(trims, FX, FX + 0.12, bot - 0.06, top + 0.12, zc - hw - 0.12, zc - hw);        // the surround
+          box(trims, FX, FX + 0.12, bot - 0.06, top + 0.12, zc + hw, zc + hw + 0.12);
+          box(trims, FX, FX + 0.16, top, top + 0.16, zc - hw - 0.16, zc + hw + 0.16);         // lintel
+          box(trims, FX, FX + 0.26, bot - 0.12, bot, zc - hw - 0.2, zc + hw + 0.2);           // sill
+          box(glass, FX - 0.02, FX + 0.02, bot, top, zc - hw + 0.45, zc + hw);                 // the pane (set back in the reveal)
+          box(trims, FX, FX + 0.05, (bot + top) / 2 - 0.03, (bot + top) / 2 + 0.03, zc - hw + 0.45, zc + hw);   // glazing bar
+          box(shut, FX, FX + 0.06, bot, top, zc - hw, zc - hw + 0.45);                          // the half-open wooden shutter
+        }
+        if (f > 0) box(trims, FX, FX + 0.2, bot - 0.75, bot - 0.55, bz - 8.1, bz + 8.1);    // floor ledge
+      }
+      box(trims, FX, FX + 0.35, hgt - 0.35, hgt, bz - 8.15, bz + 8.15);                    // cornice under the parapet
+      box(trims, FX, FX + 0.2, hgt - 0.6, hgt - 0.35, bz - 8.1, bz + 8.1);
+      // the awning: canvas on a steel frame, sloping out from over the shop, a short valance at its edge
+      var AW = 10, AD = 2.1, AT = -0.42, ay = 2.85, ox = FX + AD * Math.cos(AT), oy = ay + AD * Math.sin(AT);
+      var cg = new THREE.PlaneGeometry(AW, AD, 8, 2); cg.rotateX(-Math.PI / 2); cg.rotateY(Math.PI / 2); cg.translate(AD / 2, 0, 0); cg.rotateZ(AT); cg.translate(FX, ay, bz);
+      var CP = cg.attributes.position;                                                            // a little sag between the ribs
+      for (var vi = 0; vi < CP.count; vi++) { var tz = (CP.getZ(vi) - bz) / AW + 0.5, sag = Math.abs(Math.sin(tz * Math.PI * 4)); CP.setY(vi, CP.getY(vi) - (1 - sag) * 0.06 * Math.min(1, (CP.getX(vi) - FX) / AD)); }
+      cg.computeVertexNormals();
+      var val = new THREE.PlaneGeometry(AW, 0.34); val.rotateY(Math.PI / 2); val.translate(ox, oy - 0.17, bz);
+      var canvasM = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries([cg.toNonIndexed(), val.toNonIndexed()]), awnMat);
+      canvasM.castShadow = true; G.add(canvasM);
+      for (var r = 0; r <= 4; r++) {                                                              // ribs and the front bar
+        var rz = bz - AW / 2 + r * AW / 4, rib = new THREE.BoxGeometry(AD, 0.05, 0.05); rib.translate(AD / 2, -0.04, 0); rib.rotateZ(AT); rib.translate(FX, ay, rz); steel.push(rib);
+      }
+      box(steel, ox - 0.03, ox + 0.03, oy - 0.06, oy, bz - AW / 2, bz + AW / 2);
+      [[trims, trimMat], [glass, glassMat], [shut, shutMat], [steel, steelMat]].forEach(function (L) {
+        if (!L[0].length) return;
+        var m = new THREE.Mesh(THREE.BufferGeometryUtils.mergeGeometries(L[0]), L[1]); m.castShadow = L[1] !== glassMat; m.receiveShadow = true; G.add(m);
+      });
+      return G;
+    }
+
     var bi = 0;
     for (var bz = -180; bz <= 180; bz += 20) {
       var floors = 3 + (Math.abs(bz * 7) % 4);          // 3–6 floors
@@ -423,12 +482,7 @@ LVS.World = (function () {
       sign.rotation.y = Math.PI / 2;
       sign.position.set(-17.68, 3.5, bz);
       scene.add(sign);
-      var awn = new THREE.Mesh(new THREE.PlaneGeometry(10, 2.2), awnMats[bi % awnMats.length]);
-      awn.rotation.y = Math.PI / 2;
-      awn.rotation.x = 0; awn.rotation.z = -0.5;
-      awn.position.set(-16.9, 2.6, bz);
-      awn.castShadow = true;
-      scene.add(awn);
+      scene.add(frontDetail(bz, floors, hgt, awnMats[bi % awnMats.length]));
 
       // AC units stuck on the facade
       for (var a = 0; a < 3; a++) {
@@ -442,84 +496,12 @@ LVS.World = (function () {
       bi++;
     }
 
-    // glass towers behind (modern Mumbai, like the reference skyline)
-    var towerMat = new THREE.MeshStandardMaterial({
-      map: glassTowerTexture(), roughness: 0.25, metalness: 0.7
-    });
-    var towerMat2 = new THREE.MeshStandardMaterial({ color: 0xcfc6b8, roughness: 0.75 });
-    for (var tz = -170; tz <= 170; tz += 34) {
-      var th = 45 + (Math.abs(tz * 11) % 40);
-      var tw = 14 + (Math.abs(tz) % 10);
-      var tower = new THREE.Mesh(unitBox, (Math.abs(tz / 34) % 2 === 0) ? towerMat : towerMat2);
-      tower.scale.set(tw, th, 16);
-      tower.position.set(-172 - (Math.abs(tz * 3) % 12), th / 2, tz + 8);   // skyline beyond the city district
-      scene.add(tower);
-    }
-    // under-construction tower with crane silhouette
-    var cMat = new THREE.MeshStandardMaterial({ color: 0x8f98a2, roughness: 0.9 });
-    var constr = new THREE.Mesh(unitBox, cMat);
-    constr.scale.set(14, 58, 14); constr.position.set(-178, 29, 95); scene.add(constr);
-    var crane1 = new THREE.Mesh(unitBox, new THREE.MeshStandardMaterial({ color: 0xc8b23a }));
-    crane1.scale.set(0.8, 26, 0.8); crane1.position.set(-172, 71, 95); scene.add(crane1);
-    var crane2 = new THREE.Mesh(unitBox, crane1.material);
-    crane2.scale.set(18, 0.7, 0.7); crane2.position.set(-165, 83, 95); scene.add(crane2);
-
-    /* ----- street market stalls on the west footpath (COLLIDERS) ----- */
-    var crateMat = new THREE.MeshStandardMaterial({ color: 0x9a6b3a, roughness: 0.95 });
-    var poleMatS = new THREE.MeshStandardMaterial({ color: 0x6b5438, roughness: 0.9 });
-    var fruitMats = [0xd8491f, 0xe8a816, 0x6daa2c, 0xc8311f].map(function (col) {
-      return new THREE.MeshStandardMaterial({ color: col, roughness: 0.7 });
-    });
-    var fruitGeo = new THREE.SphereGeometry(0.09, 7, 5);
-    var crateGeo = new THREE.BoxGeometry(1.6, 0.8, 0.9);
-    var poleGeoS = new THREE.CylinderGeometry(0.04, 0.04, 2.3, 5);
-    var stalls = [];
-    for (var mz = -150; mz <= 150; mz += 60) {
-      var stall = new THREE.Group();
-      stalls.push({ x: -13.4, z: mz, fruits: [] });
-      var table = new THREE.Mesh(crateGeo, crateMat);
-      table.scale.set(1.3, 1, 1.6); table.position.y = 0.55;
-      table.castShadow = true; stall.add(table);
-      [[-0.9, 0.8], [0.9, 0.8], [-0.9, -0.8], [0.9, -0.8]].forEach(function (pp) {
-        var pole = new THREE.Mesh(poleGeoS, poleMatS);
-        pole.position.set(pp[0], 1.15, pp[1]); stall.add(pole);
-      });
-      var tarp = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 2.2), awnMats[(mz / 60 + 3) % awnMats.length | 0]);
-      tarp.rotation.x = -Math.PI / 2 + 0.16;
-      tarp.position.y = 2.32;
-      tarp.castShadow = true;
-      stall.add(tarp);
-      // produce piles
-      for (var fr = 0; fr < 14; fr++) {
-        var fruit = new THREE.Mesh(fruitGeo, fruitMats[fr % fruitMats.length]);
-        fruit.position.set(-0.7 + (fr % 5) * 0.32, 1.02 + Math.floor(fr / 10) * 0.14, -0.45 + Math.floor(fr / 5) * 0.4);
-        stall.add(fruit); stalls[stalls.length - 1].fruits.push(fruit);
-      }
-      stall.position.set(-13.4, 0.17, mz);
-      scene.add(stall);
-      PH.addBox(-13.4, mz, 2.4, 2.1);
-    }
-    // 🍎 ✋ PICK FRUIT at a stall (the USE button, js/03p-civic.js): one goes from the pile, back in a minute
-    (function reg() {
-      if (!LVS.Civic || !LVS.Civic.provide) { setTimeout(reg, 500); return; }
-      LVS.Civic.provide(function (p, best) {
-        if (p.inVehicle || p.swim || (p.lv || 0) !== 0) return null;
-        var hit = null, bd = Math.min(best, 1.0);
-        stalls.forEach(function (S) {
-          var d = Math.hypot(Math.max(0, Math.abs(p.x - S.x) - 1.2), Math.max(0, Math.abs(p.z - S.z) - 1.05));
-          if (d < bd) { bd = d; hit = S; }
-        });
-        if (!hit) return null;
-        var left = hit.fruits.filter(function (f) { return f.visible; });
-        if (!left.length) return { d: bd, label: "🍎 SOLD OUT — back soon", act: function () {} };
-        return { d: bd, label: "🍎 PICK FRUIT · ₹20", act: function () {
-          var C = LVS.Civic; if (!C.pay(20)) return;
-          var f = left[left.length - 1]; f.visible = false; setTimeout(function () { f.visible = true; }, 60000);
-          C.useAt({ x: p.x, z: p.z, y: p.y, yaw: Math.atan2(hit.x - p.x, hit.z - p.z), h: 0, pose: "counter", dur: 2.5,
-            done: function () { C.feed({ food: 15, water: 5 }); if (window.showToast) window.showToast("🍎 A juicy fresh fruit — ₹20", 2000); } });
-        } };
-      });
-    })();
+    // (no stand-in tower blocks out past the city's west wall: they stood in the sea; the
+    // district's own buildings make the skyline now)
+    // (Edit mode keys what you change by its place in the scene's list: empty stand-ins keep
+    // everything after them where it was — js/11b-editor.js)
+    function keepSlots(n) { for (var ks = 0; ks < n; ks++) { var ph = new THREE.Object3D(); ph.userData.noEdit = true; scene.add(ph); } }
+    keepSlots(14);
 
     /* ----- east side: promenade, sea wall, tetrapods, beach, sea ----- */
     var wallMat = refs.wallMat = new THREE.MeshStandardMaterial({ color: 0xa8a098, roughness: 0.9 });
@@ -534,31 +516,78 @@ LVS.World = (function () {
       scene.add(wallSeg);
       PH.addBox(15.8, wz, 0.6, 3.6, "prop", 0.9);     // 0.85 m: low enough to jump (a jump clears 1.36 m)
     }
-    // tetrapods (Marine Drive!) scattered past the wall
-    var tetGeo = new THREE.TetrahedronGeometry(0.9);
-    var tetMat = refs.tetMat = new THREE.MeshStandardMaterial({ color: 0xb5b0a8, roughness: 0.95 });
-    for (var tp = 0; tp < 48; tp++) {
-      var tet = new THREE.Mesh(tetGeo, tetMat);
-      var tzz = -186 + tp * 7.8;
-      tet.position.set(17.2 + (tp % 3) * 0.9, 0.25, tzz);
-      tet.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
-      tet.castShadow = true; tet.receiveShadow = true;
-      scene.add(tet);
-      PH.addCircle(tet.position.x, tzz, 0.75, "prop", 1.1);   // you can hop over (and the tide can't take you)
+    // tetrapods (Marine Drive!) heaped past the wall: four tapered concrete legs from a core,
+    // thrown in every which way, half sunk in the sand
+    var tetGeo = (function () {
+      var parts = [], dirs = [[1, 1, 1], [1, -1, -1], [-1, 1, -1], [-1, -1, 1]], up = new THREE.Vector3(0, 1, 0), q = new THREE.Quaternion();
+      dirs.forEach(function (d) {
+        var leg = new THREE.CylinderGeometry(0.2, 0.36, 1.0, 12, 1, false); leg.translate(0, 0.5, 0);
+        var cap = new THREE.SphereGeometry(0.2, 12, 6, 0, Math.PI * 2, 0, Math.PI / 2); cap.translate(0, 1.0, 0);
+        q.setFromUnitVectors(up, new THREE.Vector3(d[0], d[1], d[2]).normalize());
+        [leg, cap].forEach(function (gg) { gg.applyQuaternion(q); parts.push(gg); });
+      });
+      parts.push(new THREE.SphereGeometry(0.42, 16, 10));
+      var g = THREE.BufferGeometryUtils.mergeGeometries(parts.map(function (gg) { return gg.index ? gg.toNonIndexed() : gg; }));
+      g.computeVertexNormals();
+      return g;
+    })();
+    var tetMat = refs.tetMat = new THREE.MeshStandardMaterial({ color: 0xb9b4aa, roughness: 0.95 });
+    var tets = new THREE.InstancedMesh(tetGeo, tetMat, 96), tm4 = new THREE.Matrix4(), tq = new THREE.Quaternion(), te = new THREE.Euler(), tn = 0;
+    var tr2 = 11; function trr() { tr2 = (tr2 * 16807) % 2147483647; return tr2 / 2147483647; }
+    for (var tp = 0; tp < 96; tp++) {
+      var tzz = -188 + tp * 3.95 + (trr() - 0.5) * 1.6;
+      if (Math.abs(((tzz % 40) + 40) % 40) < 3.5) continue;              // the gaps in the wall stay open
+      var txx = 17.0 + trr() * 2.6, ts = 0.85 + trr() * 0.35;
+      te.set(trr() * 6.3, trr() * 6.3, trr() * 6.3); tq.setFromEuler(te);
+      tm4.compose(new THREE.Vector3(txx, 0.28 + trr() * 0.15, tzz), tq, new THREE.Vector3(ts, ts, ts));
+      tets.setMatrixAt(tn++, tm4);
+      if (tp % 2 === 0) PH.addCircle(txx, tzz, 0.8 * ts, "prop", 1.1);   // you can hop over (and the tide can't take you)
     }
+    tets.count = tn; tets.castShadow = true; tets.receiveShadow = true; tets.userData.noEdit = true;
+    var slots0 = scene.children.length;
+    scene.add(tets);
 
-    var beach = new THREE.Mesh(
-      new THREE.PlaneGeometry(34, 420),
-      new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1.0 })
-    );
-    beach.rotation.x = -Math.PI / 2;
-    beach.position.set(33, -0.05, 0);
+    // past the city's west wall: a strip of path, then broken rock down into the sea
+    if (LVS.Terrain && LVS.Terrain.rockGeo) {
+      var rgs = [LVS.Terrain.rockGeo(101), LVS.Terrain.rockGeo(202), LVS.Terrain.rockGeo(303, { flat: true })], rmat = LVS.Terrain.rockMat(0x8a8884);
+      var rr3 = 5; function r3() { rr3 = (rr3 * 16807) % 2147483647; return rr3 / 2147483647; }
+      var rims = rgs.map(function (g) { var im = new THREE.InstancedMesh(g, rmat, 260); im.count = 0; im.castShadow = true; im.receiveShadow = true; im.userData.noEdit = true; scene.add(im); return im; });
+      var rq = new THREE.Quaternion(), rm4 = new THREE.Matrix4(), ry = new THREE.Vector3(0, 1, 0);
+      for (var rz = -214; rz <= 212; rz += 1.9) {
+        for (var row = 0; row < 3; row++) {
+          var im = rims[Math.floor(r3() * 3)]; if (im.count >= 260) continue;
+          var rx = -158.5 - row * 2.6 - r3() * 1.4, rs = 1.1 + r3() * 1.1 - row * 0.1;
+          rq.setFromAxisAngle(ry, r3() * 6.3);
+          rm4.compose(new THREE.Vector3(rx, -0.25 - row * 0.55, rz + (r3() - 0.5) * 1.2), rq, new THREE.Vector3(rs, rs * (0.8 + r3() * 0.4), rs));
+          im.setMatrixAt(im.count++, rm4);
+        }
+      }
+      rims.forEach(function (im) { im.instanceMatrix.needsUpdate = true; im.computeBoundingSphere(); });
+    }
+    keepSlots(48 - (scene.children.length - slots0));          // there were 48 tetrapods
+
+    // the beach: sand that falls gently to a wandering waterline and on under the sea;
+    // darker where the waves keep it wet
+    var bgeo = new THREE.PlaneGeometry(58, 420, 87, 210);
+    bgeo.rotateX(-Math.PI / 2); bgeo.translate(45, 0, 0);
+    var bp = bgeo.attributes.position, bcol = new Float32Array(bp.count * 3);
+    for (var bi2 = 0; bi2 < bp.count; bi2++) {
+      var bx = bp.getX(bi2), bz = bp.getZ(bi2), by = beachY(bx, bz), dd = shoreX(bz) - bx;
+      bp.setY(bi2, by);
+      var wet = 1 - Math.max(0, Math.min(1, (dd - 0.5) / 5.5)), spec = 0.93 + 0.07 * Math.sin(bx * 1.7 + bz * 0.9) * Math.sin(bz * 2.3);
+      var k = (1 - wet * 0.34) * spec;
+      bcol[bi2 * 3] = k * (dd < 0 ? 0.8 : 1); bcol[bi2 * 3 + 1] = k * (dd < 0 ? 0.86 : 1); bcol[bi2 * 3 + 2] = k * (dd < 0 ? 0.84 : 1);
+    }
+    bgeo.setAttribute("color", new THREE.BufferAttribute(bcol, 3));
+    bgeo.computeVertexNormals();
+    var beach = new THREE.Mesh(bgeo, new THREE.MeshStandardMaterial({ map: sandTexture(), roughness: 1.0, vertexColors: true }));
     beach.receiveShadow = true;
     scene.add(beach);
     refs.beach = beach;
 
-    // turquoise-to-deep sea with vertex-coloured gradient and waves
-    var oceanGeo = new THREE.PlaneGeometry(170, 420, 40, 90);
+    // turquoise-to-deep sea with vertex-coloured gradient and waves (its shallow edge is
+    // see-through, so the waterline is wherever the seabed meets it: js/03f-water.js)
+    var oceanGeo = new THREE.PlaneGeometry(178, 420, 70, 120);
     oceanGeo.rotateX(-Math.PI / 2);
     var opos = oceanGeo.attributes.position;
     var ocol = new Float32Array(opos.count * 3);
@@ -575,24 +604,38 @@ LVS.World = (function () {
         vertexColors: true, specular: 0xbfdce8, shininess: 90, color: 0xffffff
       })
     );
-    ocean.position.set(135, -0.1, 0);
+    ocean.position.set(131, -0.1, 0);
     scene.add(ocean);
     refs.ocean = ocean;
     oceanBase = new Float32Array(opos.array);
+    // the swell dies down in the shallows (it never lifts the sea over the sand)
+    oceanAmp = new Float32Array(opos.count);
+    for (var va = 0; va < opos.count; va++) { var wx = opos.getX(va) + 131, wz = opos.getZ(va); oceanAmp[va] = Math.max(0.08, Math.min(1, (wx - shoreX(wz)) / 28)); }
 
-    // surf foam lines
-    [51.5, 54].forEach(function (fx, fi) {
-      var foam = new THREE.Mesh(
-        new THREE.PlaneGeometry(1.6 - fi * 0.6, 420),
-        new THREE.MeshBasicMaterial({ color: 0xf2fbff, transparent: true, opacity: 0.55 - fi * 0.15 })
-      );
-      foam.rotation.x = -Math.PI / 2;
-      foam.position.set(fx, -0.03, 0);
-      scene.add(foam);
-      if (fi === 0) ocean.userData.foam = foam; else ocean.userData.foam2 = foam;
-    });
-    // water hard-stop so nobody walks into the sea
-    PH.addBox(62, 0, 14, 460);
+    // surf: broken white water lapping along the waterline, and a line of breakers further out
+    var foamTex = (function () {
+      var c = makeCanvas(64, 256), g = c.getContext("2d");
+      g.clearRect(0, 0, 64, 256);
+      var R = 7; function rr() { R = (R * 16807) % 2147483647; return R / 2147483647; }
+      for (var f = 0; f < 900; f++) {
+        var fx = rr() * 64, fy = rr() * 256, a = Math.sin(fx / 64 * Math.PI);
+        g.fillStyle = "rgba(255,255,255," + (0.15 + 0.5 * a * rr()).toFixed(2) + ")";
+        g.beginPath(); g.ellipse(fx, fy, 1 + rr() * 4 * a, 1 + rr() * 7, 0, 0, Math.PI * 2); g.fill();
+      }
+      var t2 = new THREE.CanvasTexture(c); t2.wrapS = t2.wrapT = THREE.RepeatWrapping; t2.repeat.set(1, 60);
+      return t2;
+    })();
+    function surfStrip(off, w, op) {
+      var g = new THREE.PlaneGeometry(w, 420, 1, 210); g.rotateX(-Math.PI / 2);
+      var P = g.attributes.position;
+      for (var i = 0; i < P.count; i++) P.setX(i, P.getX(i) + shoreX(P.getZ(i)) + off);
+      var m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: foamTex, transparent: true, opacity: op, depthWrite: false }));
+      m.position.y = -0.04; m.renderOrder = 2; m.userData.noEdit = true;
+      scene.add(m); return m;
+    }
+    ocean.userData.foam = surfStrip(0.6, 2.2, 0.75);
+    ocean.userData.foam2 = surfStrip(5.5, 1.6, 0.4);
+    ocean.userData.foam2.position.y = 0.02;
 
     // hazy skyline across the bay (like the reference photo)
     var bayMat = new THREE.MeshBasicMaterial({ color: 0x8794a3 }); // hazy silhouettes across the bay
@@ -801,16 +844,17 @@ LVS.World = (function () {
       for (var i = 0; i < pos.count; i++) {
         var ix = i * 3;
         var x0 = oceanBase[ix], z0 = oceanBase[ix + 2];
-        pos.setY(i, Math.sin(x0 * 0.10 + t * 1.0) * 0.18 + Math.sin(z0 * 0.06 + t * 0.65 + x0 * 0.03) * 0.15);
+        pos.setY(i, (Math.sin(x0 * 0.10 + t * 1.0) * 0.18 + Math.sin(z0 * 0.06 + t * 0.65 + x0 * 0.03) * 0.15) * (oceanAmp ? oceanAmp[i] : 1));
       }
       pos.needsUpdate = true;
       ocean.geometry.computeVertexNormals();
       var foam = ocean.userData.foam, foam2 = ocean.userData.foam2;
       if (foam) {
-        foam.position.x = 51.5 + Math.sin(t * 0.55) * 1.1;
-        foam.material.opacity = 0.42 + Math.sin(t * 0.55) * 0.16;
+        foam.position.x = Math.sin(t * 0.55) * 1.1;              // the wash runs up the sand and back
+        foam.material.opacity = 0.55 + Math.sin(t * 0.55) * 0.2;
+        if (foam.material.map) foam.material.map.offset.y = t * 0.004;
       }
-      if (foam2) foam2.position.x = 54 + Math.sin(t * 0.4 + 1.5) * 0.8;
+      if (foam2) { foam2.position.x = Math.sin(t * 0.4 + 1.5) * 0.8; foam2.material.opacity = 0.3 + Math.sin(t * 0.4 + 1.5) * 0.12; }
       // scrolling wave ripples (normal map added by LVS.WorldAssets)
       var nm = ocean.material.normalMap;
       if (nm) { nm.offset.x = t * 0.011; nm.offset.y = t * 0.017; }
@@ -857,5 +901,5 @@ LVS.World = (function () {
     }
   }
 
-  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset, sun: function () { return sun; } };
+  return { build: build, update: update, facadeTexture: facadeTexture, setSunOffset: setSunOffset, sun: function () { return sun; }, shoreX: shoreX, beachY: beachY, onBeach: onBeach };
 })();
