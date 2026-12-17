@@ -1419,6 +1419,19 @@ couple.
       lie down, carry, talk …);
     - their shape keys: 59 face keys (moods, brows, eyes, mouth, the 15
       speech shapes), 4 eye-look keys, and Breath on the body.
+  - **They live their day with their own clips** (`js/06v-ownmoves.js`):
+    - standing: Idle, and now and then Look_Around;
+    - walking and running: Walk and Run_Loop;
+    - talking or teaching: Talk_Gesture_Loop;
+    - sitting at the TV, studying, riding: Sit_Idle; meals: Sit_Eat;
+    - asleep: Lying_Idle_Back, laid on the bed;
+    - gestures: Wave, Point, Nod, Jump_A, Push, Stumble, Look_Around;
+    - fighting: Fight_Idle_Loop, Punch, Kick, Hit_Reaction;
+    - in the water: Tread_Water_Loop, Swim_Freestyle_Loop,
+      Swim_Breaststroke_Underwater_Loop, Drowning_Struggle_Loop.
+
+    Cooking, washing, showering, praying, driving and car seats have no
+    clip of their own, so they keep the game's poses.
   - **Their faces live:** they blink, smile now and then, glance about and
     breathe, and their lips go through the speech shapes when they talk.
     The 🙂 Face moods and the Face Studio work on them. The face tracks in

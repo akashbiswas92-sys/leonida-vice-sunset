@@ -395,7 +395,9 @@ LVS.Animator = (function () {
     // (they win over the default player clips; 'pose' clips from fights and
     // daily life are not touched)
     // ...but a clip you captured in 🎥 MoCap for this move wins over the model's own
-    if (rig.native && !(clip && clip.frames && clip.frames.length) && LVS.NativeAnim.apply(rig, mode, t)) {
+    // a clip of the model's own by name ({native: "Sit_Idle", hipsY}: js/06v-ownmoves.js)
+    if (rig.native && !(clip && clip.frames && clip.frames.length) && LVS.NativeAnim.apply(rig, mode, t, clip && clip.native)) {
+      if (clip && clip.hipsY !== undefined) rig.bones[0].position.y = (rig.hipsRestY || rig.native.hips0.y) + clip.hipsY;
       var exN = rig.extraBones || [];
       for (var en = 0; en < exN.length; en++) applyRestAndDelta(rig, (rig.nFixed || 23) + en, 0, 0, 0, restPose);
       if (rig.skeleton) rig.skeleton.update();

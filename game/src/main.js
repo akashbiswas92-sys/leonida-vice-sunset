@@ -52,6 +52,7 @@ import "../js/06o-relations.js";
 import "../js/06p-society.js";
 import "../js/06q-ages.js";
 import "../js/06t-women.js";
+import "../js/06v-ownmoves.js";
 import "../js/05e-fashionstudio.js";
 import "../js/05f-softbody.js";
 import "../js/05g-hairstudio.js";
