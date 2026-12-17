@@ -9,6 +9,8 @@
          top) right back to the scalp, 1 is as it was, more makes it bigger
        Volume: the whole head of hair, fuller or flatter
      "Only the back and top" (on by default) leaves the face and fringe.
+   - Hairstyle: a body that comes with several (Naina, Zara) wears one of
+     them, Bald, Bun, Ponytail or Open, changed any time (a bun at first).
    - Hair meshes (by name or material: hair, bun, ponytail, braid, fringe):
      show or hide each one, and tint them a colour.
    - 📌 Fix: a hair mesh that isn't skinned (it floats, or stays behind when
@@ -28,7 +30,11 @@ LVS.HairStudio = (function () {
   function player() { return st && st.player; }
   function rig() { var p = player(); return p && p.rig && !p.rig.isProcedural && p.rig.skeleton ? p.rig : null; }
   function who() { var p = player(); if (!p) return "none"; if (p.resident) return "res:" + p.resident.id; return "cast:" + (LVS.Cast && LVS.Cast.active ? LVS.Cast.active() : "hero"); }
-  function blank() { return { k: 1, vol: 1, backOnly: true, hide: {}, tint: null, tintAmt: 0, pins: {}, items: [] }; }
+  function blank() { return { k: 1, vol: 1, backOnly: true, hide: {}, tint: null, tintAmt: 0, pins: {}, items: [], style: "bun" }; }
+  /* a body that comes with several hair styles (Naina, Zara: js/06c-cast.js): one is worn */
+  var STYLE_LBL = [["bald", "🧑‍🦲 Bald"], ["bun", "🍡 Bun"], ["ponytail", "🎀 Ponytail"], ["open", "💁 Open"]];
+  function styleOf(m) { var q = [].concat(m.material || [])[0]; return q && q.userData && q.userData.hairStyle; }
+  function stylesOn(r) { var o = {}; meshes(r).forEach(function (m) { var k = styleOf(m); if (k) o[k] = 1; }); return o; }
   function cfg() { try { var c = JSON.parse(localStorage.getItem("lvs-hair-" + who()) || "null"); if (c) { var b = blank(); for (var k in b) if (c[k] === undefined) c[k] = b[k]; return c; } } catch (e) {} return blank(); }
   function save(c) { try { localStorage.setItem("lvs-hair-" + who(), JSON.stringify(c)); } catch (e) { toast("Couldn't save: storage full"); } }
 
@@ -115,8 +121,9 @@ LVS.HairStudio = (function () {
     meshes(r).forEach(function (m) {
       var key = meshKey(m);
       if (m.isSkinnedMesh && !m.userData.isCloth) any = reshape(m, c) || any;
-      if (isHairMesh(m)) {
-        m.visible = !c.hide[key];
+      if (styleOf(m)) m.visible = styleOf(m) === c.style && !c.hide[key];
+      else if (isHairMesh(m)) m.visible = !c.hide[key];
+      if (isHairMesh(m) || styleOf(m)) {
         var mats = [].concat(m.material || []);
         mats.forEach(function (q, j) {
           if (!q || !q.color) return;
@@ -194,12 +201,18 @@ LVS.HairStudio = (function () {
     if (!panel || !open) return;
     var r = rig(), h = '<div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px"><b style="font-size:15px">💇 Hair Studio</b><button data-a="close" style="' + BTN + '">✕</button></div>';
     if (!r) { panel.innerHTML = h + '<div style="opacity:.8">Play a rigged character first.</div>'; return; }
-    var c = cfg(), hi = headIndex(r), hm = meshes(r).filter(isHairMesh);
+    var c = cfg(), hi = headIndex(r), hm = meshes(r).filter(function (m) { return isHairMesh(m) && !styleOf(m); });
     if (hi < 0) h += '<div style="color:#ffb3b3;font-size:12px">This skeleton has no head bone the studio can find: trimming is off, but you can still add hair to any bone.</div>';
     h += '<div style="opacity:.75;font-size:11px;margin-bottom:4px">The hair of the body is whatever moves with the head. Take a bun or a ponytail in, or make it all fuller.</div>' +
       sl("k", "Bun & hair beyond the head (0 = gone)", c.k, 0, 1.6, 0.02) + sl("vol", "Volume", c.vol, 0.8, 1.25, 0.01) +
       '<label style="font-size:12px"><input type="checkbox" data-k="backOnly"' + (c.backOnly ? " checked" : "") + '> Only the back and top (keep the face and fringe)</label>' +
       '<div><button data-a="nobun" style="' + BTN + '">✂ Remove the bun</button><button data-a="reset" style="' + BTN + '">↺ As it was</button></div>';
+    var so = stylesOn(r);
+    if (Object.keys(so).length) {
+      h += '<div style="margin-top:8px"><b>Hairstyle</b> <span style="opacity:.6;font-size:11px">(change it any time)</span></div><div>' + STYLE_LBL.filter(function (L) { return L[0] === "bald" || so[L[0]]; }).map(function (L) {
+        return '<button data-a="style" data-s="' + L[0] + '" style="' + BTN + (c.style === L[0] ? "background:rgba(224,69,123,0.9);" : "") + '">' + L[1] + '</button>';
+      }).join("") + '</div>' + (so.open ? '<div style="opacity:.6;font-size:11px">Open hair is heavy (73k vertices): slower on phones.</div>' : '');
+    }
     h += '<div style="margin-top:8px"><b>Hair meshes</b></div>';
     if (!hm.length) h += '<div style="opacity:.7;font-size:12px">None by name: the hair is part of the body (the sliders above still work).</div>';
     hm.forEach(function (m) {
@@ -234,6 +247,14 @@ LVS.HairStudio = (function () {
     if (a === "close") { toggle(false); return; }
     if (a === "nobun") { edit(function (c) { c.k = 0; c.backOnly = true; }, true); toast("✂ The bun is taken in to the scalp"); return; }
     if (a === "reset") { edit(function (c) { c.k = 1; c.vol = 1; c.tintAmt = 0; c.hide = {}; }, true); return; }
+    if (a === "style") {
+      var sty = b.dataset.s;
+      edit(function (c) { c.style = sty; }, true);
+      // the body she walks about in when you play someone else wears it too
+      var p = player(), src = p && p.customSrc;
+      if (src) src.traverse(function (o) { if (o.isMesh && styleOf(o)) o.visible = styleOf(o) === sty; });
+      return;
+    }
     if (a === "hide") { edit(function (c) { c.hide[b.dataset.m] = !c.hide[b.dataset.m]; }, true); return; }
     if (a === "pin") { edit(function (c) { c.pins[b.dataset.m] = !c.pins[b.dataset.m]; }, true); toast("📌 Pinned to the head"); return; }
     if (a === "load") { pickFile(); return; }

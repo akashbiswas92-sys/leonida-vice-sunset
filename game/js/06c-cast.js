@@ -26,11 +26,17 @@ LVS.Cast = (function () {
     { id: "ria", name: "Ria", file: "assets/ria.glb", height: 1.66, outfit: "Linen day", at: [12.0, 18], dir: 1 },
     { id: "anya", name: "Anya", file: "assets/anya.glb", height: 1.63, outfit: "Silk saree", at: [-12.0, -24], dir: 1, nails: true },
     // the two women's bodies with their full rig, 75 clips and face keys (js/06t-women.js):
-    // loaded when asked (they are big), with the hair style picked in the panel
-    { id: "naina", name: "Naina", file: "assets/people/women/naina.glb", hair: "bun", height: 1.61, outfit: "Linen day", at: [-12.2, 6], dir: -1, onDemand: true, women: true },
-    { id: "zara", name: "Zara", file: "assets/people/women/zara.glb", hair: "ponytail", height: 1.52, outfit: "Campus", at: [12.0, -6], dir: 1, onDemand: true, women: true }
+    // loaded when asked (they are big); all their hair styles come along (💇 Hair Studio)
+    { id: "naina", name: "Naina", file: "assets/people/women/naina.glb", height: 1.61, outfit: "Linen day", at: [-12.2, 6], dir: -1, onDemand: true, women: true },
+    { id: "zara", name: "Zara", file: "assets/people/women/zara.glb", height: 1.52, outfit: "Campus", at: [12.0, -6], dir: 1, onDemand: true, women: true }
   ];
-  var HAIRS = { bun: "Bun", ponytail: "Ponytail", open: "Open hair (heavy)", bald: "No hair" };
+  // their hair styles all come with them; 💇 Hair Studio picks the one worn (a bun at first)
+  var STYLES = ["bun", "ponytail", "open"];
+  function wearStyle(src, id) {
+    var c = null; try { c = JSON.parse(localStorage.getItem("lvs-hair-cast:" + id) || "null"); } catch (e) {}
+    var want = (c && c.style) || "bun";
+    src.traverse(function (o) { var q = o.isMesh && [].concat(o.material)[0]; if (q && q.userData.hairStyle) o.visible = q.userData.hairStyle === want; });
+  }
   var st = null, recs = {}, order = [], active = "hero", btn = null, panel = null, started = false;
   var POP = function () { return LVS.Population && LVS.Population.ready && LVS.Population.ready() ? LVS.Population : null; };
 
@@ -295,7 +301,8 @@ LVS.Cast = (function () {
   /* ---------------- loading characters ---------------- */
   function load(def) {
     var got = def.src ? Promise.resolve(def.src) : def.buf ? loadBuf(def)
-      : def.women ? LVS.Character.loadParts(base() + def.file, def.hair === "bald" ? [] : [base() + def.file.replace(/\.glb$/, "_hair_" + def.hair + ".glb")])
+      : def.women ? LVS.Character.loadParts(base() + def.file, STYLES.map(function (k) { return base() + def.file.replace(/\.glb$/, "_hair_" + k + ".glb"); }), STYLES)
+        .then(function (src) { wearStyle(src, def.id); return src; })
       : LVS.Character.loadFromUrl(base() + def.file);
     return got.then(function (src) {
       if (def.bare !== false && !def.added) src.userData.baseBody = true;
@@ -1012,10 +1019,6 @@ LVS.Cast = (function () {
         "color:#fff;border:1px solid rgba(255,255,255,0.18);border-radius:16px;padding:12px;font:13px system-ui;display:none;box-sizing:border-box;";
       document.body.appendChild(panel);
       panel.addEventListener("click", onPanelClick);
-      panel.addEventListener("change", function (e) {
-        var t = e.target; if (!t || t.dataset.c !== "hair") return;
-        var dd = DEFS.filter(function (x) { return x.id === t.dataset.id; })[0]; if (dd) dd.hair = t.value;
-      });
       // no redraw under a finger: a tap that lands mid-redraw would be lost
       ["pointerdown", "touchstart", "wheel", "scroll"].forEach(function (ev) { panel.addEventListener(ev, function () { touchedAt = Date.now(); }, { passive: true }); });
       panel.addEventListener("change", function (e) {
@@ -1046,7 +1049,6 @@ LVS.Cast = (function () {
   function onPanelClick(e) {
     var b = e.target.closest("[data-c]"); if (!b) return;
     var c = b.dataset.c, P = LVS.Population;
-    if (c === "hair") return;
     if (c === "close") { panel.style.display = "none"; return; }
     if (c === "ld-file") { pickFile(); return; }
     if (c === "ld-url") { var u = prompt("Link to a .glb, .gltf, .fbx or .obj model:", "https://"); if (u && /^https?:\/\/.+/i.test(u.trim())) openLoad({ url: u.trim() }); return; }
@@ -1124,10 +1126,8 @@ LVS.Cast = (function () {
       var failed = stt.indexOf("failed") === 0;
       if (stt === "ondemand") {
         h += '<div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">' +
-          '<span style="min-width:0"><b>' + def.name + '</b> <span style="opacity:.6;font-size:11px">full rig · 75 moves · face keys</span></span><span style="white-space:nowrap">' +
-          '<select data-c="hair" data-id="' + def.id + '" style="' + BTN + 'margin-right:4px">' + Object.keys(HAIRS).map(function (k) {
-            return '<option value="' + k + '"' + (def.hair === k ? " selected" : "") + '>' + HAIRS[k] + '</option>'; }).join("") + '</select>' +
-          '<button type="button" data-c="retry" data-id="' + def.id + '" style="' + BTN + '">Load</button></span></div>';
+          '<span style="min-width:0"><b>' + def.name + '</b> <span style="opacity:.6;font-size:11px">full rig · 75 moves · face keys · hair: bald, bun, ponytail, open (💇 Hair Studio)</span></span>' +
+          '<button type="button" data-c="retry" data-id="' + def.id + '" style="' + BTN + '">Load</button></div>';
         return;
       }
       h += '<div style="display:flex;justify-content:space-between;align-items:center;padding:6px 0;border-top:1px solid rgba(255,255,255,.08)">' +

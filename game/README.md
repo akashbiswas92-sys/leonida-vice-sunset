@@ -1409,9 +1409,11 @@ couple.
   younger, Naina if they are 36 to 59.
   - **Who wears them:** only adult women. Children, girls and babies never
     do.
-  - **Hair:** Zara wears a ponytail and Naina a bun. In 👥 Cast, both can
-    also be loaded as playable characters with any of their hair styles:
-    bun, ponytail, open (heavy: 73k vertices) or none.
+  - **Hair:** as residents, Zara wears a ponytail and Naina a bun. In
+    👥 Cast both can be loaded as playable characters; they come with all
+    their hair styles and start in a bun. 💇 Hair Studio → Hairstyle
+    switches between Bald, Bun, Ponytail and Open (heavy: 73k vertices) any
+    time, saved per character.
   - **What is kept:**
     - the full body rig (71 bones: body, fingers, pelvis and 17 controller
       bones) and its skin weights;

@@ -234,7 +234,7 @@ LVS.Character = (function () {
   /* A body and its parts in other files (hair ...), all skinned to the same
      bones by name: the parts move onto the body's skeleton, so the rig
      builder takes their weights with the body's. */
-  function loadParts(bodyUrl, partUrls) {
+  function loadParts(bodyUrl, partUrls, tags) {
     return LVS.ensureGLTFLoader().then(function () {
       var get = function (u) {
         return new Promise(function (res, rej) { new THREE.GLTFLoader().load(u, res, undefined, rej); });
@@ -245,14 +245,16 @@ LVS.Character = (function () {
       scene.traverse(function (o) { if (!sk && o.isSkinnedMesh && o.skeleton && o.skeleton.bones.length > 10) { sk = o.skeleton; host = o; } });
       if (sk) {
         var byName = {}; sk.bones.forEach(function (b, i) { byName[b.name] = i; });
-        all.slice(1).forEach(function (part) {
-          var ps = part.scene || part.scenes[0], meshes = [];
+        all.slice(1).forEach(function (part, pi) {
+          var ps = part.scene || part.scenes[0], meshes = [], tag = tags && tags[pi];
           ps.traverse(function (o) { if (o.isSkinnedMesh && o.geometry.attributes.skinIndex) meshes.push(o); });
           meshes.forEach(function (m) {
             var map = m.skeleton.bones.map(function (b) { var i = byName[b.name]; return i === undefined ? 0 : i; });
             var si = m.geometry.attributes.skinIndex, n = si.count, out = new Uint16Array(n * 4);
             for (var v = 0; v < n; v++) { out[v * 4] = map[si.getX(v)]; out[v * 4 + 1] = map[si.getY(v)]; out[v * 4 + 2] = map[si.getZ(v)]; out[v * 4 + 3] = map[si.getW(v)]; }
             m.geometry.setAttribute("skinIndex", new THREE.Uint16BufferAttribute(out, 4));
+            // a hair style: its materials say which (the Hair Studio picks one to wear)
+            if (tag) [].concat(m.material).forEach(function (q) { if (q) q.userData.hairStyle = tag; });
             var bm = m.bindMatrix.clone();
             host.parent.add(m);
             m.position.copy(host.position); m.quaternion.copy(host.quaternion); m.scale.copy(host.scale);
