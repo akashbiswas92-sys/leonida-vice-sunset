@@ -117,7 +117,7 @@ function subPrim(doc, buf, prim, triPick, withTargets, keepT) {
   prim.listSemantics().forEach((s) => p.setAttribute(s, copyAttr(doc, buf, prim.getAttribute(s), verts)));
   if (withTargets) prim.listTargets().forEach((t, ti) => {
     if (!keepT[ti]) return;
-    const nt = doc.createPrimitiveTarget();
+    const nt = doc.createPrimitiveTarget(t.getName());   // the writer takes targetNames from these
     t.listSemantics().forEach((s) => nt.setAttribute(s, copyAttr(doc, buf, t.getAttribute(s), verts)));
     p.addTarget(nt);
   });
@@ -173,7 +173,10 @@ async function body(file, who) {
   // the clips' shape-key tracks: from the old body to the face, the kept keys only
   root.listAnimations().forEach((a) => a.listChannels().forEach((ch) => {
     if (ch.getTargetNode() !== bodyNode || ch.getTargetPath() !== "weights") return;
-    const s = ch.getSampler(), o = s.getOutput(), oa = o.getArray(), nk = names.length, frames = oa.length / nk;
+    const s = ch.getSampler(), o = s.getOutput(), raw = o.getArray(), nk = names.length, frames = raw.length / nk;
+    // packed (normalised integer) weights back to 0..1
+    const sc = !o.getNormalized() ? 1 : raw instanceof Int16Array ? 1 / 32767 : raw instanceof Uint16Array ? 1 / 65535 : raw instanceof Int8Array ? 1 / 127 : raw instanceof Uint8Array ? 1 / 255 : 1;
+    const oa = Float32Array.from(raw, (v) => Math.max(0, v * sc));
     const na = new Float32Array(frames * faceNames.length);
     for (let fr = 0; fr < frames; fr++) { let c = 0; for (let k = 0; k < nk; k++) if (keepT[k]) na[fr * faceNames.length + c++] = oa[fr * nk + k]; }
     s.setOutput(doc.createAccessor().setType("SCALAR").setArray(na).setBuffer(buf));

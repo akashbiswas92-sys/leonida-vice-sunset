@@ -77,7 +77,26 @@ LVS.NativeAnim = (function () {
         if (prop === "quaternion") q.push([bi, tr.createInterpolant()]);
         else if (prop === "position" && bones[bi].parent < 0) p = [bi, tr.createInterpolant()];
       });
-      return { name: c.name, duration: c.duration || 1, q: q, p: p };
+      var rec = { name: c.name, duration: c.duration || 1, q: q, p: p };
+      // the shape keys over the clip (face, eyes, breath: the women's bodies, js/06t-women.js), by name
+      var seen = {};
+      c.tracks.forEach(function (tr) {
+        if (!/\.morphTargetInfluences$/.test(tr.name)) return;
+        var nd = tr.name.slice(0, tr.name.lastIndexOf(".")), o = gltfScene.getObjectByName(nd) || gltfScene.getObjectByProperty("uuid", nd);
+        var d = o && o.morphTargetDictionary;
+        if (!d) return;
+        var names = []; Object.keys(d).forEach(function (k2) { names[d[k2]] = k2; });
+        var n = names.length, vals = tr.values;
+        if (!n || vals.length !== tr.times.length * n || names.every(function (nm) { return seen[nm]; })) return;
+        // packed (quantised) values back to 0..1
+        var sc = vals instanceof Int16Array ? 1 / 32767 : vals instanceof Uint16Array ? 1 / 65535 : vals instanceof Int8Array ? 1 / 127 : vals instanceof Uint8Array ? 1 / 255 : 1;
+        var any = false, fv = new Float32Array(vals.length);
+        for (var vi = 0; vi < vals.length; vi++) { fv[vi] = vals[vi] * sc; if (Math.abs(fv[vi]) > 0.01) any = true; }
+        if (!any) return;
+        names.forEach(function (nm) { seen[nm] = 1; });
+        (rec.morph || (rec.morph = [])).push({ times: tr.times, values: fv, names: names });
+      });
+      return rec;
     }).filter(function (c) { return c.q.length > 8; });
     // a skeleton the game can't read (no hips, arms and legs) is left alone
     var nms = {}; bones.forEach(function (r) { nms[r.name] = 1; });
@@ -221,6 +240,14 @@ LVS.NativeAnim = (function () {
 
   /* Pose rig from its native clip for this mode. Returns false when there is
      no clip for it (the Animator then poses the rig as usual). */
+  // the clip's face keys at time t, for js/06t-women.js to show
+  function morphAt(rig, M, t) {
+    var T = M.times, n = M.names.length, lo = 0, hi = T.length - 1;
+    if (t <= T[0]) hi = 0; else if (t >= T[hi]) lo = hi;
+    else while (hi - lo > 1) { var mid = (lo + hi) >> 1; if (T[mid] <= t) lo = mid; else hi = mid; }
+    var a = hi > lo ? (t - T[lo]) / (T[hi] - T[lo]) : 0, out = rig._fkeys, V = M.values;
+    for (var i = 0; i < n; i++) { var v = V[lo * n + i] + (V[hi * n + i] - V[lo * n + i]) * a; if (v > 0.003 && out["k:" + M.names[i]] === undefined) out["k:" + M.names[i]] = v; }
+  }
   function apply(rig, mode, t, clipName) {
     var nv = rig.native; if (!nv) return false;
     var clip = clipName ? nv.na.clips.filter(function (c) { return c.name === clipName; })[0] : nv.modes[mode];
@@ -229,6 +256,7 @@ LVS.NativeAnim = (function () {
     if (lifts[clip.name] === undefined) { lifts[clip.name] = 0; lifts[clip.name] = groundLift(rig, clip); }
     var T = clip.duration, tt = ((t % T) + T) % T;
     sample(nv.na, clip, tt, nv.buf);
+    if (clip.morph) { rig._fkeys = {}; for (var mi = 0; mi < clip.morph.length; mi++) morphAt(rig, clip.morph[mi], tt); rig._fkeysT = performance.now(); }
     var B = nv.na.bones, wq = nv.buf.wq, map = nv.map, tgt = nv.tgt, bones = rig.bones;
     for (var oi = 0; oi < nv.order.length; oi++) {
       var k = nv.order[oi], ni = map[k];

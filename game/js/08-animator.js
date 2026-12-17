@@ -402,6 +402,11 @@ LVS.Animator = (function () {
       return;
     }
     var f = sampleClip(clip, t * ((clip && clip.speed) || 1));
+    // shape keys in the frames (🎞 Keyframe Studio, "k:<key>"): the face shows them (js/06t-women.js)
+    if (f && clip) {
+      if (clip._fk === undefined) { clip._fk = false; for (var fk in clip.frames[0]) if (fk.charCodeAt(0) === 107 && fk.charAt(1) === ":") { clip._fk = true; break; } }
+      if (clip._fk) { rig._fkeys = f; rig._fkeysT = performance.now(); }
+    }
     if (!f) {
       f = { hipsY: 0, spineX: 0, spineY: 0, headY: 0, uArmLX: 0, uArmLZ: 0, fArmLX: -0.15, uArmRX: 0, uArmRZ: 0, fArmRX: -0.15, thLX: 0, shLX: 0, thRX: 0, shRX: 0 };
       if (mode === "walk" || mode === "sprint") {

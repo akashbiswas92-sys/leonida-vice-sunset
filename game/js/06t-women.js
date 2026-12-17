@@ -11,8 +11,10 @@
      glancing about, breathing; eyes shut while they sleep;
    - for the player or a cast member in one: the 🙂 Face moods and the Face
      Studio's sliders (js/06g-face.js) are turned into these keys;
-   - every key can be set by hand in the 🔑 Key Studio (js/06u-keystudio.js),
-     posed and keyframed.
+   - every key can be set by hand in the 🎞 Keyframe Studio (js/10b-keystudio.js,
+     "🔑" groups), keyed on its timeline with the bones and saved as an action;
+   - the body's own clips carry face tracks (Expressions_Showcase,
+     Talk_Visemes_Showcase ...): they play with the clip (js/08c-nativeanim.js).
    Each person also has a resting face of their own: a few keys (cheeks,
    mouth corners, brows, nose, upper lip, eyes) set a little, from their
    seed, so no two look the same; the features, rig, weights and the way
@@ -121,6 +123,16 @@ LVS.Women = (function () {
     return w;
   }
 
+  /* shape keys a clip is showing right now (a native clip's own face
+     track, or keys set in the 🎞 Keyframe Studio): they win */
+  function clipKeys(rig, w) {
+    var f = rig && rig._fkeys;
+    if (!f || performance.now() - (rig._fkeysT || 0) > 250) return false;
+    var face = false;
+    for (var k in f) if (k.charCodeAt(0) === 107 && k.charAt(1) === ":") { w[k.slice(2)] = f[k]; if (k !== "k:Breath" && f[k] > 0.05) face = true; }
+    return face;          // only breathing: the living face (talk, glances) goes on
+  }
+
   /* residents in these bodies (from js/06e-talk.js, for people up close) */
   function resident(R, draw, dt, o) {
     var K = keysOf(draw.root);
@@ -130,7 +142,8 @@ LVS.Women = (function () {
     K.sm = (K.sm || 0) + ((R._wSmOn && !o.lying ? 0.55 : 0) - (K.sm || 0)) * Math.min(1, dt * 4);
     var w = { Happy: K.sm * 0.7, MouthSmile_L: K.sm * 0.4, MouthSmile_R: K.sm * 0.4 };
     if (R.ctl && R.ctl.mode === "fight") { w = { Angry: 0.8 }; }
-    life(K, dt, { w: w, shut: o.lying ? 1 : 0, talk: o.talk, noGlance: o.lying, puffed: R.mode === "sprint" });
+    var held = clipKeys(draw, w);
+    life(K, dt, { w: w, shut: o.lying ? 1 : 0, talk: o.talk && !held, noGlance: o.lying || held, puffed: R.mode === "sprint" });
     apply(draw.root, w);
     return true;
   }
@@ -163,7 +176,8 @@ LVS.Women = (function () {
     F.shutS[1] += ((want.winkL || 0) - F.shutS[1]) * k; F.shutS[-1] += ((want.winkR || 0) - F.shutS[-1]) * k;
     // keys set by hand (Key Studio) and saved expressions with keys go on top
     if (want.keys) Object.keys(want.keys).forEach(function (n) { w[n] = want.keys[n]; });
-    life(K, dt, { w: w, shut: want.shut || 0, talk: talking });
+    var held = clipKeys(rig, w);
+    life(K, dt, { w: w, shut: want.shut || 0, talk: talking && !held, noGlance: held });
     apply(rig.root, w);
   }
 
