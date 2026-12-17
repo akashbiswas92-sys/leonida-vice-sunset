@@ -1434,6 +1434,22 @@ couple.
 
     Cooking, washing, showering, praying, driving and car seats have no
     clip of their own, so they keep the game's poses.
+  - **🎞 Animations tab** (Studios → 🎞 Animations, `js/06w-animset.js`):
+    pick the animation for each part of the day.
+    - Who: ⭐ every grown-up resident (the defaults), one resident (listed
+      by family; their choices win over the defaults), or one playable
+      character (Hero, Zia, Ria, Anya, Naina, Zara, loaded ones, or the
+      resident you're playing).
+    - Resident slots: standing, walking, running, talking, sitting, eating,
+      asleep, cooking, washing, showering, praying, at work, driving, on
+      guard, punching, kicking, getting hit, swimming, treading water,
+      drowning. Player slots: standing, walking, running, jumping.
+    - Each slot plays one of: ✨ default; 🎮 the game's shared pose; one of
+      the body's own clips; one of your 🤝 Action Studio actions; or a 👋
+      gesture. A body without the chosen clip keeps the default.
+    - Choices are saved in the browser (`localStorage` "lvs-anims").
+    - 🛡 Children, toddlers and babies are never listed and always keep the
+      game's own animations.
   - **Their faces live:** they blink, smile now and then, glance about and
     breathe, and their lips go through the speech shapes when they talk.
     The 🙂 Face moods and the Face Studio work on them. The face tracks in

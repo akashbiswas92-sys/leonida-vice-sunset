@@ -1413,15 +1413,25 @@ LVS.Population = (function () {
       var spd = moving ? (R.ctl ? R.ctlSpeed : GF ? GF.speed : (R.act === "play" ? R.speed * 1.6 : R.speed)) : 0;
       R.animT += dt * (moving ? Math.max(0.6, Math.min(1.6, spd / 1.3)) : 1);
       // a body with its own clips does its day with them (js/06v-ownmoves.js)
-      var own = LVS.OwnMoves && draw.native ? LVS.OwnMoves.pick(R, draw, { moving: moving, GF: GF, lying: lying }) : null;
+      // 🎞 your choices (js/06w-animset.js; never for a child), else the body's own clips
+      var us = LVS.AnimSet ? LVS.AnimSet.forResident(R, draw, { moving: moving, spd: spd, GF: GF, lying: lying }) : null;
+      var own = us ? (us.native ? us : null) : (LVS.OwnMoves && draw.native ? LVS.OwnMoves.pick(R, draw, { moving: moving, GF: GF, lying: lying }) : null);
       var every = d2 < 625 ? 1 : (d2 < 2500 ? 2 : 4), fresh = false;
+      if (us && us.frames) {
+        if ((frame + i) % every === 0) {
+          LVS.Animator.update(draw, "pose", us.t, R.body ? R.body.restPose : kinds[formOf(R)].restPose, { pose: us.frames });
+          if (LVS.Talk && d2 < 625) LVS.Talk.face(R, draw, dt, d2);
+        }
+        var shu = d2 < 900; if (shu !== R.shadow) { R.shadow = shu; R.meshes.forEach(function (m) { m.castShadow = shu; }); }
+        continue;
+      }
       if (own) {
         if ((frame + i) % every === 0) {
           LVS.Animator.update(draw, "pose", own.t, R.body ? R.body.restPose : kinds[formOf(R)].restPose, { pose: { native: own.name, hipsY: own.hipsY } });
           fresh = true;
           if (LVS.Talk && d2 < 625) LVS.Talk.face(R, draw, dt, d2);
         }
-        if (own.flat && !LVS.OwnMoves.place(R, draw, own, fresh)) own = null;
+        if (own.flat && !LVS.OwnMoves.place(R, draw, own, fresh) && !own.user) own = null;   // (your choice stays, as laid)
         if (own) { var sh0 = d2 < 900; if (sh0 !== R.shadow) { R.shadow = sh0; R.meshes.forEach(function (m) { m.castShadow = sh0; }); } continue; }
       }
       if ((frame + i) % every === 0) {

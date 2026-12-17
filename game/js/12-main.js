@@ -211,6 +211,7 @@ LVS.Main = (function () {
     if (LVS.KeyStudio && LVS.KeyStudio.isOpen()) LVS.KeyStudio.toggle(false);
     if (LVS.Collide && LVS.Collide.isOpen()) LVS.Collide.toggle(false);
     if (LVS.ActionStudio && LVS.ActionStudio.isOpen()) LVS.ActionStudio.toggle(false);
+    if (LVS.AnimSet && LVS.AnimSet.isOpen()) LVS.AnimSet.toggle(false);
   }
   var STUDIOS = [
     { id: "rerig", label: "🦴 Re-Rig", note: "fix bones & weights", need: "custom",
@@ -229,6 +230,9 @@ LVS.Main = (function () {
     { id: "keys", label: "🎞 Keyframe Studio", note: "pose by hand, keys on a timeline, elastic stretch", need: "rig",
       go: function () { var on = LVS.KeyStudio.isOpen(); closeSideStudios(); if (!on) LVS.KeyStudio.toggle(true); },
       on: function () { return LVS.KeyStudio && LVS.KeyStudio.isOpen(); } },
+    { id: "anims", label: "🎞 Animations", note: "set each resident's and character's animations",
+      go: function () { var on = LVS.AnimSet.isOpen(); closeSideStudios(); if (!on) LVS.AnimSet.toggle(true); },
+      on: function () { return LVS.AnimSet && LVS.AnimSet.isOpen(); } },
     { id: "quality", label: function () { return "⚙ Graphics: " + LVS.Quality.label(); }, note: "tap to change: Auto, Low, Medium, High",
       go: function () { var l = LVS.Quality.cycle(); if (window.showToast) window.showToast("⚙ Graphics: " + l, 1800); } },
     { id: "mocap", label: "🎬 MoCap", note: "moves from a video",
@@ -750,6 +754,7 @@ LVS.Main = (function () {
       var xa = !fa && LVS.ActionStudio ? LVS.ActionStudio.playerAnim(moving) : null;   // 🤝 your own actions (js/06n-actionstudio.js)
       var ac = !fa && !xa && LVS.Actions ? LVS.Actions.current(moving) : null;          // 🎬 the model's extra actions
       var rp = !fa && !ac && LVS.Cast ? LVS.Cast.playerPose(moving) : null;      // a resident's day: sitting, cooking, asleep
+      var ua = null;                                                                   // 🎞 Animations tab
       var ks = LVS.KeyStudio && LVS.KeyStudio.pose ? LVS.KeyStudio.pose() : null;     // 🎞 posing in the Keyframe Studio (js/10b-keystudio.js)
       if (ks) LVS.Animator.update(p.rig, "pose", ks.t, p.restPose, { pose: ks.clip });
       else if (fa && fa.native && LVS.Animator.playNative(p.rig, fa.native, fa.t, p.restPose)) { /* its own punch, kick, block */ }
@@ -762,6 +767,8 @@ LVS.Main = (function () {
       else if (xa) LVS.Animator.update(p.rig, "pose", xa.t, p.restPose, xa.clips);
       else if (ac && LVS.Animator.playNative(p.rig, ac.name, ac.t, p.restPose)) { /* played */ }
       else if (rp && rp.clips) LVS.Animator.update(p.rig, "pose", st.elapsed, p.restPose, rp.clips);
+      else if ((ua = LVS.AnimSet ? LVS.AnimSet.forPlayer(mode, mode === "jump" ? p.airT : st.elapsed) : null) && ua.native && LVS.Animator.playNative(p.rig, ua.native, ua.t, p.restPose)) { /* 🎞 your choice (js/06w-animset.js) */ }
+      else if (ua && ua.frames) LVS.Animator.update(p.rig, "pose", ua.t, p.restPose, { pose: ua.frames });
       else LVS.Animator.update(p.rig, mode, mode === "jump" ? p.airT : st.elapsed, p.restPose, st.mocapClips);
       if (rp && rp.lie && p.root) { p.root.rotation.x = -Math.PI / 2; p.root.position.y += rp.lie + 0.1 * p.root.scale.y / 0.97; p._lying = true; }
       else if (p._lying && p.root) { p.root.rotation.x = 0; p._lying = false; }
@@ -876,6 +883,7 @@ LVS.Main = (function () {
     if (LVS.WorldStudio) LVS.WorldStudio.init(st);
     if (LVS.SoftBody) LVS.SoftBody.init(st);                // soft, bouncy body parts (js/05f-softbody.js)
     if (LVS.HairStudio) LVS.HairStudio.init(st);
+    if (LVS.AnimSet) LVS.AnimSet.init(st);                 // 🎞 Animations tab (js/06w-animset.js)
     if (LVS.KeyStudio) LVS.KeyStudio.init(st);              // 🎞 animations by hand (js/10b-keystudio.js)            // 💇 trim, recolour, add hair (js/05g-hairstudio.js)
     if (LVS.Collide) LVS.Collide.init(st);
     if (LVS.Doors) LVS.Doors.init(st);
